@@ -1,10 +1,7 @@
 FROM python:3.12-slim AS base
 
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    POETRY_VERSION=1.8.2 \
-    POETRY_NO_INTERACTION=1 \
-    POETRY_VIRTUALENVS_CREATE=false
+    PYTHONDONTWRITEBYTECODE=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gdal-bin \
@@ -14,8 +11,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY pyproject.toml poetry.lock* ./
-RUN pip install poetry && poetry install --no-dev --no-root
+COPY pyproject.toml .
+RUN pip install --no-cache-dir -e ".[dev]"
 
 COPY src/backend/ .
 

@@ -67,6 +67,7 @@ ignore = ["B008"]
 "**/quality/suites.py" = ["E501"]
 "**/data_quality.py" = ["E501"]
 "**/admin.py" = ["E501"]
+"**/versions/*.py" = ["E501"]
 
 [tool.black]
 line-length = 100

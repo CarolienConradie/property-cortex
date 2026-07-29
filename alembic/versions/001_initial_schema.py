@@ -5,26 +5,29 @@ Revises:
 Create Date: 2026-07-29
 
 """
-from typing import Sequence, Union
 
-from alembic import op
-import sqlalchemy as sa
+from collections.abc import Sequence
+
 import geoalchemy2
+import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
+from alembic import op
+
 revision: str = "001"
-down_revision: Union[str, None] = None
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = None
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
     op.execute("CREATE EXTENSION IF NOT EXISTS postgis_topology")
     op.execute("CREATE EXTENSION IF NOT EXISTS h3")
-    op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    op.execute("CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\"")
+    op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+    op.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
+    op.execute("CREATE EXTENSION IF NOT EXISTS hstore")
 
     op.create_table(
         "provinces",
@@ -65,7 +68,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now()),
     )
     op.create_index("idx_suburbs_name", "suburbs", ["name"])
-    op.execute("CREATE INDEX idx_suburbs_geom ON suburbs USING GIST (geometry)")
+    op.execute("CREATE INDEX IF NOT EXISTS idx_suburbs_geom ON suburbs USING GIST (geometry)")
 
     op.create_table(
         "streets",
@@ -81,7 +84,12 @@ def upgrade() -> None:
 
     op.create_table(
         "properties",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("sg_code_21", sa.String(21), nullable=False, unique=True),
         sa.Column("street_code", sa.String(50), sa.ForeignKey("streets.code")),
         sa.Column("suburb_code", sa.String(20), sa.ForeignKey("suburbs.code")),
@@ -114,13 +122,20 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now()),
     )
     op.create_index("idx_properties_sg_code", "properties", ["sg_code_21"], unique=True)
-    op.execute("CREATE INDEX idx_properties_location ON properties USING GIST (location)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS idx_properties_location ON properties USING GIST (location)"
+    )
     op.create_index("idx_properties_h3_8", "properties", ["h3_8"])
     op.create_index("idx_properties_type", "properties", ["property_type"])
 
     op.create_table(
         "property_sales",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("property_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("properties.id")),
         sa.Column("sale_date", sa.Date, nullable=False),
         sa.Column("sale_price", sa.Numeric(14, 2), nullable=False),
@@ -135,7 +150,12 @@ def upgrade() -> None:
 
     op.create_table(
         "property_valuations",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("property_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("properties.id")),
         sa.Column("valuation_date", sa.Date, nullable=False),
         sa.Column("market_value", sa.Numeric(14, 2), nullable=False),
@@ -149,7 +169,12 @@ def upgrade() -> None:
 
     op.create_table(
         "rental_listings",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("property_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("properties.id")),
         sa.Column("monthly_rent", sa.Numeric(10, 2), nullable=False),
         sa.Column("listing_date", sa.Date),
@@ -162,7 +187,12 @@ def upgrade() -> None:
 
     op.create_table(
         "amenities",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("osm_id", sa.BigInteger, nullable=False, unique=True),
         sa.Column("amenity_type", sa.String(100), nullable=False),
         sa.Column("name", sa.String(255)),
@@ -175,13 +205,19 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
     )
     op.create_index("idx_amenities_type", "amenities", ["amenity_type"])
-    op.execute("CREATE INDEX idx_amenities_location ON amenities USING GIST (location)")
-    op.create_index("idx_amenities_h3_8", "amenities", ["h3_8"])
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS idx_amenities_location ON amenities USING GIST (location)"
+    )
     op.create_index("idx_amenities_osm_id", "amenities", ["osm_id"], unique=True)
 
     op.create_table(
         "roads",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("osm_id", sa.BigInteger, nullable=False, unique=True),
         sa.Column("name", sa.String(255)),
         sa.Column("road_type", sa.String(50), nullable=False),
@@ -191,12 +227,17 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
     )
     op.create_index("idx_roads_type", "roads", ["road_type"])
-    op.execute("CREATE INDEX idx_roads_geometry ON roads USING GIST (geometry)")
+    op.execute("CREATE INDEX IF NOT EXISTS idx_roads_geometry ON roads USING GIST (geometry)")
     op.create_index("idx_roads_osm_id", "roads", ["osm_id"], unique=True)
 
     op.create_table(
         "public_transport_stops",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("osm_id", sa.BigInteger, nullable=False, unique=True),
         sa.Column("name", sa.String(255)),
         sa.Column("stop_type", sa.String(50), nullable=False),
@@ -207,12 +248,19 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
     )
     op.create_index("idx_transport_stop_type", "public_transport_stops", ["stop_type"])
-    op.execute("CREATE INDEX idx_transport_stop_location ON public_transport_stops USING GIST (location)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS idx_transport_stop_location ON public_transport_stops USING GIST (location)"
+    )
     op.create_index("idx_transport_osm_id", "public_transport_stops", ["osm_id"], unique=True)
 
     op.create_table(
         "crime_records",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("police_station", sa.String(200), nullable=False),
         sa.Column("police_station_code", sa.String(20)),
         sa.Column("crime_category", sa.String(100), nullable=False),
@@ -230,7 +278,12 @@ def upgrade() -> None:
 
     op.create_table(
         "economic_indicators",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("indicator_code", sa.String(50)),
         sa.Column("indicator_name", sa.String(200)),
         sa.Column("value", sa.Numeric(14, 2)),
@@ -244,7 +297,12 @@ def upgrade() -> None:
 
     op.create_table(
         "ml_predictions",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("property_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("properties.id")),
         sa.Column("model_name", sa.String(100)),
         sa.Column("prediction_type", sa.String(50)),
@@ -267,7 +325,12 @@ def upgrade() -> None:
 
     op.create_table(
         "neighbourhood_clusters",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("cluster_id", sa.Integer),
         sa.Column("cluster_name", sa.String(100)),
         sa.Column("cluster_description", sa.Text),
@@ -280,7 +343,12 @@ def upgrade() -> None:
 
     op.create_table(
         "investment_scores",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("property_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("properties.id")),
         sa.Column("suburb_code", sa.String(20), sa.ForeignKey("suburbs.code")),
         sa.Column("score", sa.Integer),
@@ -294,7 +362,12 @@ def upgrade() -> None:
 
     op.create_table(
         "census_data",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("ward_code", sa.String(10)),
         sa.Column("suburb_code", sa.String(20), sa.ForeignKey("suburbs.code")),
         sa.Column("municipality_code", sa.String(10)),
@@ -324,11 +397,18 @@ def upgrade() -> None:
     op.create_index("idx_census_ward", "census_data", ["ward_code"])
     op.create_index("idx_census_suburb", "census_data", ["suburb_code"])
     op.create_index("idx_census_year", "census_data", ["census_year"])
-    op.create_index("idx_census_ward_year", "census_data", ["ward_code", "census_year"], unique=True)
+    op.create_index(
+        "idx_census_ward_year", "census_data", ["ward_code", "census_year"], unique=True
+    )
 
     op.create_table(
         "document_embeddings",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            postgresql.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("source_type", sa.String(50)),
         sa.Column("source_id", sa.String(100)),
         sa.Column("content", sa.Text),
@@ -336,10 +416,13 @@ def upgrade() -> None:
         sa.Column("metadata_json", sa.Text),
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
     )
-    op.create_index("idx_doc_embeddings_source", "document_embeddings", ["source_type", "source_id"])
+    op.create_index(
+        "idx_doc_embeddings_source", "document_embeddings", ["source_type", "source_id"]
+    )
     op.create_index("idx_doc_embeddings_type", "document_embeddings", ["source_type"])
 
-    op.execute("""
+    op.execute(
+        """
         CREATE OR REPLACE FUNCTION update_updated_at_column()
         RETURNS TRIGGER AS $$
         BEGIN
@@ -347,9 +430,11 @@ def upgrade() -> None:
             RETURN NEW;
         END;
         $$ LANGUAGE plpgsql
-    """)
+    """
+    )
 
-    op.execute("""
+    op.execute(
+        """
         CREATE OR REPLACE FUNCTION auto_generate_h3()
         RETURNS TRIGGER AS $$
         BEGIN
@@ -361,7 +446,8 @@ def upgrade() -> None:
             RETURN NEW;
         END;
         $$ LANGUAGE plpgsql
-    """)
+    """
+    )
 
 
 def downgrade() -> None:
