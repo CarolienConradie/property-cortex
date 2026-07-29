@@ -1,0 +1,276 @@
+---
+# Global settings
+global:
+  environment: production
+  imageRegistry: ghcr.io
+  imagePullSecrets: []
+  dnsDomain: propertycortex.co.za
+
+# Image configuration
+image:
+  repository: anomalyco/property-cortex
+  tag: latest
+  pullPolicy: IfNotPresent
+  backend:
+    repository: anomalyco/property-cortex-backend
+    tag: latest
+    pullPolicy: IfNotPresent
+  frontend:
+    repository: anomalyco/property-cortex-frontend
+    tag: latest
+    pullPolicy: IfNotPresent
+
+# Backend (FastAPI)
+backend:
+  replicaCount: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  containerPort: 8000
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "512Mi"
+    limits:
+      cpu: "2"
+      memory: "2Gi"
+  livenessProbe:
+    path: /health
+    initialDelaySeconds: 15
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    path: /health
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 3
+    successThreshold: 1
+  startupProbe:
+    path: /health
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    failureThreshold: 30
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: 80
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  nodeSelector: {}
+  tolerations: []
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/component
+                  operator: In
+                  values:
+                    - backend
+            topologyKey: kubernetes.io/hostname
+  env:
+    APP_NAME: Property Cortex
+    ENVIRONMENT: production
+    LOG_LEVEL: INFO
+    DUCKDB_PATH: /data/analytics.duckdb
+    CORS_ORIGINS: https://app.propertycortex.co.za
+
+# Frontend (React + Vite)
+frontend:
+  replicaCount: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  containerPort: 80
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
+  livenessProbe:
+    path: /
+    initialDelaySeconds: 10
+    periodSeconds: 15
+    timeoutSeconds: 5
+  readinessProbe:
+    path: /
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  nodeSelector: {}
+  tolerations: []
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/component
+                  operator: In
+                  values:
+                    - frontend
+            topologyKey: kubernetes.io/hostname
+  env:
+    VITE_API_BASE_URL: https://api.propertycortex.co.za/api/v1
+
+# PostGIS (managed via Bitnami chart sub-chart)
+postgresql:
+  enabled: true
+  auth:
+    database: property_cortex
+    username: property_cortex
+    password: ""
+    existingSecret: property-cortex-postgres
+  primary:
+    persistence:
+      enabled: true
+      size: 50Gi
+      storageClass: gp3
+    resources:
+      requests:
+        cpu: "1"
+        memory: "2Gi"
+      limits:
+        cpu: "4"
+        memory: "8Gi"
+    initdb:
+      scripts:
+        init.sql: |
+          CREATE EXTENSION IF NOT EXISTS postgis;
+          CREATE EXTENSION IF NOT EXISTS postgis_topology;
+          CREATE EXTENSION IF NOT EXISTS h3;
+          CREATE EXTENSION IF NOT EXISTS pg_trgm;
+          CREATE EXTENSION IF NOT EXISTS vector;
+          CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+    extendedConfiguration: |
+      max_connections = 200
+      shared_buffers = 2GB
+      effective_cache_size = 6GB
+      maintenance_work_mem = 512MB
+      work_mem = 52MB
+      wal_level = logical
+      max_wal_size = 4GB
+      min_wal_size = 1GB
+
+# Redis (managed via Bitnami chart sub-chart)
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: false
+  master:
+    persistence:
+      enabled: true
+      size: 10Gi
+      storageClass: gp3
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "256Mi"
+      limits:
+        cpu: "1"
+        memory: "512Mi"
+
+# MLflow
+mlflow:
+  enabled: true
+  replicaCount: 1
+  containerPort: 5000
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: gp3
+
+# Data volume (for models, feature store parquet, duckdb)
+data:
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: gp3
+  existingClaim: ""
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  api:
+    host: api.propertycortex.co.za
+    path: /
+    pathType: Prefix
+  app:
+    host: app.propertycortex.co.za
+    path: /
+    pathType: Prefix
+  tls:
+    - secretName: property-cortex-tls
+      hosts:
+        - api.propertycortex.co.za
+        - app.propertycortex.co.za
+
+# ServiceAccount
+serviceAccount:
+  create: true
+  name: property-cortex
+  annotations: {}
+
+# Network policies
+networkPolicies:
+  enabled: true
+
+# Monitoring
+monitoring:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+    scrapeTimeout: 10s
+    namespace: monitoring
+
+# External secrets configuration
+externalSecrets:
+  enabled: true
+  storeName: aws-secretsmanager
+  refreshInterval: 1h
+
+# Backup configuration
+backup:
+  enabled: true
+  schedule: "0 2 * * *"
+  retention: 30
+  storage:
+    size: 100Gi
+    storageClass: gp3

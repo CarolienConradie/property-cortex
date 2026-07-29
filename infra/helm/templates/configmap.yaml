@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-backend
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+data:
+  APP_NAME: {{ .Values.backend.env.APP_NAME | quote }}
+  ENVIRONMENT: {{ .Values.global.environment | quote }}
+  LOG_LEVEL: {{ .Values.backend.env.LOG_LEVEL | quote }}
+  DUCKDB_PATH: {{ .Values.backend.env.DUCKDB_PATH | quote }}
+  CORS_ORIGINS: {{ .Values.backend.env.CORS_ORIGINS | quote }}
+  REDIS_URL: "redis://{{ include "property-cortex.fullname" . }}-redis-master:6379/0"
+  MLFLOW_TRACKING_URI: "http://{{ include "property-cortex.fullname" . }}-mlflow:5000"
+  DATABASE_URL: "postgresql+psycopg://{{ .Values.postgresql.auth.username }}@{{ include "property-cortex.fullname" . }}-postgresql:5432/{{ .Values.postgresql.auth.database }}"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-frontend
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+data:
+  VITE_API_BASE_URL: {{ .Values.frontend.env.VITE_API_BASE_URL | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-nginx
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+data:
+  nginx.conf: |
+    server {
+        listen 80;
+        server_name _;
+        root /usr/share/nginx/html;
+        index index.html;
+
+        location / {
+            try_files $uri $uri/ /index.html;
+            add_header X-Frame-Options "SAMEORIGIN";
+            add_header X-Content-Type-Options "nosniff";
+            add_header X-XSS-Protection "1; mode=block";
+        }
+
+        location /api/v1/ {
+            proxy_pass http://{{ include "property-cortex.fullname" . }}-backend:8000;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_read_timeout 120s;
+            proxy_send_timeout 120s;
+        }
+
+        location /health {
+            proxy_pass http://{{ include "property-cortex.fullname" . }}-backend:8000/health;
+        }
+
+        gzip on;
+        gzip_types text/plain text/css application/json application/javascript text/xml application/xml text/javascript image/svg+xml;
+        gzip_min_length 1000;
+    }

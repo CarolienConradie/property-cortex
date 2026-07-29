@@ -1,0 +1,85 @@
+---
+global:
+  environment: development
+  imageRegistry: ghcr.io
+
+image:
+  backend:
+    tag: latest
+  frontend:
+    tag: latest
+
+backend:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+  autoscaling:
+    enabled: false
+  podDisruptionBudget:
+    enabled: false
+  env:
+    APP_NAME: "Property Cortex (Dev)"
+    ENVIRONMENT: development
+    LOG_LEVEL: DEBUG
+    CORS_ORIGINS: "*"
+
+frontend:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+  podDisruptionBudget:
+    enabled: false
+  env:
+    VITE_API_BASE_URL: /api/v1
+
+postgresql:
+  primary:
+    persistence:
+      enabled: false
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "500m"
+        memory: "1Gi"
+
+redis:
+  master:
+    persistence:
+      enabled: false
+    resources:
+      requests:
+        cpu: "100m"
+        memory: "128Mi"
+
+mlflow:
+  replicaCount: 1
+  persistence:
+    enabled: false
+
+data:
+  persistence:
+    enabled: false
+
+ingress:
+  enabled: false
+
+networkPolicies:
+  enabled: false
+
+monitoring:
+  enabled: false
+  serviceMonitor:
+    enabled: false
+
+externalSecrets:
+  enabled: false
+
+backup:
+  enabled: false

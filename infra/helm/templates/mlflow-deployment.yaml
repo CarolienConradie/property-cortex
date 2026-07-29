@@ -1,0 +1,79 @@
+{{- if .Values.mlflow.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-mlflow
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mlflow
+spec:
+  replicas: {{ .Values.mlflow.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "property-cortex.mlflowSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "property-cortex.mlflowSelectorLabels" . | nindent 8 }}
+        {{- if .Values.monitoring.enabled }}
+        metrics: enabled
+        {{- end }}
+    spec:
+      {{- include "property-cortex.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "property-cortex.fullname" . }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: mlflow
+          image: ghcr.io/mlflow/mlflow:v2.14.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: {{ .Values.mlflow.containerPort }}
+              protocol: TCP
+          env:
+            - name: MLFLOW_TRACKING_URI
+              value: "postgresql+psycopg://{{ .Values.postgresql.auth.username }}:$(POSTGRES_PASSWORD)@{{ include "property-cortex.fullname" . }}-postgresql:5432/{{ .Values.postgresql.auth.database }}"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: property-cortex-postgres
+                  key: password
+            - name: MLFLOW_S3_ENDPOINT_URL
+              value: ""
+            - name: AWS_ACCESS_KEY_ID
+              value: ""
+            - name: AWS_SECRET_ACCESS_KEY
+              value: ""
+            - name: MLFLOW_ARTIFACT_ROOT
+              value: /mlflow-artifacts
+          args:
+            - mlflow
+            - server
+            - --host
+            - "0.0.0.0"
+            - --port
+            - "5000"
+          volumeMounts:
+            - name: mlflow-data
+              mountPath: /mlflow-artifacts
+          resources:
+            {{- toYaml .Values.mlflow.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 15
+      volumes:
+        - name: mlflow-data
+          persistentVolumeClaim:
+            claimName: {{ include "property-cortex.fullname" . }}-mlflow
+{{- end }}

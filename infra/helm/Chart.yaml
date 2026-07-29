@@ -1,0 +1,34 @@
+apiVersion: v2
+name: property-cortex
+description: South African Property Intelligence Platform
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.28.0"
+
+keywords:
+  - property
+  - real-estate
+  - south-africa
+  - ml
+  - analytics
+
+home: https://github.com/anomalyco/property-cortex
+sources:
+  - https://github.com/anomalyco/property-cortex
+
+maintainers:
+  - name: Property Cortex Team
+    email: dev@propertycortex.co.za
+
+dependencies:
+  - name: postgresql
+    version: "~15.5.0"
+    repository: https://charts.bitnami.com/bitnami
+    condition: postgresql.enabled
+    alias: postgresql
+  - name: redis
+    version: "~19.6.0"
+    repository: https://charts.bitnami.com/bitnami
+    condition: redis.enabled
+    alias: redis

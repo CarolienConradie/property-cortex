@@ -1,0 +1,47 @@
+{{- if and .Values.data.persistence.enabled (not .Values.data.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-data
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.data.persistence.size }}
+  storageClassName: {{ .Values.data.persistence.storageClass }}
+---
+{{- end }}
+{{- if .Values.mlflow.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-mlflow
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.mlflow.persistence.size }}
+  storageClassName: {{ .Values.mlflow.persistence.storageClass }}
+---
+{{- end }}
+{{- if .Values.backup.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-backup
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.backup.storage.size }}
+  storageClassName: {{ .Values.backup.storage.storageClass }}
+{{- end }}

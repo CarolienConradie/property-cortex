@@ -1,0 +1,126 @@
+.PHONY: help install dev db-start db-migrate test lint format clean run run-dev build deploy \
+        helm-deps helm-lint helm-package helm-deploy-dev helm-deploy-staging helm-deploy-prod
+
+help:
+	@echo "Property Cortex - Development Makefile"
+	@echo ""
+	@echo "Targets:"
+	@echo "  install      Install Python dependencies"
+	@echo "  dev          Install dev dependencies"
+	@echo "  db-start     Start PostgreSQL + PostGIS + Redis"
+	@echo "  db-migrate   Run database migrations"
+	@echo "  test         Run tests"
+	@echo "  lint         Run linting (ruff)"
+	@echo "  format       Format code (black)"
+	@echo "  clean        Clean build artifacts"
+	@echo "  run          Run backend server"
+	@echo "  run-dev      Run backend in dev mode with hot reload"
+	@echo "  build        Build Docker images"
+	@echo "  deploy       Deploy with Docker Compose"
+	@echo ""
+	@echo "Helm Targets:"
+	@echo "  helm-deps            Update Helm chart dependencies"
+	@echo "  helm-lint            Lint the Helm chart"
+	@echo "  helm-package         Package the Helm chart"
+	@echo "  helm-deploy-dev      Deploy to dev Kubernetes cluster"
+	@echo "  helm-deploy-staging  Deploy to staging Kubernetes cluster"
+	@echo "  helm-deploy-prod     Deploy to production Kubernetes cluster"
+
+install:
+	pip install -e .
+
+dev: install
+	pip install -e ".[dev]"
+	pre-commit install
+
+db-start:
+	docker compose up -d postgres redis
+
+db-migrate:
+	alembic upgrade head
+
+test:
+	pytest tests/ -v --cov=src/backend --cov-report=term-missing
+
+lint:
+	ruff check src/backend/
+	ruff format --check src/backend/
+
+format:
+	black src/backend/
+	ruff check --fix src/backend/
+
+clean:
+	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+	find . -type d -name .ruff_cache -exec rm -rf {} + 2>/dev/null || true
+	find . -type d -name .pytest_cache -exec rm -rf {} + 2>/dev/null || true
+	find . -type f -name "*.pyc" -delete
+	rm -rf build/ dist/ *.egg-info
+
+run:
+	uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+run-dev:
+	uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+build:
+	docker compose build
+
+deploy:
+	docker compose up -d --build
+
+db-shell:
+	docker compose exec postgres psql -U property_cortex
+
+redis-shell:
+	docker compose exec redis redis-cli
+
+logs:
+	docker compose logs -f
+
+# Helm targets
+HELM_CHART := infra/helm
+HELM_RELEASE := property-cortex
+HELM_NAMESPACE := property-cortex
+
+helm-deps:
+	helm dependency update $(HELM_CHART)
+
+helm-lint:
+	helm lint $(HELM_CHART) -f $(HELM_CHART)/values.yaml
+
+helm-package:
+	helm package $(HELM_CHART) -d $(HELM_CHART)/releases
+
+helm-deploy-dev: helm-deps
+	helm upgrade --install $(HELM_RELEASE) $(HELM_CHART) \
+		--namespace $(HELM_NAMESPACE) \
+		--create-namespace \
+		-f $(HELM_CHART)/values.yaml \
+		-f $(HELM_CHART)/values-dev.yaml \
+		--set global.environment=development \
+		--wait \
+		--timeout 10m
+
+helm-deploy-staging: helm-deps
+	helm upgrade --install $(HELM_RELEASE) $(HELM_CHART) \
+		--namespace $(HELM_NAMESPACE) \
+		--create-namespace \
+		-f $(HELM_CHART)/values.yaml \
+		-f $(HELM_CHART)/values-staging.yaml \
+		--set global.environment=staging \
+		--wait \
+		--timeout 15m
+
+helm-deploy-prod: helm-deps
+	helm upgrade --install $(HELM_RELEASE) $(HELM_CHART) \
+		--namespace $(HELM_NAMESPACE) \
+		--create-namespace \
+		-f $(HELM_CHART)/values.yaml \
+		-f $(HELM_CHART)/values-prod.yaml \
+		--set global.environment=production \
+		--wait \
+		--timeout 20m
+
+helm-uninstall:
+	helm uninstall $(HELM_RELEASE) --namespace $(HELM_NAMESPACE)

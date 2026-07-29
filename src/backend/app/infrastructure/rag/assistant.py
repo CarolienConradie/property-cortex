@@ -1,0 +1,98 @@
+import logging
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.infrastructure.rag import vector_store
+
+logger = logging.getLogger(__name__)
+
+QUERY_CLASSIFIERS: dict[str, list[str]] = {
+    "property": [
+        "property", "house", "apartment", "stand", "erf", "bedroom",
+        "bathroom", "floor area", "erf size", "market value",
+    ],
+    "suburb": [
+        "suburb", "neighbourhood", "area", "walk score", "crime",
+        "school", "amenity", "population", "income",
+    ],
+    "market": [
+        "interest rate", "repo rate", "cpi", "inflation", "economy",
+        "market trend", "house price", "median price",
+    ],
+}
+
+
+def _classify_query(query: str) -> str | None:
+    q = query.lower()
+    for source_type, keywords in QUERY_CLASSIFIERS.items():
+        for kw in keywords:
+            if kw in q:
+                return source_type
+    return None
+
+
+def query_assistant(
+    db: Session,
+    query: str,
+    top_k: int = 5,
+) -> dict[str, Any]:
+    source_type = _classify_query(query)
+    results = vector_store.search_similar(
+        db,
+        query=query,
+        top_k=top_k,
+        source_type=source_type,
+    )
+
+    return {
+        "query": query,
+        "classified_as": source_type or "general",
+        "results_count": len(results),
+        "results": results,
+        "summary": _generate_summary(query, results),
+    }
+
+
+def _generate_summary(query: str, results: list[dict]) -> str:
+    if not results:
+        return "No relevant information found. Try refining your query."
+
+    if any(kw in query.lower() for kw in ["suburb", "area", "neighbourhood"]):
+        suburb_results = [r for r in results if r["source_type"] == "suburb"]
+        if suburb_results:
+            best = suburb_results[0]
+            meta = best.get("metadata", {})
+            parts = [f"{meta.get('name', 'This suburb')}"]
+            pop = meta.get("population")
+            if pop:
+                parts.append(f"has a population of approximately {int(pop):,}")
+            return ". ".join(parts) + "."
+
+    if any(kw in query.lower() for kw in ["property", "house", "value", "price"]):
+        prop_results = [r for r in results if r["source_type"] == "property"]
+        if prop_results:
+            return f"Found {len(prop_results)} matching properties. The best match: {prop_results[0]['content']}"
+
+    market_results = [r for r in results if r["source_type"] == "market"]
+    if market_results:
+        return f"Market data: {market_results[0]['content']}"
+
+    return f"Found {len(results)} relevant results. Top match: {results[0]['content']}"
+
+
+def get_context_for_prompt(
+    db: Session,
+    query: str,
+    top_k: int = 10,
+) -> str:
+    results = vector_store.search_similar(db, query=query, top_k=top_k)
+    if not results:
+        return ""
+
+    sections = []
+    for r in results:
+        sections.append(f"[{r['source_type']}] {r['content']}")
+
+    return "\n\n".join(sections)

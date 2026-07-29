@@ -1,0 +1,29 @@
+{{- if .Values.backend.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-backend
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  minAvailable: {{ .Values.backend.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "property-cortex.backendSelectorLabels" . | nindent 6 }}
+---
+{{- end }}
+{{- if .Values.frontend.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-frontend
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+spec:
+  minAvailable: {{ .Values.frontend.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "property-cortex.frontendSelectorLabels" . | nindent 6 }}
+{{- end }}

@@ -1,0 +1,81 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-surface-700;
+  }
+
+  body {
+    @apply bg-surface-950 text-surface-100;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  ::selection {
+    @apply bg-brand-500/30 text-white;
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    @apply w-2 h-2;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-surface-900;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-surface-600 rounded-full hover:bg-surface-500;
+  }
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-surface-900/60 backdrop-blur-xl border border-surface-700/50 rounded-xl;
+  }
+
+  .gradient-text {
+    @apply bg-gradient-to-r from-brand-400 to-brand-200 bg-clip-text text-transparent;
+  }
+
+  .stat-card {
+    @apply glass-panel p-6 transition-all duration-200 hover:border-brand-500/30;
+  }
+
+  .btn-primary {
+    @apply px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-lg font-medium transition-all duration-200 active:scale-95;
+  }
+
+  .btn-secondary {
+    @apply px-4 py-2 bg-surface-800 hover:bg-surface-700 text-surface-100 rounded-lg font-medium transition-all duration-200 border border-surface-600;
+  }
+
+  .input-field {
+    @apply w-full px-4 py-2 bg-surface-800 border border-surface-600 rounded-lg text-surface-100 placeholder-surface-400 focus:outline-none focus:ring-2 focus:ring-brand-500/50 focus:border-brand-500 transition-all;
+  }
+}
+
+/* Mapbox overrides */
+.mapboxgl-ctrl-attrib {
+  @apply !bg-surface-900/80 !text-surface-400 !text-xs !backdrop-blur;
+}
+.mapboxgl-ctrl-attrib a {
+  @apply !text-surface-300;
+}
+.mapboxgl-popup-content {
+  @apply !bg-surface-900 !text-surface-100 !border !border-surface-700 !rounded-xl !shadow-2xl !p-0;
+}
+.mapboxgl-popup-close-button {
+  @apply !text-surface-400 !p-2 !text-lg hover:!text-surface-100;
+}
+
+/* Recharts overrides */
+.recharts-text {
+  @apply !fill-surface-400 !text-xs;
+}
+.recharts-cartesian-grid-horizontal line,
+.recharts-cartesian-grid-vertical line {
+  @apply !stroke-surface-800;
+}
+.recharts-tooltip-wrapper {
+  @apply !shadow-2xl;
+}

@@ -1,0 +1,11 @@
+# Patterns to ignore when building packages.
+.git
+.gitignore
+*.md
+*.txt
+!values.yaml
+*.bak
+*.tmp
+*.swp
+*.orig
+.DS_Store

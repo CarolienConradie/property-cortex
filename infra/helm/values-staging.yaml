@@ -1,0 +1,42 @@
+---
+global:
+  environment: staging
+  dnsDomain: staging.propertycortex.co.za
+
+backend:
+  replicaCount: 2
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 5
+  env:
+    APP_NAME: "Property Cortex (Staging)"
+    ENVIRONMENT: staging
+    LOG_LEVEL: INFO
+    CORS_ORIGINS: https://app.staging.propertycortex.co.za
+
+frontend:
+  replicaCount: 2
+  env:
+    VITE_API_BASE_URL: https://api.staging.propertycortex.co.za/api/v1
+
+postgresql:
+  primary:
+    persistence:
+      size: 30Gi
+
+ingress:
+  api:
+    host: api.staging.propertycortex.co.za
+  app:
+    host: app.staging.propertycortex.co.za
+  tls:
+    - secretName: property-cortex-staging-tls
+      hosts:
+        - api.staging.propertycortex.co.za
+        - app.staging.propertycortex.co.za
+
+backup:
+  schedule: "0 3 * * *"
+  retention: 14
+  storage:
+    size: 50Gi

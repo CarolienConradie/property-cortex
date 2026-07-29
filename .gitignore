@@ -1,0 +1,76 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+.env
+*.so
+
+# Node
+node_modules/
+frontend/dist/
+frontend/build/
+*.tsbuildinfo
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data
+data/raw/*
+data/bronze/*
+data/silver/*
+data/gold/*
+data/feature_store/*
+data/models/*
+data/web/*
+!data/raw/.gitkeep
+!data/bronze/.gitkeep
+!data/silver/.gitkeep
+!data/gold/.gitkeep
+!data/feature_store/.gitkeep
+!data/models/.gitkeep
+
+# MLflow
+mlruns/
+mlflow-artifacts/
+
+# DuckDB
+*.duckdb
+*.duckdb.wal
+
+# Docker
+.docker/
+
+# Logs
+*.log
+logs/
+
+# Coverage
+htmlcov/
+.coverage
+coverage.xml
+
+# Ruff
+.ruff_cache/
+
+# Pytest
+.pytest_cache/
+
+# MkDocs
+site/
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/

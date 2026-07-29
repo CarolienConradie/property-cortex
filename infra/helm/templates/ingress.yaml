@@ -1,0 +1,53 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-api
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+  annotations:
+    {{- toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.api.host }}
+      secretName: {{ index .Values.ingress.tls 0 "secretName" }}
+  rules:
+    - host: {{ .Values.ingress.api.host }}
+      http:
+        paths:
+          - path: {{ .Values.ingress.api.path }}
+            pathType: {{ .Values.ingress.api.pathType }}
+            backend:
+              service:
+                name: {{ include "property-cortex.fullname" . }}-backend
+                port:
+                  number: {{ .Values.backend.containerPort }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "property-cortex.fullname" . }}-app
+  labels:
+    {{- include "property-cortex.labels" . | nindent 4 }}
+  annotations:
+    {{- toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.app.host }}
+      secretName: {{ index .Values.ingress.tls 0 "secretName" }}
+  rules:
+    - host: {{ .Values.ingress.app.host }}
+      http:
+        paths:
+          - path: {{ .Values.ingress.app.path }}
+            pathType: {{ .Values.ingress.app.pathType }}
+            backend:
+              service:
+                name: {{ include "property-cortex.fullname" . }}-frontend
+                port:
+                  number: {{ .Values.frontend.containerPort }}
+{{- end }}

@@ -1,0 +1,167 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { motion } from "framer-motion";
+import { Search, SlidersHorizontal, Grid3X3, List, Home } from "lucide-react";
+import { apiFetch, formatCurrency } from "@/lib/utils";
+import { StatsGridSkeleton } from "@/components/ui/Skeleton";
+
+interface Property {
+  id: string;
+  property_type: string;
+  bedrooms: number;
+  bathrooms: number;
+  erf_size_sq_m: number;
+  floor_area_sq_m: number;
+  latitude: number;
+  longitude: number;
+}
+
+interface SearchResponse {
+  total: number;
+  page: number;
+  page_size: number;
+  results: Property[];
+}
+
+export default function PropertySearch() {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [propertyType, setPropertyType] = useState("");
+  const [minBedrooms, setMinBedrooms] = useState(0);
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+  const { data, isLoading } = useQuery<SearchResponse>({
+    queryKey: ["property-search", searchQuery, propertyType, minBedrooms],
+    queryFn: () =>
+      apiFetch(
+        `/properties/search?page=1&page_size=20&min_bedrooms=${minBedrooms}${propertyType ? `&property_type=${propertyType}` : ""}`,
+      ),
+    enabled: false,
+  });
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Property Search</h1>
+          <p className="text-surface-400 text-sm mt-1">
+            Search across {data?.total ?? 0} properties in our database
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setViewMode("grid")}
+            className={`p-2 rounded-lg ${viewMode === "grid" ? "bg-brand-600/20 text-brand-300" : "text-surface-400 hover:bg-surface-800"}`}
+          >
+            <Grid3X3 className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setViewMode("list")}
+            className={`p-2 rounded-lg ${viewMode === "list" ? "bg-brand-600/20 text-brand-300" : "text-surface-400 hover:bg-surface-800"}`}
+          >
+            <List className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="glass-panel p-4">
+        <div className="flex gap-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-400" />
+            <input
+              type="text"
+              placeholder="Search by address, suburb, or property ID..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="input-field pl-10"
+            />
+          </div>
+          <select
+            value={propertyType}
+            onChange={(e) => setPropertyType(e.target.value)}
+            className="input-field w-40"
+          >
+            <option value="">All Types</option>
+            <option value="house">House</option>
+            <option value="apartment">Apartment</option>
+            <option value="townhouse">Townhouse</option>
+            <option value="vacant_land">Vacant Land</option>
+          </select>
+          <select
+            value={minBedrooms}
+            onChange={(e) => setMinBedrooms(Number(e.target.value))}
+            className="input-field w-36"
+          >
+            <option value={0}>Any Bedrooms</option>
+            <option value={1}>1+ Bed</option>
+            <option value={2}>2+ Beds</option>
+            <option value={3}>3+ Beds</option>
+            <option value={4}>4+ Beds</option>
+            <option value={5}>5+ Beds</option>
+          </select>
+          <button className="btn-secondary">
+            <SlidersHorizontal className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className={`grid ${viewMode === "grid" ? "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "grid-cols-1"} gap-4`}>
+        {isLoading ? (
+          viewMode === "grid" ? (
+            Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="glass-panel p-4 animate-pulse">
+                <div className="w-full h-32 bg-surface-800/50 rounded-lg mb-3" />
+                <div className="space-y-2">
+                  <div className="h-3 w-20 bg-surface-800/50 rounded" />
+                  <div className="h-4 w-32 bg-surface-800/50 rounded" />
+                  <div className="h-3 w-24 bg-surface-800/50 rounded" />
+                </div>
+              </div>
+            ))
+          ) : (
+            Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="glass-panel p-4 animate-pulse flex items-center gap-4">
+                <div className="w-24 h-24 bg-surface-800/50 rounded-lg flex-shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-20 bg-surface-800/50 rounded" />
+                  <div className="h-4 w-40 bg-surface-800/50 rounded" />
+                  <div className="h-3 w-32 bg-surface-800/50 rounded" />
+                </div>
+              </div>
+            ))
+          )
+        ) : (
+          data?.results.map((property, i) => (
+            <motion.div
+              key={property.id}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+              className={`glass-panel p-4 cursor-pointer hover:border-brand-500/30 transition-all ${
+                viewMode === "list" ? "flex items-center gap-4" : ""
+              }`}
+            >
+              <div className={viewMode === "list" ? "flex-1 flex items-center gap-4" : ""}>
+                <div className="w-full h-32 bg-gradient-to-br from-surface-800 to-surface-700 rounded-lg mb-3 flex items-center justify-center">
+                  <span className="text-surface-500 text-xs">Property Image</span>
+                </div>
+                <div className={viewMode === "list" ? "flex-1" : ""}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-medium text-brand-400 uppercase">
+                      {property.property_type}
+                    </span>
+                    <span className="text-xs text-surface-400 font-mono">#{property.id.slice(0, 8)}</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-sm text-surface-300">
+                    <span>{property.bedrooms} bed</span>
+                    <span>{property.bathrooms} bath</span>
+                    {property.erf_size_sq_m && <span>{property.erf_size_sq_m.toFixed(0)} m²</span>}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
