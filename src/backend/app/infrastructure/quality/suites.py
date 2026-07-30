@@ -9,10 +9,23 @@ def suite_property_data(validator: Validator) -> Validator:
     validator.expect_column_values_to_not_be_null("longitude")
     validator.expect_column_values_to_be_between("latitude", min_value=-34.99, max_value=-22.0)
     validator.expect_column_values_to_be_between("longitude", min_value=16.0, max_value=33.99)
-    validator.expect_column_values_to_be_in_set("property_type", [
-        "house", "apartment", "townhouse", "duplex", "land", "commercial",
-        "industrial", "farm", "flat", "cluster", "semi-detached", "cottage",
-    ])
+    validator.expect_column_values_to_be_in_set(
+        "property_type",
+        [
+            "house",
+            "apartment",
+            "townhouse",
+            "duplex",
+            "land",
+            "commercial",
+            "industrial",
+            "farm",
+            "flat",
+            "cluster",
+            "semi-detached",
+            "cottage",
+        ],
+    )
     validator.expect_column_values_to_be_between("erf_size_sq_m", min_value=0, max_value=1_000_000)
     validator.expect_column_values_to_be_between("bedrooms", min_value=0, max_value=50)
     validator.expect_column_values_to_be_between("bathrooms", min_value=0, max_value=50)
@@ -51,11 +64,24 @@ def suite_crime_data(validator: Validator) -> Validator:
     validator.expect_column_values_to_be_between("incident_count", min_value=0, max_value=1_000_000)
     validator.expect_column_values_to_be_between("year", min_value=2000, max_value=2026)
     validator.expect_column_values_to_be_between("quarter", min_value=1, max_value=4)
-    validator.expect_column_values_to_be_in_set("crime_category", [
-        "contact crime", "sexual offences", "property crime", "robbery",
-        "burglary", "theft", "drug crime", "damage to property",
-        "commercial crime", "arson", "murder", "assault", "hijacking",
-    ])
+    validator.expect_column_values_to_be_in_set(
+        "crime_category",
+        [
+            "contact crime",
+            "sexual offences",
+            "property crime",
+            "robbery",
+            "burglary",
+            "theft",
+            "drug crime",
+            "damage to property",
+            "commercial crime",
+            "arson",
+            "murder",
+            "assault",
+            "hijacking",
+        ],
+    )
     return validator
 
 
@@ -66,7 +92,9 @@ def suite_economics_data(validator: Validator) -> Validator:
     validator.expect_column_values_to_not_be_null("date")
     validator.expect_column_values_to_not_be_null("frequency")
     validator.expect_column_values_to_be_between("value", min_value=-100, max_value=1_000_000)
-    validator.expect_column_values_to_be_in_set("frequency", ["daily", "weekly", "monthly", "quarterly", "annually"])
+    validator.expect_column_values_to_be_in_set(
+        "frequency", ["daily", "weekly", "monthly", "quarterly", "annually"]
+    )
     return validator
 
 
@@ -80,7 +108,11 @@ def suite_feature_store_data(validator: Validator) -> Validator:
     validator.expect_column_values_to_be_between("erf_size_sq_m", min_value=0, max_value=1_000_000)
 
     cols = validator.columns()
-    distance_cols = [c for c in cols if ("distance" in c.lower() or "count" in c.lower()) and c not in ("crime_index",)]
+    distance_cols = [
+        c
+        for c in cols
+        if ("distance" in c.lower() or "count" in c.lower()) and c not in ("crime_index",)
+    ]
     for col in distance_cols:
         if col in cols:
             validator.expect_column_values_to_be_between(col, min_value=0, max_value=500_000)
@@ -97,9 +129,15 @@ def suite_census_data(validator: Validator) -> Validator:
     validator.expect_column_values_to_not_be_null("ward_code")
     validator.expect_column_values_to_not_be_null("census_year")
     validator.expect_column_values_to_be_between("census_year", min_value=1996, max_value=2026)
-    validator.expect_column_values_to_be_between("total_population", min_value=0, max_value=10_000_000)
-    validator.expect_column_values_to_be_between("household_count", min_value=0, max_value=3_000_000)
-    validator.expect_column_values_to_be_between("population_density", min_value=0, max_value=100_000)
+    validator.expect_column_values_to_be_between(
+        "total_population", min_value=0, max_value=10_000_000
+    )
+    validator.expect_column_values_to_be_between(
+        "household_count", min_value=0, max_value=3_000_000
+    )
+    validator.expect_column_values_to_be_between(
+        "population_density", min_value=0, max_value=100_000
+    )
     validator.expect_column_values_to_be_between("median_age", min_value=0, max_value=120)
     validator.expect_column_values_to_be_between("female_pct", min_value=0, max_value=100)
     validator.expect_column_values_to_be_between("male_pct", min_value=0, max_value=100)
@@ -107,9 +145,13 @@ def suite_census_data(validator: Validator) -> Validator:
     validator.expect_column_values_to_be_between("unemployed_pct", min_value=0, max_value=100)
     validator.expect_column_values_to_be_between("higher_edu_pct", min_value=0, max_value=100)
     validator.expect_column_values_to_be_between("formal_dwelling_pct", min_value=0, max_value=100)
-    validator.expect_column_values_to_be_between("informal_dwelling_pct", min_value=0, max_value=100)
+    validator.expect_column_values_to_be_between(
+        "informal_dwelling_pct", min_value=0, max_value=100
+    )
     validator.expect_column_values_to_be_between("electricity_pct", min_value=0, max_value=100)
-    validator.expect_column_values_to_be_between("avg_household_income", min_value=0, max_value=10_000_000)
+    validator.expect_column_values_to_be_between(
+        "avg_household_income", min_value=0, max_value=10_000_000
+    )
     return validator
 
 
@@ -118,7 +160,9 @@ def suite_valuation_data(validator: Validator) -> Validator:
     validator.expect_column_values_to_not_be_null("valuation_date")
     validator.expect_column_values_to_not_be_null("market_value")
     validator.expect_column_values_to_not_be_null("source")
-    validator.expect_column_values_to_be_between("market_value", min_value=1_000, max_value=500_000_000)
+    validator.expect_column_values_to_be_between(
+        "market_value", min_value=1_000, max_value=500_000_000
+    )
     validator.expect_column_values_to_be_between("roll_year", min_value=2000, max_value=2026)
     validator.expect_column_values_to_not_be_null("category")
     return validator
@@ -129,8 +173,12 @@ def suite_sales_data(validator: Validator) -> Validator:
     validator.expect_column_values_to_not_be_null("sale_date")
     validator.expect_column_values_to_not_be_null("sale_price")
     validator.expect_column_values_to_not_be_null("source")
-    validator.expect_column_values_to_be_between("sale_price", min_value=1_000, max_value=500_000_000)
-    validator.expect_column_values_to_be_between("sale_date", min_value="1900-01-01", max_value="2026-12-31")
+    validator.expect_column_values_to_be_between(
+        "sale_price", min_value=1_000, max_value=500_000_000
+    )
+    validator.expect_column_values_to_be_between(
+        "sale_date", min_value="1900-01-01", max_value="2026-12-31"
+    )
     return validator
 
 

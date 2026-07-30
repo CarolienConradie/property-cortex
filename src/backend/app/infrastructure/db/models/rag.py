@@ -1,6 +1,6 @@
 import enum
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from app.infrastructure.db.base import Base
 from sqlalchemy import DateTime, Float, Index, String, Text
@@ -27,7 +27,7 @@ class DocumentEmbedding(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(ARRAY(Float), nullable=True)
     metadata_json: Mapped[dict | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     __table_args__ = (
         Index("idx_doc_embeddings_source", "source_type", "source_id"),

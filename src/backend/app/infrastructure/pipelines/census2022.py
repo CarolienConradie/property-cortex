@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 
-CENSUS_CSV_URL = "https://www.statssa.gov.za/census2022/" "Census_2022_Ward_Level_Data.csv"
+CENSUS_CSV_URL = "https://www.statssa.gov.za/census2022/Census_2022_Ward_Level_Data.csv"
 
 EXPECTED_COLUMNS = {
     "ward_code": ["ward_code", "ward id", "wardnumber", "ward"],

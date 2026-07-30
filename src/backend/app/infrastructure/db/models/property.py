@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from app.infrastructure.db.base import Base
@@ -49,9 +49,9 @@ class Property(Base):
     zoning: Mapped[str | None] = mapped_column(String(50))
     year_built: Mapped[int | None] = mapped_column(Integer)
     condition: Mapped[str | None] = mapped_column(String(50))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
     )
 
     street = relationship("Street", back_populates="properties")
@@ -80,7 +80,7 @@ class PropertySale(Base):
     buyer_type: Mapped[str | None] = mapped_column(String(50))
     seller_type: Mapped[str | None] = mapped_column(String(50))
     source: Mapped[str] = mapped_column(String(50), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     property = relationship("Property", back_populates="sales")
 
@@ -101,7 +101,7 @@ class PropertyValuation(Base):
     source: Mapped[str] = mapped_column(String(50), nullable=False)
     roll_year: Mapped[int | None] = mapped_column(Integer)
     category: Mapped[str | None] = mapped_column(String(50))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     property = relationship("Property", back_populates="valuations")
 
@@ -120,7 +120,7 @@ class RentalListing(Base):
     listing_date: Mapped[date] = mapped_column(Date, nullable=False)
     source: Mapped[str] = mapped_column(String(50))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     property = relationship("Property", back_populates="rental_listings")
 

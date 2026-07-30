@@ -26,6 +26,7 @@ export function apiUrl(path: string): string {
   return `/api/v1${path}`;
 }
 
+import { useAuthStore } from "@/stores/useAuthStore";
 import toast from "react-hot-toast";
 
 export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -36,6 +37,14 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
     },
     ...options,
   });
+  if (response.status === 401) {
+    const store = useAuthStore.getState();
+    if (store.isAuthenticated) {
+      store.logout();
+      window.location.href = "/login";
+      throw new Error("Session expired");
+    }
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({ detail: response.statusText }));
     const message = body.detail || `API Error: ${response.status} ${response.statusText}`;

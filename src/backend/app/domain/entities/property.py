@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
@@ -99,8 +99,8 @@ class PropertyEntity:
     floor_area_sq_m: Decimal | None = None
     features: PropertyFeatures = field(default_factory=PropertyFeatures)
     year_built: int | None = None
-    created_at: datetime = field(default_factory=datetime.utcnow)
-    updated_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def age(self, reference_year: int = 2026) -> int:
         if self.year_built:

@@ -9,6 +9,7 @@ import { useAuthStore } from "@/stores/useAuthStore";
 export default function Login() {
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
+  const setTokens = useAuthStore((s) => s.setTokens);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -23,6 +24,7 @@ export default function Login() {
     setLoading(true);
     try {
       const tokens = await auth.login({ email, password });
+      setTokens(tokens);
       const user = await auth.me();
       setAuth(user, tokens);
       toast.success(`Welcome back, ${user.display_name}`);

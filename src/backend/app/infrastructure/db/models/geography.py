@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
 from app.infrastructure.db.base import Base
 from geoalchemy2 import Geometry
@@ -17,7 +17,7 @@ class Province(Base):
     )
     area_sq_km: Mapped[float | None] = mapped_column(Float)
     population: Mapped[int | None] = mapped_column(Integer)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     municipalities = relationship("Municipality", back_populates="province")
     suburbs = relationship("Suburb", back_populates="province")
@@ -35,7 +35,7 @@ class Municipality(Base):
     )
     area_sq_km: Mapped[float | None] = mapped_column(Float)
     population: Mapped[int | None] = mapped_column(Integer)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     province = relationship("Province", back_populates="municipalities")
     suburbs = relationship("Suburb", back_populates="municipality")
@@ -57,9 +57,9 @@ class Suburb(Base):
     walk_score: Mapped[float | None] = mapped_column(Float)
     transit_score: Mapped[float | None] = mapped_column(Float)
     h3_8_indexes: Mapped[list[str] | None] = mapped_column(ARRAY(String))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+        DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
     )
 
     province = relationship("Province", back_populates="suburbs")
@@ -81,7 +81,7 @@ class Street(Base):
         Geometry("LINESTRING", srid=4326, spatial_index=False), nullable=True
     )
     h3_8_indexes: Mapped[list[str] | None] = mapped_column(ARRAY(String))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     properties = relationship("Property", back_populates="street")
 

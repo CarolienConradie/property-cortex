@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from app.infrastructure.db.base import Base
@@ -22,7 +22,7 @@ class Amenity(Base):
     suburb_code: Mapped[str | None] = mapped_column(ForeignKey("suburbs.code"))
     h3_8: Mapped[str | None] = mapped_column(String(20))
     category: Mapped[str | None] = mapped_column(String(50))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     __table_args__ = (
         Index("idx_amenities_type", "amenity_type"),
@@ -42,7 +42,7 @@ class Road(Base):
     geometry: Mapped[str] = mapped_column(Geometry("LINESTRING", srid=4326, spatial_index=False))
     surface: Mapped[str | None] = mapped_column(String(50))
     speed_limit: Mapped[int | None] = mapped_column(Integer)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     __table_args__ = (
         Index("idx_roads_type", "road_type"),
@@ -62,7 +62,7 @@ class PublicTransportStop(Base):
     longitude: Mapped[Decimal] = mapped_column(Numeric(10, 7))
     location: Mapped[str] = mapped_column(Geometry("POINT", srid=4326, spatial_index=False))
     suburb_code: Mapped[str | None] = mapped_column(ForeignKey("suburbs.code"))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     __table_args__ = (
         Index("idx_transport_stop_type", "stop_type"),

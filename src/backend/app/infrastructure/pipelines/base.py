@@ -1,7 +1,7 @@
 import abc
 import logging
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, TypeVar
 
 from sqlalchemy.orm import Session
@@ -29,7 +29,7 @@ class PipelineResult:
         self.duration_seconds = duration_seconds
         self.error = error
         self.metadata = metadata or {}
-        self.timestamp = datetime.utcnow()
+        self.timestamp = datetime.now(UTC)
 
     def to_dict(self) -> dict:
         return {
@@ -79,9 +79,7 @@ class BasePipeline(abc.ABC):
             if self.quality_suites and self._transformed is not None:
                 self._run_quality_checks(result)
         else:
-            self.logger.error(
-                f"Pipeline {self.name} failed: {result.error}"
-            )
+            self.logger.error(f"Pipeline {self.name} failed: {result.error}")
 
     def _run_quality_checks(self, result: PipelineResult):
         import pandas as _pd

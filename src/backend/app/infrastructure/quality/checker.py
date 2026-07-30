@@ -1,7 +1,7 @@
 import logging
 import os
 import warnings
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pandas as pd
 
@@ -40,7 +40,7 @@ class DataQualityChecker:
             available = list(SUITE_REGISTRY.keys())
             raise DataQualityError(f"Unknown suite: {suite_name}. Available: {available}")
 
-        started_at = datetime.utcnow()
+        started_at = datetime.now(UTC)
 
         context = gx.get_context(mode="ephemeral")
         datasource = context.data_sources.add_pandas(f"quality_{suite_name}")
@@ -51,7 +51,7 @@ class DataQualityChecker:
         suite_fn(validator)
         results = validator.validate()
 
-        completed_at = datetime.utcnow()
+        completed_at = datetime.now(UTC)
 
         total = len(results["results"])
         statistics = results.get("statistics", {})

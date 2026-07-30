@@ -16,8 +16,7 @@ def _get_encoder():
         logger.info("Loaded sentence-transformers model (384-dim embeddings)")
     except ImportError:
         logger.warning(
-            "sentence-transformers not installed. "
-            "Falling back to lightweight hash-based embedding."
+            "sentence-transformers not installed. Falling back to lightweight hash-based embedding."
         )
         _encoder = "fallback"
     return _encoder

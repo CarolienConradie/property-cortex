@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.api.v1.auth.dependencies import require_user
 from app.core.auth import (
@@ -82,7 +82,7 @@ async def refresh(
         .filter(
             SessionModel.refresh_token_hash == token_hash,
             SessionModel.revoked_at.is_(None),
-            SessionModel.expires_at > datetime.utcnow(),
+            SessionModel.expires_at > datetime.now(UTC),
         )
         .first()
     )
@@ -93,12 +93,12 @@ async def refresh(
     user = db.query(User).filter(User.id == session.user_id, User.is_active).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
-    session.revoked_at = datetime.utcnow()
+    session.revoked_at = datetime.now(UTC)
     new_refresh_token = create_refresh_token(str(user.id))
     new_session = SessionModel(
         user_id=user.id,
         refresh_token_hash=hash_token(new_refresh_token),
-        expires_at=datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+        expires_at=datetime.now(UTC) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
     )
     db.add(new_session)
     db.commit()
@@ -116,16 +116,14 @@ async def logout(
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
-    if body:
-        payload = decode_refresh_token(body.refresh_token)
-        if payload:
-            token_jti = payload.get("jti")
-            db.query(SessionModel).filter(
-                SessionModel.refresh_token_hash == token_jti,
-                SessionModel.user_id == user.id,
-                SessionModel.revoked_at.is_(None),
-            ).update({"revoked_at": datetime.utcnow()})
-            db.commit()
+    if body and body.refresh_token:
+        token_hash = hash_token(body.refresh_token)
+        db.query(SessionModel).filter(
+            SessionModel.refresh_token_hash == token_hash,
+            SessionModel.user_id == user.id,
+            SessionModel.revoked_at.is_(None),
+        ).update({"revoked_at": datetime.now(UTC)})
+        db.commit()
 
 
 @router.get("/me", response_model=UserResponse)
@@ -215,7 +213,7 @@ def _create_token_response(
             refresh_token_hash=hash_token(refresh_token),
             user_agent=request.headers.get("user-agent", "")[:500] if request else None,
             ip_address=request.client.host if request and request.client else None,
-            expires_at=datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+            expires_at=datetime.now(UTC) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
         )
         db.add(session)
         db.commit()

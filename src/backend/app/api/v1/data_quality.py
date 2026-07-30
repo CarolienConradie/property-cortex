@@ -53,9 +53,11 @@ async def get_quality_run(
     if not run:
         raise HTTPException(status_code=404, detail="Quality run not found")
 
-    expectations = db.query(DataQualityExpectationResult).filter(
-        DataQualityExpectationResult.run_id == run.id
-    ).all()
+    expectations = (
+        db.query(DataQualityExpectationResult)
+        .filter(DataQualityExpectationResult.run_id == run.id)
+        .all()
+    )
 
     return {
         "id": str(run.id),
@@ -94,30 +96,36 @@ async def get_quality_summary(
     _: User = Depends(require_user),
 ):
     total_runs = db.query(func.count(DataQualityRun.id)).scalar()
-    passed_runs = db.query(func.count(DataQualityRun.id)).filter(
-        DataQualityRun.status == "passed"
-    ).scalar()
-    failed_runs = db.query(func.count(DataQualityRun.id)).filter(
-        DataQualityRun.status == "failed"
-    ).scalar()
+    passed_runs = (
+        db.query(func.count(DataQualityRun.id)).filter(DataQualityRun.status == "passed").scalar()
+    )
+    failed_runs = (
+        db.query(func.count(DataQualityRun.id)).filter(DataQualityRun.status == "failed").scalar()
+    )
 
     latest_runs = db.query(DataQualityRun).order_by(desc(DataQualityRun.created_at)).limit(5).all()
 
-    suite_stats = db.query(
-        DataQualityRun.suite_name,
-        func.count(DataQualityRun.id).label("total"),
-        func.sum(func.cast(DataQualityRun.successful_expectations, func.Integer)).label("total_passed"),
-        func.sum(func.cast(DataQualityRun.failed_expectations, func.Integer)).label("total_failed"),
-        func.avg(DataQualityRun.success_percent).label("avg_success"),
-    ).group_by(DataQualityRun.suite_name).all()
+    suite_stats = (
+        db.query(
+            DataQualityRun.suite_name,
+            func.count(DataQualityRun.id).label("total"),
+            func.sum(func.cast(DataQualityRun.successful_expectations, func.Integer)).label(
+                "total_passed"
+            ),
+            func.sum(func.cast(DataQualityRun.failed_expectations, func.Integer)).label(
+                "total_failed"
+            ),
+            func.avg(DataQualityRun.success_percent).label("avg_success"),
+        )
+        .group_by(DataQualityRun.suite_name)
+        .all()
+    )
 
     return {
         "total_runs": total_runs or 0,
         "passed_runs": passed_runs or 0,
         "failed_runs": failed_runs or 0,
-        "overall_success_rate": round(
-            (passed_runs / total_runs * 100) if total_runs else 100, 2
-        ),
+        "overall_success_rate": round((passed_runs / total_runs * 100) if total_runs else 100, 2),
         "recent_runs": [
             {
                 "id": str(r.id),

@@ -40,7 +40,7 @@ db-migrate:
 	.venv/bin/alembic upgrade head
 
 test:
-	.venv/bin/pytest tests/ -v --cov=src/backend --cov-report=term-missing
+	PYTHONPATH=src/backend .venv/bin/pytest tests/ -v --cov=src/backend --cov-report=term-missing
 
 lint:
 	.venv/bin/ruff check src/backend/
@@ -58,10 +58,10 @@ clean:
 	rm -rf build/ dist/ *.egg-info
 
 run:
-	.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+	PYTHONPATH=src/backend .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 run-dev:
-	.venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+	PYTHONPATH=src/backend .venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 build:
 	docker compose build

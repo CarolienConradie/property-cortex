@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from app.infrastructure.db.base import Base
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, Index, Integer, String
@@ -22,9 +22,11 @@ class DataQualityRun(Base):
     success_percent: Mapped[float] = mapped_column(Float, default=100.0)
     batch_id: Mapped[str | None] = mapped_column(String(100))
     meta: Mapped[dict | None] = mapped_column(JSON)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
-    results = relationship("DataQualityExpectationResult", back_populates="run", cascade="all, delete-orphan")
+    results = relationship(
+        "DataQualityExpectationResult", back_populates="run", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         Index("idx_dq_run_suite", "suite_name"),
@@ -38,7 +40,9 @@ class DataQualityExpectationResult(Base):
     __tablename__ = "data_quality_expectation_results"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("data_quality_runs.id", ondelete="CASCADE"))
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("data_quality_runs.id", ondelete="CASCADE")
+    )
     expectation_type: Mapped[str] = mapped_column(String(200), nullable=False)
     column: Mapped[str | None] = mapped_column(String(200))
     kwargs: Mapped[dict | None] = mapped_column(JSON)

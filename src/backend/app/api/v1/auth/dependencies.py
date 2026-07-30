@@ -80,8 +80,8 @@ def _check_api_key(token: str, db: Session) -> User | None:
     )
     if api_key is None:
         return None
-    from datetime import datetime
+    from datetime import UTC, datetime
 
-    api_key.last_used_at = datetime.utcnow()
+    api_key.last_used_at = datetime.now(UTC)
     db.commit()
     return db.query(User).filter(User.id == api_key.user_id, User.is_active).first()

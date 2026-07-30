@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from app.infrastructure.db.base import Base
@@ -31,7 +31,7 @@ class CrimeRecord(Base):
     quarter: Mapped[int | None] = mapped_column(Integer)
     month: Mapped[int | None] = mapped_column(Integer)
     suburb_code: Mapped[str | None] = mapped_column(ForeignKey("suburbs.code"))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     __table_args__ = (
         Index("idx_crime_station", "police_station"),
@@ -51,7 +51,7 @@ class EconomicIndicator(Base):
     date: Mapped[date] = mapped_column(Date, nullable=False)
     frequency: Mapped[str] = mapped_column(String(20))
     source: Mapped[str] = mapped_column(String(50))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     __table_args__ = (
         Index("idx_economic_code", "indicator_code"),
@@ -76,7 +76,7 @@ class MLPrediction(Base):
     feature_importance: Mapped[dict | None] = mapped_column(JSON)
     prediction_date: Mapped[date] = mapped_column(Date, nullable=False)
     model_version: Mapped[str | None] = mapped_column(String(50))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     property = relationship("Property", back_populates="predictions")
 
@@ -99,7 +99,7 @@ class NeighbourhoodCluster(Base):
     centroid_lon: Mapped[Decimal] = mapped_column(Numeric(10, 7))
     suburbs: Mapped[list] = mapped_column(JSON)
     characteristics: Mapped[dict] = mapped_column(JSON)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
 
 class CensusData(Base):
@@ -130,7 +130,7 @@ class CensusData(Base):
     median_household_income: Mapped[float | None] = mapped_column(Float)
     census_year: Mapped[int] = mapped_column(Integer, nullable=False)
     source: Mapped[str] = mapped_column(String(100))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     __table_args__ = (
         Index("idx_census_ward", "ward_code"),
@@ -150,7 +150,7 @@ class InvestmentScore(Base):
     score_components: Mapped[dict] = mapped_column(JSON)
     recommendation: Mapped[str | None] = mapped_column(String(50))
     explanation: Mapped[str | None] = mapped_column(Text)
-    calculated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    calculated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     __table_args__ = (
         Index("idx_investment_property_id", "property_id"),

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, formatCurrency } from "@/lib/utils";
+import { useAuthStore } from "@/stores/useAuthStore";
 import { StatsGridSkeleton, GlassPanelSkeleton } from "@/components/ui/Skeleton";
 
 interface AdminStats {
@@ -21,10 +22,12 @@ interface AdminStats {
 }
 
 export default function Home() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { data: stats, isLoading } = useQuery<AdminStats>({
     queryKey: ["admin-stats"],
     queryFn: () => apiFetch("/admin/stats"),
-    refetchInterval: 60_000,
+    enabled: isAuthenticated,
+    refetchInterval: isAuthenticated ? 60_000 : undefined,
   });
 
   const statCards = [
