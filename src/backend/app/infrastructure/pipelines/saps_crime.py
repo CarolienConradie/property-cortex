@@ -70,7 +70,7 @@ class SAPSCrimePipeline(BasePipeline):
 
     def _try_github_source(self) -> pl.DataFrame | None:
         urls = [
-            "https://raw.githubusercontent.com/afrith/crime-stats/main/crime-stats.csv",
+            "https://media.githubusercontent.com/media/afrith/crime-stats/main/crime-stats.csv",
         ]
         for url in urls:
             try:
@@ -79,7 +79,7 @@ class SAPSCrimePipeline(BasePipeline):
                 content = resp.text
                 import io
 
-                df = pl.read_csv(io.StringIO(content))
+                df = pl.read_csv(io.StringIO(content), infer_schema_length=0, ignore_errors=True)
                 if df.height > 0:
                     logger.info(f"Loaded {df.height} records from {url}")
                     return df
@@ -119,7 +119,7 @@ class SAPSCrimePipeline(BasePipeline):
         category_col = next(
             (
                 col_map[c]
-                for c in ["crime_category", "category", "crime_type", "offence"]
+                for c in ["crime_name", "crime_category", "category", "crime_type", "offence"]
                 if c in col_map
             ),
             None,
@@ -127,7 +127,7 @@ class SAPSCrimePipeline(BasePipeline):
         count_col = next(
             (
                 col_map[c]
-                for c in ["incident_count", "count", "incidents", "total", "cases"]
+                for c in ["crime_count", "incident_count", "count", "incidents", "total", "cases"]
                 if c in col_map
             ),
             None,
@@ -181,32 +181,37 @@ class SAPSCrimePipeline(BasePipeline):
             logger.warning("No crime data to load")
             return 0
 
-        count = 0
+        import uuid
+
+        from sqlalchemy import insert
+
+        deleted = self.db.query(CrimeRecord).delete()
+        self.db.commit()
+        logger.info(f"Deleted {deleted} existing crime records")
+
+        records = []
         for row in df.iter_rows(named=True):
-            existing = (
-                self.db.query(CrimeRecord)
-                .filter(
-                    CrimeRecord.police_station == row["police_station"],
-                    CrimeRecord.crime_category == row["crime_category"],
-                    CrimeRecord.year == row["year"],
-                    CrimeRecord.quarter == row.get("quarter"),
-                    CrimeRecord.month == row.get("month"),
-                )
-                .first()
+            records.append(
+                {
+                    "id": uuid.uuid4(),
+                    "police_station": row["police_station"],
+                    "police_station_code": row.get("station_code"),
+                    "crime_category": row["crime_category"],
+                    "incident_count": int(row["incident_count"]),
+                    "year": int(row["year"]),
+                    "quarter": int(row["quarter"]) if row.get("quarter") else None,
+                    "month": int(row["month"]) if row.get("month") else None,
+                }
             )
 
-            if not existing:
-                record = CrimeRecord(
-                    police_station=row["police_station"],
-                    crime_category=row["crime_category"],
-                    incident_count=int(row["incident_count"]),
-                    year=int(row["year"]),
-                    quarter=int(row["quarter"]) if row.get("quarter") else None,
-                    month=int(row["month"]) if row.get("month") else None,
-                )
-                self.db.add(record)
-                count += 1
+        batch_size = 50000
+        count = 0
+        for i in range(0, len(records), batch_size):
+            batch = records[i : i + batch_size]
+            self.db.execute(insert(CrimeRecord), batch)
+            self.db.commit()
+            count += len(batch)
+            logger.info(f"Loaded {count}/{len(records)} crime records...")
 
-        self.db.commit()
-        logger.info(f"Loaded {count} new crime records")
+        logger.info(f"Loaded {count} crime records")
         return count

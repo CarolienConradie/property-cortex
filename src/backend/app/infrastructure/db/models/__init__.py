@@ -1,0 +1,27 @@
+from app.infrastructure.db.models.amenity import Amenity, PublicTransportStop, Road  # noqa: F401
+from app.infrastructure.db.models.analytics import (  # noqa: F401
+    CensusData,
+    CrimeRecord,
+    EconomicIndicator,
+    InvestmentScore,
+    MLPrediction,
+    NeighbourhoodCluster,
+)
+from app.infrastructure.db.models.auth import ApiKey, Session, User  # noqa: F401
+from app.infrastructure.db.models.data_quality import (  # noqa: F401
+    DataQualityExpectationResult,
+    DataQualityRun,
+)
+from app.infrastructure.db.models.geography import (  # noqa: F401
+    Municipality,
+    Province,
+    Street,
+    Suburb,
+)
+from app.infrastructure.db.models.property import (  # noqa: F401
+    Property,
+    PropertySale,
+    PropertyValuation,
+    RentalListing,
+)
+from app.infrastructure.db.models.rag import DocumentEmbedding  # noqa: F401
