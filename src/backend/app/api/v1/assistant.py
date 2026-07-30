@@ -1,12 +1,11 @@
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
-from pydantic import BaseModel
-
+from app.api.v1.auth.dependencies import require_user
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.auth import User
-from app.infrastructure.rag.assistant import query_assistant, get_context_for_prompt
 from app.infrastructure.rag import vector_store
-from app.api.v1.auth.dependencies import require_user
+from app.infrastructure.rag.assistant import get_context_for_prompt, query_assistant
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 router = APIRouter()
 

@@ -1,14 +1,14 @@
+import enum
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Text, DateTime, Float, Index, Enum as SAEnum
-from sqlalchemy.dialects.postgresql import UUID, ARRAY
-from sqlalchemy.orm import Mapped, mapped_column
-import enum
 
 from app.infrastructure.db.base import Base
+from sqlalchemy import DateTime, Float, Index, String, Text
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.orm import Mapped, mapped_column
 
 
-class DocumentSource(str, enum.Enum):
+class DocumentSource(enum.StrEnum):
     PROPERTY = "property"
     SUBURB = "suburb"
     AMENITY = "amenity"

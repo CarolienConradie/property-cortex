@@ -1,10 +1,6 @@
-import uuid
-from datetime import datetime
-from sqlalchemy import create_engine, String, DateTime, Column
-from sqlalchemy.orm import DeclarativeBase, sessionmaker, Mapped, mapped_column
-from geoalchemy2 import Geometry
-
 from app.core.config import settings
+from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 
 class Base(DeclarativeBase):

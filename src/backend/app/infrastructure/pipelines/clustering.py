@@ -1,10 +1,9 @@
 import logging
 
 import pandas as pd
-from sqlalchemy import text
-
-from app.infrastructure.pipelines.base import BasePipeline
 from app.infrastructure.ml.training.clustering import ClusteringTrainer
+from app.infrastructure.pipelines.base import BasePipeline
+from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 
@@ -18,9 +17,7 @@ class NeighbourhoodClusteringPipeline(BasePipeline):
         self.n_clusters = n_clusters
 
     def extract(self) -> pd.DataFrame:
-        result = self.db.execute(text(
-            "SELECT COUNT(*) FROM suburbs"
-        )).scalar()
+        result = self.db.execute(text("SELECT COUNT(*) FROM suburbs")).scalar()
         logger.info(f"Found {result} suburbs available for clustering")
         return pd.DataFrame({"suburb_count": [result]})
 

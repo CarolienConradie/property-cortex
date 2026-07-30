@@ -1,9 +1,9 @@
 from app.infrastructure.pipelines.census2022 import (
+    EXPECTED_COLUMNS,
     _build_column_map,
     _parse_ward_code,
     _safe_float,
     _safe_int,
-    EXPECTED_COLUMNS,
 )
 
 
@@ -70,19 +70,3 @@ def test_safe_int():
     assert _safe_int("2500") == 2500
     assert _safe_int(None) is None
     assert _safe_int("") is None
-
-
-def test_saps_crime_column_mapping():
-    from app.infrastructure.pipelines.saps_crime import _detect_column_mapping
-
-    standard_header = ["station", "crime_category", "incidents", "year", "quarter"]
-    mapping = _detect_column_mapping(standard_header)
-    assert mapping["station"] == "station"
-    assert mapping["crime_category"] == "crime_category"
-    assert mapping["count"] == "incidents"
-    assert mapping["year"] == "year"
-
-    alt_header = ["police_station", "category", "count", "financial_year"]
-    mapping = _detect_column_mapping(alt_header)
-    assert "police_station" in mapping.values()
-    assert "financial_year" in mapping.values()

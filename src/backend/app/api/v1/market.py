@@ -1,11 +1,10 @@
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
-from sqlalchemy import func
-
 from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.property import Property, PropertySale, RentalListing
-from app.infrastructure.db.models.geography import Suburb
 from app.infrastructure.db.models.analytics import EconomicIndicator
+from app.infrastructure.db.models.geography import Suburb
+from app.infrastructure.db.models.property import Property, PropertySale, RentalListing
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 router = APIRouter()
 
@@ -16,36 +15,43 @@ async def get_market_trends(
     years: int = Query(5, ge=1, le=20),
     db: Session = Depends(get_db),
 ):
-    sales = db.query(
-        func.extract("year", PropertySale.sale_date).label("year"),
-        func.avg(PropertySale.sale_price).label("avg_price"),
-        func.percentile_cont(0.5).within_group(PropertySale.sale_price).label("median_price"),
-        func.count(PropertySale.id).label("sales_count"),
-    ).join(
-        Property, PropertySale.property_id == Property.id
-    ).filter(
-        Property.suburb_code == suburb_code,
-        PropertySale.sale_date >= func.now() - func.make_interval(years=years),
-    ).group_by(
-        func.extract("year", PropertySale.sale_date)
-    ).order_by("year").all()
+    sales = (
+        db.query(
+            func.extract("year", PropertySale.sale_date).label("year"),
+            func.avg(PropertySale.sale_price).label("avg_price"),
+            func.percentile_cont(0.5).within_group(PropertySale.sale_price).label("median_price"),
+            func.count(PropertySale.id).label("sales_count"),
+        )
+        .join(Property, PropertySale.property_id == Property.id)
+        .filter(
+            Property.suburb_code == suburb_code,
+            PropertySale.sale_date >= func.now() - func.make_interval(years=years),
+        )
+        .group_by(func.extract("year", PropertySale.sale_date))
+        .order_by("year")
+        .all()
+    )
 
-    rental_stats = db.query(
-        func.avg(RentalListing.monthly_rent).label("avg_rent"),
-        func.count(RentalListing.id).label("rental_count"),
-    ).join(
-        Property, RentalListing.property_id == Property.id
-    ).filter(
-        Property.suburb_code == suburb_code,
-        RentalListing.is_active == True,
-    ).first()
+    rental_stats = (
+        db.query(
+            func.avg(RentalListing.monthly_rent).label("avg_rent"),
+            func.count(RentalListing.id).label("rental_count"),
+        )
+        .join(Property, RentalListing.property_id == Property.id)
+        .filter(
+            Property.suburb_code == suburb_code,
+            RentalListing.is_active,
+        )
+        .first()
+    )
 
     market_health = {}
     if len(sales) >= 2:
         first_year = sales[0]
         last_year = sales[-1]
         if first_year.avg_price and last_year.avg_price:
-            appreciation = ((last_year.avg_price - first_year.avg_price) / first_year.avg_price) * 100
+            price_diff = last_year.avg_price - first_year.avg_price
+            appreciation = (price_diff / first_year.avg_price) * 100
             market_health["appreciation_rate"] = round(appreciation / len(sales), 2)
 
     return {
@@ -85,18 +91,18 @@ async def get_market_heatmap(
     province_code: str | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    heatmap_data = db.query(
-        Suburb.code,
-        Suburb.name,
-        func.avg(PropertySale.sale_price).label("value"),
-        Suburb.geometry,
-    ).join(
-        Property, Property.suburb_code == Suburb.code
-    ).join(
-        PropertySale, PropertySale.property_id == Property.id
-    ).group_by(
-        Suburb.code, Suburb.name, Suburb.geometry
-    ).all()
+    heatmap_data = (
+        db.query(
+            Suburb.code,
+            Suburb.name,
+            func.avg(PropertySale.sale_price).label("value"),
+            Suburb.geometry,
+        )
+        .join(Property, Property.suburb_code == Suburb.code)
+        .join(PropertySale, PropertySale.property_id == Property.id)
+        .group_by(Suburb.code, Suburb.name, Suburb.geometry)
+        .all()
+    )
 
     return {
         "metric": metric,

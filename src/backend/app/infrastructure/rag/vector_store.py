@@ -2,18 +2,17 @@ import json
 import logging
 from typing import Any
 
-import numpy as np
+from app.infrastructure.db.models.rag import DocumentEmbedding
+from app.infrastructure.rag.embeddings import embed_batch, embed_text
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-
-from app.infrastructure.rag.embeddings import embed_batch, embed_text
-from app.infrastructure.db.models.rag import DocumentEmbedding, DocumentSource
 
 logger = logging.getLogger(__name__)
 
 
 def index_properties(db: Session, limit: int = 10000) -> int:
-    sql = text("""
+    sql = text(
+        """
         SELECT
             p.id::text,
             p.property_type,
@@ -35,7 +34,8 @@ def index_properties(db: Session, limit: int = 10000) -> int:
         LEFT JOIN property_valuations pv ON pv.property_id = p.id AND pv.source LIKE 'valuation_roll%'
         ORDER BY p.id
         LIMIT :lim
-    """)
+    """
+    )
     rows = db.execute(sql, {"lim": limit}).mappings().all()
     logger.info(f"Indexing {len(rows)} properties for RAG...")
 
@@ -65,23 +65,28 @@ def index_properties(db: Session, limit: int = 10000) -> int:
         if row["market_value"]:
             parts.append(f"Valuation: R{float(row['market_value']):,.0f}")
 
-        documents.append({
-            "source_type": "property",
-            "source_id": row["id"],
-            "content": ". ".join(parts),
-            "metadata_json": json.dumps({
-                "sg_code": row["sg_code_21"],
-                "property_type": row["property_type"],
-                "suburb": row["suburb_name"],
-                "market_value": float(row["market_value"]) if row["market_value"] else None,
-            }),
-        })
+        documents.append(
+            {
+                "source_type": "property",
+                "source_id": row["id"],
+                "content": ". ".join(parts),
+                "metadata_json": json.dumps(
+                    {
+                        "sg_code": row["sg_code_21"],
+                        "property_type": row["property_type"],
+                        "suburb": row["suburb_name"],
+                        "market_value": float(row["market_value"]) if row["market_value"] else None,
+                    }
+                ),
+            }
+        )
 
     return _store_embeddings(db, documents)
 
 
 def index_suburbs(db: Session) -> int:
-    sql = text("""
+    sql = text(
+        """
         SELECT
             s.code,
             s.name,
@@ -95,7 +100,8 @@ def index_suburbs(db: Session) -> int:
         FROM suburbs s
         LEFT JOIN municipalities m ON m.code = s.municipality_code
         LEFT JOIN provinces p ON p.code = s.province_code
-    """)
+    """
+    )
     rows = db.execute(sql).mappings().all()
     logger.info(f"Indexing {len(rows)} suburbs for RAG...")
 
@@ -117,22 +123,27 @@ def index_suburbs(db: Session) -> int:
         if row["crime_index"] is not None:
             parts.append(f"Crime index: {float(row['crime_index']):.1f}")
 
-        documents.append({
-            "source_type": "suburb",
-            "source_id": row["code"],
-            "content": ". ".join(parts),
-            "metadata_json": json.dumps({
-                "name": row["name"],
-                "municipality": row["municipality_name"],
-                "population": row["population"],
-            }),
-        })
+        documents.append(
+            {
+                "source_type": "suburb",
+                "source_id": row["code"],
+                "content": ". ".join(parts),
+                "metadata_json": json.dumps(
+                    {
+                        "name": row["name"],
+                        "municipality": row["municipality_name"],
+                        "population": row["population"],
+                    }
+                ),
+            }
+        )
 
     return _store_embeddings(db, documents)
 
 
 def index_market_data(db: Session) -> int:
-    sql = text("""
+    sql = text(
+        """
         SELECT
             ei.indicator_name,
             ei.indicator_code,
@@ -148,7 +159,8 @@ def index_market_data(db: Session) -> int:
             LIMIT 1
         ) eo ON true
         ORDER BY ei.indicator_code, ei.date DESC
-    """)
+    """
+    )
     rows = db.execute(sql).mappings().all()
     logger.info(f"Indexing {len(rows)} market data points for RAG...")
 
@@ -158,16 +170,20 @@ def index_market_data(db: Session) -> int:
         if row["indicator_code"] in seen:
             continue
         seen.add(row["indicator_code"])
-        documents.append({
-            "source_type": "market",
-            "source_id": row["indicator_code"],
-            "content": f"{row['indicator_name']}: {float(row['value']):.2f} as of {row['date']}",
-            "metadata_json": json.dumps({
-                "indicator": row["indicator_name"],
-                "value": float(row["value"]),
-                "date": str(row["date"]),
-            }),
-        })
+        documents.append(
+            {
+                "source_type": "market",
+                "source_id": row["indicator_code"],
+                "content": f"{row['indicator_name']}: {float(row['value']):.2f} as of {row['date']}",
+                "metadata_json": json.dumps(
+                    {
+                        "indicator": row["indicator_name"],
+                        "value": float(row["value"]),
+                        "date": str(row["date"]),
+                    }
+                ),
+            }
+        )
 
     return _store_embeddings(db, documents)
 
@@ -177,11 +193,15 @@ def _store_embeddings(db: Session, documents: list[dict]) -> int:
     embeddings = embed_batch(texts)
 
     count = 0
-    for doc, emb in zip(documents, embeddings):
-        existing = db.query(DocumentEmbedding).filter(
-            DocumentEmbedding.source_type == doc["source_type"],
-            DocumentEmbedding.source_id == doc["source_id"],
-        ).first()
+    for doc, emb in zip(documents, embeddings, strict=False):
+        existing = (
+            db.query(DocumentEmbedding)
+            .filter(
+                DocumentEmbedding.source_type == doc["source_type"],
+                DocumentEmbedding.source_id == doc["source_id"],
+            )
+            .first()
+        )
 
         if existing:
             existing.content = doc["content"]
@@ -215,8 +235,10 @@ def search_similar(
 ) -> list[dict[str, Any]]:
     query_emb = embed_text(query)
 
-    results = db.execute(
-        text(f"""
+    results = (
+        db.execute(
+            text(
+                f"""
             SELECT
                 id,
                 source_type,
@@ -229,18 +251,26 @@ def search_similar(
             {"AND source_type = :st" if source_type else ""}
             ORDER BY embedding <=> :query2
             LIMIT :top_k
-        """),
-        {
-            "query": query_emb,
-            "query2": query_emb,
-            "top_k": top_k,
-            "st": source_type,
-        } if source_type else {
-            "query": query_emb,
-            "query2": query_emb,
-            "top_k": top_k,
-        },
-    ).mappings().all()
+        """
+            ),
+            (
+                {
+                    "query": query_emb,
+                    "query2": query_emb,
+                    "top_k": top_k,
+                    "st": source_type,
+                }
+                if source_type
+                else {
+                    "query": query_emb,
+                    "query2": query_emb,
+                    "top_k": top_k,
+                }
+            ),
+        )
+        .mappings()
+        .all()
+    )
 
     return [
         {

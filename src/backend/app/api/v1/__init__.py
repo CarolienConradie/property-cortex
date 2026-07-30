@@ -15,7 +15,7 @@ from fastapi import APIRouter
 
 router = APIRouter()
 
-router.include_router(auth_router, prefix="/auth", tags=["Authentication"])
+router.include_router(auth_router)
 router.include_router(properties.router, prefix="/properties", tags=["Properties"])
 router.include_router(suburbs.router, prefix="/suburbs", tags=["Suburbs"])
 router.include_router(map.router, prefix="/map", tags=["Map"])

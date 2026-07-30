@@ -1,36 +1,35 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy.orm import Session
-
-from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.auth import User, Session as SessionModel, ApiKey
+from app.api.v1.auth.dependencies import require_user
 from app.core.auth import (
-    hash_password,
-    verify_password,
-    hash_token,
+    REFRESH_TOKEN_EXPIRE_DAYS,
     create_access_token,
     create_refresh_token,
     decode_refresh_token,
     generate_api_key,
+    hash_password,
+    hash_token,
     parse_scopes,
     serialize_scopes,
-    REFRESH_TOKEN_EXPIRE_DAYS,
+    verify_password,
 )
 from app.core.auth_schemas import (
-    RegisterRequest,
-    LoginRequest,
-    TokenResponse,
-    RefreshRequest,
-    UserResponse,
-    ApiKeyResponse,
-    ApiKeyCreateRequest,
     ApiKeyCreatedResponse,
+    ApiKeyCreateRequest,
+    ApiKeyResponse,
     ChangePasswordRequest,
-    ErrorResponse,
+    LoginRequest,
+    RefreshRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
 )
-from app.api.v1.auth.dependencies import require_user, get_current_user
+from app.infrastructure.db.base import get_db
+from app.infrastructure.db.models.auth import ApiKey, User
+from app.infrastructure.db.models.auth import Session as SessionModel
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -61,7 +60,7 @@ async def login(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    user = db.query(User).filter(User.email == body.email, User.is_active == True).first()
+    user = db.query(User).filter(User.email == body.email, User.is_active).first()
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     return _create_token_response(user, request, db)
@@ -74,27 +73,41 @@ async def refresh(
 ):
     payload = decode_refresh_token(body.refresh_token)
     if payload is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token")
-    token_jti = payload.get("jti")
-    session = db.query(SessionModel).filter(
-        SessionModel.refresh_token_hash == token_jti,
-        SessionModel.revoked_at.is_(None),
-        SessionModel.expires_at > datetime.utcnow(),
-    ).first()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token"
+        )
+    token_hash = hash_token(body.refresh_token)
+    session = (
+        db.query(SessionModel)
+        .filter(
+            SessionModel.refresh_token_hash == token_hash,
+            SessionModel.revoked_at.is_(None),
+            SessionModel.expires_at > datetime.utcnow(),
+        )
+        .first()
+    )
     if not session:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired or revoked")
-    user = db.query(User).filter(User.id == session.user_id, User.is_active == True).first()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired or revoked"
+        )
+    user = db.query(User).filter(User.id == session.user_id, User.is_active).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     session.revoked_at = datetime.utcnow()
+    new_refresh_token = create_refresh_token(str(user.id))
     new_session = SessionModel(
         user_id=user.id,
-        refresh_token_hash=hash_token(create_refresh_token(str(user.id))),
+        refresh_token_hash=hash_token(new_refresh_token),
         expires_at=datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
     )
     db.add(new_session)
     db.commit()
-    return _create_token_response(user, None, db, new_session.refresh_token_hash)
+    user_scopes = parse_scopes(user.scopes)
+    access_token = create_access_token(str(user.id), user_scopes)
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=new_refresh_token,
+    )
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -137,7 +150,9 @@ async def change_password(
     db: Session = Depends(get_db),
 ):
     if not verify_password(body.current_password, user.password_hash):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect"
+        )
     user.password_hash = hash_password(body.new_password)
     db.commit()
 
@@ -147,7 +162,9 @@ async def list_api_keys(
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
-    keys = db.query(ApiKey).filter(ApiKey.user_id == user.id).order_by(ApiKey.created_at.desc()).all()
+    keys = (
+        db.query(ApiKey).filter(ApiKey.user_id == user.id).order_by(ApiKey.created_at.desc()).all()
+    )
     return [_api_key_to_response(k) for k in keys]
 
 
@@ -185,7 +202,9 @@ async def delete_api_key(
     db.commit()
 
 
-def _create_token_response(user: User, request: Request | None, db: Session, existing_refresh_hash: str | None = None) -> TokenResponse:
+def _create_token_response(
+    user: User, request: Request | None, db: Session, existing_refresh_hash: str | None = None
+) -> TokenResponse:
     user_scopes = parse_scopes(user.scopes)
     access_token = create_access_token(str(user.id), user_scopes)
     refresh_token = create_refresh_token(str(user.id))

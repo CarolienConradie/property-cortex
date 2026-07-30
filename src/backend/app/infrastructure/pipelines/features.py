@@ -1,14 +1,10 @@
 import logging
-import numpy as np
-import pandas as pd
 from pathlib import Path
-from typing import Any
 
 import polars as pl
-from sqlalchemy import text
-
-from app.infrastructure.pipelines.base import BasePipeline
 from app.infrastructure.geo.features import FeatureEngine
+from app.infrastructure.pipelines.base import BasePipeline
+from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 
@@ -36,17 +32,23 @@ class FeatureEngineeringPipeline(BasePipeline):
 
     def extract(self) -> pl.DataFrame:
         logger.info("Extracting all property IDs for feature computation...")
-        result = self.db.execute(text("""
+        result = self.db.execute(
+            text(
+                """
             SELECT id, sg_code_21, suburb_code, h3_8
             FROM properties
             ORDER BY id
-        """)).fetchall()
-        df = pl.DataFrame({
-            "property_id": [str(r[0]) for r in result],
-            "sg_code_21": [r[1] for r in result],
-            "suburb_code": [r[2] for r in result],
-            "h3_8": [r[3] for r in result],
-        })
+        """
+            )
+        ).fetchall()
+        df = pl.DataFrame(
+            {
+                "property_id": [str(r[0]) for r in result],
+                "sg_code_21": [r[1] for r in result],
+                "suburb_code": [r[2] for r in result],
+                "h3_8": [r[3] for r in result],
+            }
+        )
         logger.info(f"Found {df.height} properties for feature computation")
         return df
 
@@ -89,7 +91,8 @@ class FeatureEngineeringPipeline(BasePipeline):
         df.write_csv(str(csv_path))
         logger.info(f"Feature store CSV written to {csv_path}")
 
-        feature_sql = text("""
+        feature_sql = text(
+            """
         CREATE TABLE IF NOT EXISTS feature_store (
             property_id UUID PRIMARY KEY REFERENCES properties(id),
             suburb_code VARCHAR(20),
@@ -114,10 +117,12 @@ class FeatureEngineeringPipeline(BasePipeline):
             avg_cpi_12m FLOAT,
             computed_at TIMESTAMP DEFAULT NOW()
         )
-        """)
+        """
+        )
         self.db.execute(feature_sql)
 
-        upsert_sql = text("""
+        upsert_sql = text(
+            """
         INSERT INTO feature_store (
             property_id, suburb_code, h3_8,
             distance_nearest_school_m, distance_nearest_hospital_m,
@@ -144,7 +149,8 @@ class FeatureEngineeringPipeline(BasePipeline):
             suburb_avg_price_2yr = EXCLUDED.suburb_avg_price_2yr,
             crime_count_1yr = EXCLUDED.crime_count_1yr,
             computed_at = NOW()
-        """)
+        """
+        )
 
         count = 0
         for row in df.iter_rows(named=True):

@@ -1,9 +1,6 @@
 import logging
-from decimal import Decimal
 from typing import Any
 
-import numpy as np
-import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -32,7 +29,8 @@ class FeatureEngine:
         }
 
     def _compute_distance_features(self, property_id: str) -> dict[str, Any]:
-        sql = text("""
+        sql = text(
+            """
         WITH prop AS (
             SELECT location, suburb_code
             FROM properties WHERE id = :pid
@@ -82,7 +80,8 @@ class FeatureEngine:
             (SELECT COUNT(*)::integer
              FROM amenities a, prop p
              WHERE ST_DWithin(p.location, a.location, 500)) AS amenity_count_500m
-        """)
+        """
+        )
         row = self.db.execute(sql, {"pid": property_id}).fetchone()
         if not row:
             return {}
@@ -101,7 +100,8 @@ class FeatureEngine:
         }
 
     def _compute_neighbourhood_features(self, property_id: str) -> dict[str, Any]:
-        sql = text("""
+        sql = text(
+            """
         WITH prop AS (
             SELECT suburb_code, h3_8, h3_9, h3_10 FROM properties WHERE id = :pid
         )
@@ -137,7 +137,8 @@ class FeatureEngine:
              FROM amenities a
              JOIN prop ON a.suburb_code = prop.suburb_code
             ) AS amenity_density
-        """)
+        """
+        )
         row = self.db.execute(sql, {"pid": property_id}).fetchone()
         if not row:
             return {}
@@ -150,7 +151,8 @@ class FeatureEngine:
         }
 
     def _compute_market_context(self, property_id: str) -> dict[str, Any]:
-        sql = text("""
+        sql = text(
+            """
         WITH prop AS (
             SELECT suburb_code FROM properties WHERE id = :pid
         )
@@ -166,7 +168,8 @@ class FeatureEngine:
              WHERE indicator_code = 'cpi_headline'
              AND date >= NOW() - INTERVAL '12 months'
             ) AS avg_cpi_12m
-        """)
+        """
+        )
         row = self.db.execute(sql, {"pid": property_id}).fetchone()
         return {
             "avg_repo_rate_3m": float(row[0]) if row and row[0] else None,
@@ -174,7 +177,8 @@ class FeatureEngine:
         }
 
     def compute_suburb_features(self, suburb_code: str) -> dict[str, Any]:
-        sql = text("""
+        sql = text(
+            """
         SELECT
             s.population,
             s.avg_income,
@@ -190,7 +194,8 @@ class FeatureEngine:
         LEFT JOIN crime_records cr ON cr.suburb_code = s.code
         WHERE s.code = :sc
         GROUP BY s.code, s.population, s.avg_income
-        """)
+        """
+        )
         row = self.db.execute(sql, {"sc": suburb_code}).fetchone()
         if not row:
             return {}
@@ -206,7 +211,8 @@ class FeatureEngine:
 
     def update_suburb_scores(self) -> int:
         logger.info("Updating suburb walkability and transit scores...")
-        sql = text("""
+        sql = text(
+            """
         UPDATE suburbs s
         SET
             walk_score = (
@@ -224,9 +230,12 @@ class FeatureEngine:
                 FROM public_transport_stops
                 WHERE suburb_code = s.code
             )
-        """)
+        """
+        )
         self.db.execute(sql)
         self.db.commit()
-        count = self.db.execute(text("SELECT COUNT(*) FROM suburbs WHERE walk_score IS NOT NULL")).scalar()
+        count = self.db.execute(
+            text("SELECT COUNT(*) FROM suburbs WHERE walk_score IS NOT NULL")
+        ).scalar()
         logger.info(f"Updated scores for {count} suburbs")
         return count or 0

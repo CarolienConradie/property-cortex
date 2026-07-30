@@ -1,15 +1,13 @@
 import logging
-from datetime import datetime, date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
 import httpx
 import polars as pl
-from sqlalchemy import text
-
 from app.core.config import settings
-from app.infrastructure.pipelines.base import BasePipeline
 from app.infrastructure.db.models.analytics import EconomicIndicator
+from app.infrastructure.pipelines.base import BasePipeline
 
 logger = logging.getLogger(__name__)
 
@@ -95,12 +93,14 @@ class SARBEconomicPipeline(BasePipeline):
         records = []
         for item in data if isinstance(data, list) else data.get("data", []):
             try:
-                records.append({
-                    "date": item.get("Date", item.get("Period")),
-                    "value": item.get("Value", item.get("value")),
-                    "name": item.get("Name", item.get("name", bp_code)),
-                    "timeseries_code": item.get("TimeseriesCode", bp_code),
-                })
+                records.append(
+                    {
+                        "date": item.get("Date", item.get("Period")),
+                        "value": item.get("Value", item.get("value")),
+                        "name": item.get("Name", item.get("name", bp_code)),
+                        "timeseries_code": item.get("TimeseriesCode", bp_code),
+                    }
+                )
             except (ValueError, TypeError):
                 continue
         return records
@@ -113,14 +113,16 @@ class SARBEconomicPipeline(BasePipeline):
                 try:
                     parsed_date = self._parse_date(record["date"])
                     if parsed_date and record["value"] is not None:
-                        rows.append({
-                            "indicator_code": code,
-                            "indicator_name": info["name"],
-                            "value": Decimal(str(record["value"])),
-                            "date": parsed_date,
-                            "frequency": info["frequency"],
-                            "source": "SARB",
-                        })
+                        rows.append(
+                            {
+                                "indicator_code": code,
+                                "indicator_name": info["name"],
+                                "value": Decimal(str(record["value"])),
+                                "date": parsed_date,
+                                "frequency": info["frequency"],
+                                "source": "SARB",
+                            }
+                        )
                 except (ValueError, TypeError) as e:
                     logger.debug(f"Skipping record: {e}")
 
@@ -141,6 +143,7 @@ class SARBEconomicPipeline(BasePipeline):
                     continue
             try:
                 from dateutil import parser as dateparser
+
                 return dateparser.parse(d).date()
             except (ImportError, ValueError):
                 return None
@@ -157,10 +160,14 @@ class SARBEconomicPipeline(BasePipeline):
 
         count = 0
         for row in df.iter_rows(named=True):
-            existing = self.db.query(EconomicIndicator).filter(
-                EconomicIndicator.indicator_code == row["indicator_code"],
-                EconomicIndicator.date == row["date"],
-            ).first()
+            existing = (
+                self.db.query(EconomicIndicator)
+                .filter(
+                    EconomicIndicator.indicator_code == row["indicator_code"],
+                    EconomicIndicator.date == row["date"],
+                )
+                .first()
+            )
             if not existing:
                 indicator = EconomicIndicator(
                     indicator_code=row["indicator_code"],

@@ -1,10 +1,7 @@
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
-
-from app.infrastructure.analytics import analytics
-from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.auth import User
 from app.api.v1.auth.dependencies import require_user
+from app.infrastructure.analytics import analytics
+from app.infrastructure.db.models.auth import User
+from fastapi import APIRouter, Depends, Query
 
 router = APIRouter()
 

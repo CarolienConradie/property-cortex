@@ -1,19 +1,20 @@
-import uuid
-from sqlalchemy import String, Float, Integer, ForeignKey, DateTime, Text, Index
-from sqlalchemy.dialects.postgresql import UUID, ARRAY
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from geoalchemy2 import Geometry
 from datetime import datetime
 
 from app.infrastructure.db.base import Base
+from geoalchemy2 import Geometry
+from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
 class Province(Base):
     __tablename__ = "provinces"
 
-    code: Mapped[str] = mapped_column(String(2), primary_key=True)
+    code: Mapped[str] = mapped_column(String(5), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    geometry: Mapped[str] = mapped_column(Geometry("MULTIPOLYGON", srid=4326), nullable=True)
+    geometry: Mapped[str] = mapped_column(
+        Geometry("MULTIPOLYGON", srid=4326, spatial_index=False), nullable=True
+    )
     area_sq_km: Mapped[float | None] = mapped_column(Float)
     population: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -29,7 +30,9 @@ class Municipality(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     province_code: Mapped[str] = mapped_column(ForeignKey("provinces.code"))
     municipality_type: Mapped[str] = mapped_column(String(50))
-    geometry: Mapped[str] = mapped_column(Geometry("MULTIPOLYGON", srid=4326), nullable=True)
+    geometry: Mapped[str] = mapped_column(
+        Geometry("MULTIPOLYGON", srid=4326, spatial_index=False), nullable=True
+    )
     area_sq_km: Mapped[float | None] = mapped_column(Float)
     population: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -45,7 +48,9 @@ class Suburb(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     municipality_code: Mapped[str] = mapped_column(ForeignKey("municipalities.code"))
     province_code: Mapped[str] = mapped_column(ForeignKey("provinces.code"))
-    geometry: Mapped[str] = mapped_column(Geometry("MULTIPOLYGON", srid=4326), nullable=True)
+    geometry: Mapped[str] = mapped_column(
+        Geometry("MULTIPOLYGON", srid=4326, spatial_index=False), nullable=True
+    )
     population: Mapped[int | None] = mapped_column(Integer)
     avg_income: Mapped[float | None] = mapped_column(Float)
     crime_index: Mapped[float | None] = mapped_column(Float)
@@ -53,7 +58,9 @@ class Suburb(Base):
     transit_score: Mapped[float | None] = mapped_column(Float)
     h3_8_indexes: Mapped[list[str] | None] = mapped_column(ARRAY(String))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
     province = relationship("Province", back_populates="suburbs")
     municipality = relationship("Municipality", back_populates="suburbs")
@@ -70,7 +77,9 @@ class Street(Base):
     code: Mapped[str] = mapped_column(String(50), primary_key=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     suburb_code: Mapped[str] = mapped_column(ForeignKey("suburbs.code"))
-    geometry: Mapped[str] = mapped_column(Geometry("LINESTRING", srid=4326), nullable=True)
+    geometry: Mapped[str] = mapped_column(
+        Geometry("LINESTRING", srid=4326, spatial_index=False), nullable=True
+    )
     h3_8_indexes: Mapped[list[str] | None] = mapped_column(ARRAY(String))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 

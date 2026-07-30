@@ -1,9 +1,10 @@
-from enum import Enum
-from pydantic import PostgresDsn, Field, ConfigDict
+from enum import StrEnum
+
+from pydantic import ConfigDict, Field, PostgresDsn
 from pydantic_settings import BaseSettings
 
 
-class Environment(str, Enum):
+class Environment(StrEnum):
     DEVELOPMENT = "development"
     STAGING = "staging"
     PRODUCTION = "production"
@@ -35,10 +36,18 @@ class Settings(BaseSettings):
     saps_data_url: str = "https://www.saps.gov.za/services/downloads"
 
     capetown_valuation_url: str = "https://citymaps.capetown.gov.za/agsext1/rest/services"
-    joburg_valuation_url: str = "https://maps.joburg.org.za/arcgis/rest/services/Valuation_Roll/FeatureServer"
-    tshwane_valuation_url: str = "https://webmaps.tshwane.gov.za/arcgis/rest/services/Valuation/FeatureServer"
-    durban_valuation_url: str = "https://gis.durban.gov.za/arcgis/rest/services/Property/ValuationRoll/FeatureServer"
-    nmb_valuation_url: str = "https://gis.nelsonmandelabay.gov.za/arcgis/rest/services/Valuation_Roll/FeatureServer"
+    joburg_valuation_url: str = (
+        "https://maps.joburg.org.za/arcgis/rest/services/Valuation_Roll/FeatureServer"
+    )
+    tshwane_valuation_url: str = (
+        "https://webmaps.tshwane.gov.za/arcgis/rest/services/Valuation/FeatureServer"
+    )
+    durban_valuation_url: str = (
+        "https://gis.durban.gov.za/arcgis/rest/services/Property/ValuationRoll/FeatureServer"
+    )
+    nmb_valuation_url: str = (
+        "https://gis.nelsonmandelabay.gov.za/arcgis/rest/services/Valuation_Roll/FeatureServer"
+    )
 
     secret_key: str = Field("change-me-in-production", alias="SECRET_KEY")
     sentry_dsn: str | None = None

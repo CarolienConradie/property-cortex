@@ -1,15 +1,12 @@
-import subprocess
-import json
 import logging
+import subprocess
 from pathlib import Path
 from typing import Any
 
-import polars as pl
-from sqlalchemy import text
-from sqlalchemy.orm import Session
-
 from app.core.config import settings
 from app.infrastructure.pipelines.base import BasePipeline
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +46,8 @@ class OSMImportPipeline(BasePipeline):
         logger.info(f"Downloading OSM data from {settings.geofabrik_url}...")
         result = subprocess.run(
             ["curl", "-L", "-o", str(self.pbf_path), settings.geofabrik_url],
-            capture_output=True, text=True,
+            capture_output=True,
+            text=True,
         )
         if result.returncode != 0:
             raise RuntimeError(f"Failed to download OSM data: {result.stderr}")
@@ -74,11 +72,16 @@ class OSMImportPipeline(BasePipeline):
             "--hstore",
             "--extra-attributes",
             "--latlong",
-            "--host", "localhost",
-            "--port", "5432",
-            "--database", "property_cortex",
-            "--username", "property_cortex",
-            "-W", "password",
+            "--host",
+            "localhost",
+            "--port",
+            "5432",
+            "--database",
+            "property_cortex",
+            "--username",
+            "property_cortex",
+            "-W",
+            "password",
             str(pbf_path),
         ]
         result = subprocess.run(cmd, capture_output=True, text=True)
@@ -168,30 +171,42 @@ class OSMImportPipeline(BasePipeline):
 
     def _update_h3_indexes(self):
         logger.info("Updating H3 indexes for amenities...")
-        self.db.execute(text("""
+        self.db.execute(
+            text(
+                """
             UPDATE amenities
             SET h3_8 = h3_lat_lng_to_cell_string(latitude::float8, longitude::float8, 8)
             WHERE h3_8 IS NULL;
-        """))
+        """
+            )
+        )
         self.db.commit()
 
-        self.db.execute(text("""
+        self.db.execute(
+            text(
+                """
             UPDATE public_transport_stops
             SET h3_8 = h3_lat_lng_to_cell_string(latitude::float8, longitude::float8, 8)
             WHERE h3_8 IS NULL;
-        """))
+        """
+            )
+        )
         self.db.commit()
         logger.info("H3 indexes updated")
 
     def _match_suburbs(self):
         logger.info("Matching amenities to suburbs...")
-        self.db.execute(text("""
+        self.db.execute(
+            text(
+                """
             UPDATE amenities a
             SET suburb_code = s.code
             FROM suburbs s
             WHERE a.suburb_code IS NULL
             AND ST_Within(a.location, s.geometry);
-        """))
+        """
+            )
+        )
         self.db.commit()
         logger.info("Suburb matching complete")
 

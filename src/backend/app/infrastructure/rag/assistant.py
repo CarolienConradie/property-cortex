@@ -1,25 +1,44 @@
 import logging
 from typing import Any
 
-from sqlalchemy import text
-from sqlalchemy.orm import Session
-
 from app.infrastructure.rag import vector_store
+from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
 QUERY_CLASSIFIERS: dict[str, list[str]] = {
     "property": [
-        "property", "house", "apartment", "stand", "erf", "bedroom",
-        "bathroom", "floor area", "erf size", "market value",
+        "property",
+        "house",
+        "apartment",
+        "stand",
+        "erf",
+        "bedroom",
+        "bathroom",
+        "floor area",
+        "erf size",
+        "market value",
     ],
     "suburb": [
-        "suburb", "neighbourhood", "area", "walk score", "crime",
-        "school", "amenity", "population", "income",
+        "suburb",
+        "neighbourhood",
+        "area",
+        "walk score",
+        "crime",
+        "school",
+        "amenity",
+        "population",
+        "income",
     ],
     "market": [
-        "interest rate", "repo rate", "cpi", "inflation", "economy",
-        "market trend", "house price", "median price",
+        "interest rate",
+        "repo rate",
+        "cpi",
+        "inflation",
+        "economy",
+        "market trend",
+        "house price",
+        "median price",
     ],
 }
 
@@ -70,7 +89,10 @@ def _generate_summary(query: str, results: list[dict]) -> str:
                 parts.append(f"has a population of approximately {int(pop):,}")
             return ". ".join(parts) + "."
 
-    if any(kw in query.lower() for kw in ["property", "house", "value", "price"]):
+    if any(
+        kw in query.lower()
+        for kw in ["property", "properties", "house", "value", "values", "price"]
+    ):
         prop_results = [r for r in results if r["source_type"] == "property"]
         if prop_results:
             return f"Found {len(prop_results)} matching properties. The best match: {prop_results[0]['content']}"

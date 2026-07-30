@@ -45,22 +45,15 @@ class RequestIDMiddleware:
             return
 
         headers = dict(scope.get("headers", []))
-        rid = (
-            headers.get(self.correlation_header.lower().encode())
-            or str(uuid.uuid4())[:8]
-        )
+        rid = headers.get(self.correlation_header.lower().encode()) or str(uuid.uuid4())[:8]
         if isinstance(rid, bytes):
             rid = rid.decode()
         request_id.set(rid)
 
-        from fastapi.responses import JSONResponse
-
         async def send_with_header(message):
             if message["type"] == "http.response.start":
                 headers = message.get("headers", [])
-                headers.append(
-                    (self.correlation_header.lower().encode(), rid.encode())
-                )
+                headers.append((self.correlation_header.lower().encode(), rid.encode()))
                 message["headers"] = headers
             await send(message)
 

@@ -1,32 +1,50 @@
-import uuid
-import json
 import pickle
+import uuid
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from app.infrastructure.db.models.analytics import MLPrediction
+from app.infrastructure.db.models.property import Property
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.domain.entities.property import PropertyEntity
-from app.infrastructure.db.models.property import Property
-from app.infrastructure.db.models.analytics import MLPrediction
-from app.core.config import settings
-
 FEATURE_COLUMNS = [
-    "erf_size_sq_m", "floor_area_sq_m", "bedrooms", "bathrooms",
-    "parking", "garage", "has_pool", "has_security", "has_fibre",
-    "has_solar", "has_inverter", "year_built",
-    "distance_nearest_school_m", "distance_nearest_hospital_m",
-    "distance_nearest_restaurant_m", "distance_nearest_supermarket_m",
-    "distance_nearest_bank_m", "distance_nearest_gym_m",
-    "distance_nearest_beach_m", "distance_nearest_transit_m",
-    "school_count_1km", "restaurant_count_1km", "amenity_count_500m",
-    "suburb_avg_price_2yr", "h3_avg_price_2yr", "suburb_avg_rent",
-    "crime_count_1yr", "amenity_density", "avg_repo_rate_3m", "avg_cpi_12m",
-    "property_type", "condition", "zoning",
+    "erf_size_sq_m",
+    "floor_area_sq_m",
+    "bedrooms",
+    "bathrooms",
+    "parking",
+    "garage",
+    "has_pool",
+    "has_security",
+    "has_fibre",
+    "has_solar",
+    "has_inverter",
+    "year_built",
+    "distance_nearest_school_m",
+    "distance_nearest_hospital_m",
+    "distance_nearest_restaurant_m",
+    "distance_nearest_supermarket_m",
+    "distance_nearest_bank_m",
+    "distance_nearest_gym_m",
+    "distance_nearest_beach_m",
+    "distance_nearest_transit_m",
+    "school_count_1km",
+    "restaurant_count_1km",
+    "amenity_count_500m",
+    "suburb_avg_price_2yr",
+    "h3_avg_price_2yr",
+    "suburb_avg_rent",
+    "crime_count_1yr",
+    "amenity_density",
+    "avg_repo_rate_3m",
+    "avg_cpi_12m",
+    "property_type",
+    "condition",
+    "zoning",
 ]
 
 CATEGORICAL_FEATURES = {"property_type", "condition", "zoning"}
@@ -51,7 +69,8 @@ class PredictionService:
         return data
 
     def _compute_features(self, property_id: uuid.UUID) -> dict[str, Any]:
-        sql = text("""
+        sql = text(
+            """
             SELECT
                 p.property_type, p.condition, p.zoning,
                 p.erf_size_sq_m, p.floor_area_sq_m,
@@ -69,7 +88,8 @@ class PredictionService:
             FROM properties p
             LEFT JOIN feature_store fs ON fs.property_id = p.id
             WHERE p.id = :pid
-        """)
+        """
+        )
         row = self.db.execute(sql, {"pid": property_id}).mappings().first()
         if not row:
             raise ValueError(f"Property {property_id} not found")
@@ -134,7 +154,9 @@ class PredictionService:
             lower = predicted_value * 0.85
             upper = predicted_value * 1.15
 
-            shap_values = self._compute_ensemble_shap(models, feature_array, features, feature_array.shape[1])
+            shap_values = self._compute_ensemble_shap(
+                models, feature_array, features, feature_array.shape[1]
+            )
             feature_importance = self._compute_ensemble_importance(models, feature_array.shape[1])
         else:
             predicted_value = self._heuristic_valuation(features)
@@ -168,18 +190,25 @@ class PredictionService:
             "lower_bound": round(lower, 2),
             "upper_bound": round(upper, 2),
             "confidence_level": confidence,
-            "top_features": dict(
-                sorted(feature_importance.items(), key=lambda x: abs(x[1]), reverse=True)[:5]
-            ) if feature_importance else None,
+            "top_features": (
+                dict(sorted(feature_importance.items(), key=lambda x: abs(x[1]), reverse=True)[:5])
+                if feature_importance
+                else None
+            ),
             "shap_base_value": float(np.mean(list(shap_values.values()))) if shap_values else None,
         }
 
     def _heuristic_valuation(self, features: dict) -> float:
         base_value = 500000
         adjustments = {
-            "bedrooms": 250000, "bathrooms": 150000, "parking": 100000,
-            "garage": 80000, "has_pool": 200000, "has_security": 150000,
-            "has_fibre": 50000, "has_solar": 100000,
+            "bedrooms": 250000,
+            "bathrooms": 150000,
+            "parking": 100000,
+            "garage": 80000,
+            "has_pool": 200000,
+            "has_security": 150000,
+            "has_fibre": 50000,
+            "has_solar": 100000,
         }
         erf = features.get("erf_size_sq_m", 0)
         floor = features.get("floor_area_sq_m", 0)
@@ -197,6 +226,7 @@ class PredictionService:
     def _compute_ensemble_shap(self, models, feature_array, features, n_features) -> dict | None:
         try:
             import shap
+
             all_shap = {}
             for name, model in models.items():
                 explainer = shap.TreeExplainer(model)
@@ -213,7 +243,7 @@ class PredictionService:
         importance = {}
         if not models:
             return {c: 1.0 / n_features for c in FEATURE_COLUMNS[:n_features]}
-        for name, model in models.items():
+        for _name, model in models.items():
             if hasattr(model, "feature_importances_"):
                 for i, imp in enumerate(model.feature_importances_):
                     if i < n_features:
@@ -243,12 +273,14 @@ class PredictionService:
         projections = []
         for year in range(1, years + 1):
             projected = current_value * (1 + annual_rate) ** year
-            projections.append({
-                "year": year,
-                "projected_value": round(projected, 2),
-                "lower_bound": round(projected * 0.85, 2),
-                "upper_bound": round(projected * 1.15, 2),
-            })
+            projections.append(
+                {
+                    "year": year,
+                    "projected_value": round(projected, 2),
+                    "lower_bound": round(projected * 0.85, 2),
+                    "upper_bound": round(projected * 1.15, 2),
+                }
+            )
         return {
             "property_id": str(property_id),
             "current_estimate": round(current_value, 2),
@@ -262,12 +294,14 @@ class PredictionService:
         if not source:
             return []
 
-        sql = text("""
+        sql = text(
+            """
             SELECT id FROM properties
             WHERE id != :pid AND property_type = :ptype
             ORDER BY random()
             LIMIT :lim
-        """)
+        """
+        )
         candidates = self.db.execute(
             sql, {"pid": property_id, "ptype": source.property_type, "lim": limit * 3}
         ).fetchall()
@@ -278,15 +312,17 @@ class PredictionService:
             if not candidate:
                 continue
             score = self._similarity_score(source, candidate)
-            similar.append({
-                "property_id": str(candidate.id),
-                "latitude": float(candidate.latitude),
-                "longitude": float(candidate.longitude),
-                "bedrooms": candidate.bedrooms,
-                "bathrooms": candidate.bathrooms,
-                "erf_size": float(candidate.erf_size_sq_m) if candidate.erf_size_sq_m else None,
-                "similarity_score": round(score, 3),
-            })
+            similar.append(
+                {
+                    "property_id": str(candidate.id),
+                    "latitude": float(candidate.latitude),
+                    "longitude": float(candidate.longitude),
+                    "bedrooms": candidate.bedrooms,
+                    "bathrooms": candidate.bathrooms,
+                    "erf_size": float(candidate.erf_size_sq_m) if candidate.erf_size_sq_m else None,
+                    "similarity_score": round(score, 3),
+                }
+            )
 
         similar.sort(key=lambda x: x["similarity_score"], reverse=True)
         return similar[:limit]

@@ -1,10 +1,9 @@
 import logging
 
 import pandas as pd
-from sqlalchemy import text
-
-from app.infrastructure.pipelines.base import BasePipeline
 from app.infrastructure.analytics import analytics
+from app.infrastructure.pipelines.base import BasePipeline
+from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 
@@ -17,8 +16,17 @@ class AnalyticsRefreshPipeline(BasePipeline):
     """
 
     def extract(self) -> pd.DataFrame:
-        tables = ["properties", "property_sales", "property_valuations", "rental_listings",
-                   "suburbs", "municipalities", "amenities", "crime_records", "economic_indicators"]
+        tables = [
+            "properties",
+            "property_sales",
+            "property_valuations",
+            "rental_listings",
+            "suburbs",
+            "municipalities",
+            "amenities",
+            "crime_records",
+            "economic_indicators",
+        ]
         counts = {}
         for table in tables:
             try:

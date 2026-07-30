@@ -1,11 +1,22 @@
 import uuid
-from decimal import Decimal
 from datetime import date, datetime
-from sqlalchemy import String, Float, Integer, Date, DateTime, Numeric, Text, ForeignKey, Index, JSON
-from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from decimal import Decimal
 
 from app.infrastructure.db.base import Base
+from sqlalchemy import (
+    JSON,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
 class CrimeRecord(Base):

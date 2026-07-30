@@ -1,11 +1,11 @@
 import uuid
+
+from app.api.v1.auth.dependencies import require_user
+from app.infrastructure.db.base import get_db
+from app.infrastructure.db.models.analytics import InvestmentScore
+from app.infrastructure.db.models.auth import User
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
-
-from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.auth import User
-from app.infrastructure.db.models.analytics import InvestmentScore
-from app.api.v1.auth.dependencies import require_user
 
 router = APIRouter()
 
@@ -16,9 +16,12 @@ async def get_investment_score(
     db: Session = Depends(get_db),
     _: User = Depends(require_user),
 ):
-    score = db.query(InvestmentScore).filter(
-        InvestmentScore.property_id == property_id
-    ).order_by(InvestmentScore.calculated_at.desc()).first()
+    score = (
+        db.query(InvestmentScore)
+        .filter(InvestmentScore.property_id == property_id)
+        .order_by(InvestmentScore.calculated_at.desc())
+        .first()
+    )
 
     if not score:
         return {
@@ -54,7 +57,11 @@ async def investment_calculator(
     bond_amount = purchase_price - deposit
     monthly_rate = interest_rate / 12
     num_payments = bond_term_years * 12
-    monthly_bond = bond_amount * (monthly_rate * (1 + monthly_rate) ** num_payments) / ((1 + monthly_rate) ** num_payments - 1)
+    monthly_bond = (
+        bond_amount
+        * (monthly_rate * (1 + monthly_rate) ** num_payments)
+        / ((1 + monthly_rate) ** num_payments - 1)
+    )
 
     monthly_costs = monthly_bond + monthly_levies + monthly_rates + (annual_insurance / 12)
     monthly_costs += purchase_price * maintenance_percentage / 12
@@ -109,17 +116,20 @@ async def get_market_recommendation(
     budget: float = Query(...),
     db: Session = Depends(get_db),
 ):
-    from app.infrastructure.db.models.property import Property, PropertySale
     from app.infrastructure.db.models.geography import Suburb
+    from app.infrastructure.db.models.property import Property, PropertySale
     from sqlalchemy import func
 
     suburb = db.query(Suburb).filter(Suburb.code == suburb_code).first()
     if not suburb:
         return {"error": "Suburb not found"}, 404
 
-    avg_price = db.query(func.avg(PropertySale.sale_price)).join(
-        Property, PropertySale.property_id == Property.id
-    ).filter(Property.suburb_code == suburb_code).scalar()
+    avg_price = (
+        db.query(func.avg(PropertySale.sale_price))
+        .join(Property, PropertySale.property_id == Property.id)
+        .filter(Property.suburb_code == suburb_code)
+        .scalar()
+    )
 
     if not avg_price:
         return {"suburb_code": suburb_code, "recommendation": "insufficient_data"}

@@ -1,7 +1,5 @@
-import json
 import logging
 import pickle
-import uuid
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -9,15 +7,14 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from app.infrastructure.db.models.analytics import NeighbourhoodCluster
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-
-from app.infrastructure.db.models.analytics import NeighbourhoodCluster
 
 logger = logging.getLogger(__name__)
 
 try:
-    from sklearn.cluster import KMeans, HDBSCAN
+    from sklearn.cluster import HDBSCAN, KMeans
     from sklearn.preprocessing import StandardScaler
 except ImportError:
     KMeans = HDBSCAN = StandardScaler = None
@@ -74,7 +71,8 @@ class ClusteringTrainer:
 
     def load_suburb_data(self) -> pd.DataFrame:
         logger.info("Loading suburb features for clustering...")
-        sql = text("""
+        sql = text(
+            """
             SELECT
                 s.code,
                 COALESCE(s.population, 0) AS population,
@@ -131,7 +129,8 @@ class ClusteringTrainer:
                 GROUP BY suburb_code
             ) a ON a.suburb_code = s.code
             ORDER BY s.code
-        """)
+        """
+        )
         rows = self.db.execute(sql).mappings().all()
         df = pd.DataFrame([dict(r) for r in rows])
         logger.info(f"Loaded {len(df)} suburb records for clustering")
@@ -151,7 +150,7 @@ class ClusteringTrainer:
         self.kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
         labels = self.kmeans.fit_predict(scaled)
 
-        self.cluster_labels = dict(zip(self.suburb_data["code"], labels.tolist()))
+        self.cluster_labels = dict(zip(self.suburb_data["code"], labels.tolist(), strict=False))
         inertia = float(self.kmeans.inertia_)
         logger.info(f"K-Means inertia: {inertia:.2f}")
 
@@ -177,7 +176,7 @@ class ClusteringTrainer:
         self.hdbscan_model = HDBSCAN(min_cluster_size=min_cluster_size, min_samples=min_samples)
         labels = self.hdbscan_model.fit_predict(scaled)
 
-        self.cluster_labels = dict(zip(self.suburb_data["code"], labels.tolist()))
+        self.cluster_labels = dict(zip(self.suburb_data["code"], labels.tolist(), strict=False))
         n_clusters = len(set(labels) - {-1})
         n_noise = int((labels == -1).sum())
         logger.info(f"HDBSCAN: {n_clusters} clusters, {n_noise} noise points")
@@ -193,6 +192,7 @@ class ClusteringTrainer:
     def _silhouette_score(self, X, labels) -> float | None:
         try:
             from sklearn.metrics import silhouette_score
+
             n_unique = len(set(labels))
             if n_unique >= 2 and n_unique < len(labels):
                 return round(float(silhouette_score(X, labels)), 4)
@@ -202,7 +202,7 @@ class ClusteringTrainer:
 
     def _cluster_distribution(self, labels) -> dict[str, int]:
         unique, counts = np.unique(labels, return_counts=True)
-        return {str(k): int(v) for k, v in zip(unique, counts)}
+        return {str(k): int(v) for k, v in zip(unique, counts, strict=False)}
 
     def save_clusters(self, algorithm: str = "kmeans") -> int:
         if not self.cluster_labels:
@@ -225,26 +225,31 @@ class ClusteringTrainer:
         self.db.query(NeighbourhoodCluster).delete()
         self.db.commit()
 
-        suburb_codes = list(self.cluster_labels.keys())
         label_values = list(self.cluster_labels.values())
         unique_labels = sorted(set(label_values))
         label_to_cluster_id = {lbl: i for i, lbl in enumerate(unique_labels)}
 
         count = 0
-        for code, label in self.cluster_labels.items():
+        for _code, label in self.cluster_labels.items():
             cluster_id = label_to_cluster_id[label]
-            suburbs_in_cluster = [c for c, l in self.cluster_labels.items() if l == label]
+            suburbs_in_cluster = [c for c, lbl in self.cluster_labels.items() if lbl == label]
 
-            existing = self.db.query(NeighbourhoodCluster).filter(
-                NeighbourhoodCluster.cluster_id == cluster_id
-            ).first()
+            existing = (
+                self.db.query(NeighbourhoodCluster)
+                .filter(NeighbourhoodCluster.cluster_id == cluster_id)
+                .first()
+            )
 
             if not existing:
                 centroid = self._compute_cluster_centroid(suburbs_in_cluster)
                 record = NeighbourhoodCluster(
                     cluster_id=cluster_id,
-                    cluster_name=CLUSTER_NAMES.get(cluster_id % len(CLUSTER_NAMES), f"Cluster {cluster_id}"),
-                    cluster_description=CLUSTER_DESCRIPTIONS.get(cluster_id % len(CLUSTER_DESCRIPTIONS), ""),
+                    cluster_name=CLUSTER_NAMES.get(
+                        cluster_id % len(CLUSTER_NAMES), f"Cluster {cluster_id}"
+                    ),
+                    cluster_description=CLUSTER_DESCRIPTIONS.get(
+                        cluster_id % len(CLUSTER_DESCRIPTIONS), ""
+                    ),
                     centroid_lat=Decimal(str(centroid[0])) if centroid else Decimal("0"),
                     centroid_lon=Decimal(str(centroid[1])) if centroid else Decimal("0"),
                     suburbs=suburbs_in_cluster,
@@ -258,12 +263,14 @@ class ClusteringTrainer:
         return count
 
     def _compute_cluster_centroid(self, suburb_codes: list[str]) -> tuple[float, float]:
-        sql = text("""
+        sql = text(
+            """
             SELECT AVG(latitude)::numeric, AVG(longitude)::numeric
             FROM properties
             WHERE suburb_code = ANY(:codes)
             AND latitude IS NOT NULL AND longitude IS NOT NULL
-        """)
+        """
+        )
         row = self.db.execute(sql, {"codes": suburb_codes[:100]}).fetchone()
         if row and row[0] and row[1]:
             return (float(row[0]), float(row[1]))
@@ -273,7 +280,8 @@ class ClusteringTrainer:
         if not suburb_codes:
             return {}
         codes = suburb_codes[:100]
-        sql = text(f"""
+        sql = text(
+            """
             SELECT
                 AVG(population)::numeric AS avg_population,
                 AVG(avg_income)::numeric AS avg_income,
@@ -288,7 +296,8 @@ class ClusteringTrainer:
             LEFT JOIN amenities a ON a.suburb_code = s.code
             LEFT JOIN public_transport_stops pt ON pt.suburb_code = s.code
             WHERE s.code = ANY(:codes)
-        """)
+        """
+        )
         row = self.db.execute(sql, {"codes": codes}).mappings().first()
         if not row:
             return {}

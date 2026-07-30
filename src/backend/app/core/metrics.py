@@ -1,37 +1,56 @@
 import time
-from prometheus_client import Counter, Histogram, Gauge, generate_latest, CollectorRegistry, CONTENT_TYPE_LATEST
+
 from fastapi import Request, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+)
 from starlette.middleware.base import BaseHTTPMiddleware
 
 registry = CollectorRegistry()
 
 http_requests_total = Counter(
-    "http_requests_total", "Total HTTP requests",
-    ["method", "path", "status"], registry=registry,
+    "http_requests_total",
+    "Total HTTP requests",
+    ["method", "path", "status"],
+    registry=registry,
 )
 
 http_request_duration = Histogram(
-    "http_request_duration_seconds", "HTTP request duration",
-    ["method", "path"], buckets=[0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10], registry=registry,
+    "http_request_duration_seconds",
+    "HTTP request duration",
+    ["method", "path"],
+    buckets=[0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10],
+    registry=registry,
 )
 
 pipeline_runs_total = Counter(
-    "pipeline_runs_total", "Total ETL pipeline runs",
-    ["pipeline", "status"], registry=registry,
+    "pipeline_runs_total",
+    "Total ETL pipeline runs",
+    ["pipeline", "status"],
+    registry=registry,
 )
 
 active_connections = Gauge(
-    "active_connections", "Number of active connections",
+    "active_connections",
+    "Number of active connections",
     registry=registry,
 )
 
 ml_predictions_total = Counter(
-    "ml_predictions_total", "Total ML predictions",
-    ["model_name", "prediction_type"], registry=registry,
+    "ml_predictions_total",
+    "Total ML predictions",
+    ["model_name", "prediction_type"],
+    registry=registry,
 )
 
 feature_store_size = Gauge(
-    "feature_store_size", "Number of records in feature store",
+    "feature_store_size",
+    "Number of records in feature store",
     registry=registry,
 )
 

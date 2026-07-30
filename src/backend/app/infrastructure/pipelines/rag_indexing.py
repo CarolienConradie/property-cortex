@@ -1,10 +1,9 @@
 import logging
 
 import pandas as pd
-from sqlalchemy import text
-
 from app.infrastructure.pipelines.base import BasePipeline
 from app.infrastructure.rag import vector_store
+from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 

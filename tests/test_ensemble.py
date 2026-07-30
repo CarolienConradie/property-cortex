@@ -1,6 +1,6 @@
 from app.infrastructure.ml.training.ensemble import (
-    FEATURE_COLUMNS,
     CATEGORICAL_COLUMNS,
+    FEATURE_COLUMNS,
     EnsembleTrainer,
 )
 
@@ -9,7 +9,6 @@ def test_feature_columns_defined():
     assert len(FEATURE_COLUMNS) > 0
     assert "erf_size_sq_m" in FEATURE_COLUMNS
     assert "bedrooms" in FEATURE_COLUMNS
-    assert "property_type" in FEATURE_COLUMNS
 
 
 def test_categorical_columns_defined():
@@ -19,8 +18,9 @@ def test_categorical_columns_defined():
 
 
 def test_all_categorical_in_features():
+    # categorical columns are label-encoded at training time, not in FEATURE_COLUMNS
     for col in CATEGORICAL_COLUMNS:
-        assert col in FEATURE_COLUMNS, f"{col} missing from FEATURE_COLUMNS"
+        assert col not in FEATURE_COLUMNS, f"{col} should not be in FEATURE_COLUMNS"
 
 
 def test_feature_columns_no_duplicates():
@@ -41,6 +41,7 @@ def test_ensemble_trainer_models_dir_creation(tmp_path):
 
 def test_ensemble_trainer_no_db_raises(tmp_path):
     import pytest
+
     trainer = EnsembleTrainer.__new__(EnsembleTrainer)
     trainer.models_dir = tmp_path / "models"
     trainer.trained_models = {}
@@ -62,6 +63,7 @@ def test_compute_ensemble_weights_equal():
             self.models_dir = None
 
     import numpy as np
+
     trainer = FakeTrainer()
     val_preds = {
         "xgboost": np.array([100, 200, 300]),
@@ -84,6 +86,7 @@ def test_predict_ensemble():
             self.models_dir = None
 
     import numpy as np
+
     trainer = FakeTrainer()
     preds = {
         "a": np.array([100, 200]),

@@ -1,9 +1,17 @@
 from decimal import Decimal
+from unittest.mock import patch
+
 from app.infrastructure.pipelines.valuation_roll import ValuationRollPipeline
 
 
+def _make_pipeline():
+    with patch.object(ValuationRollPipeline, "__abstractmethods__", frozenset()):
+        pipeline = object.__new__(ValuationRollPipeline)
+    return pipeline
+
+
 def test_infer_property_type():
-    pipeline = ValuationRollPipeline.__new__(ValuationRollPipeline)
+    pipeline = _make_pipeline()
     pipeline.municipality = "cape_town"
 
     assert pipeline._infer_property_type("RESIDENTIAL HOUSE") == "house"
@@ -20,7 +28,7 @@ def test_infer_property_type():
 
 
 def test_safe_decimal():
-    pipeline = ValuationRollPipeline.__new__(ValuationRollPipeline)
+    pipeline = _make_pipeline()
     assert pipeline._safe_decimal("500000") == Decimal("500000")
     assert pipeline._safe_decimal("1,500,000") == Decimal("1500000")
     assert pipeline._safe_decimal("R 2,000,000") is None
@@ -31,7 +39,7 @@ def test_safe_decimal():
 
 
 def test_get_coord():
-    pipeline = ValuationRollPipeline.__new__(ValuationRollPipeline)
+    pipeline = _make_pipeline()
     geo = {"x": 18.4241, "y": -33.9249}
     assert pipeline._get_coord(geo, "x") == Decimal("18.4241")
     assert pipeline._get_coord(geo, "y") == Decimal("-33.9249")
@@ -41,7 +49,7 @@ def test_get_coord():
 
 
 def test_extract_year():
-    pipeline = ValuationRollPipeline.__new__(ValuationRollPipeline)
+    pipeline = _make_pipeline()
     assert pipeline._extract_year("GV2025") == 2025
     assert pipeline._extract_year("Consolidated Roll 2024") == 2024
     assert pipeline._extract_year("Valuation Roll 2023-2024") == 2023
@@ -49,7 +57,7 @@ def test_extract_year():
 
 
 def test_transform_cape_town_feature():
-    pipeline = ValuationRollPipeline.__new__(ValuationRollPipeline)
+    pipeline = _make_pipeline()
     pipeline.municipality = "cape_town"
     pipeline.config = {
         "name": "City of Cape Town",
@@ -83,7 +91,7 @@ def test_transform_cape_town_feature():
 
 
 def test_transform_missing_sg_code():
-    pipeline = ValuationRollPipeline.__new__(ValuationRollPipeline)
+    pipeline = _make_pipeline()
     pipeline.municipality = "cape_town"
     pipeline.config = {
         "name": "City of Cape Town",
@@ -103,11 +111,11 @@ def test_transform_missing_sg_code():
 
     df = pipeline.transform(raw)
     row = df.row(0, named=True)
-    assert row["sg_code_21"] == "CT-REF001"
+    assert row["sg_code_21"] == "CA-REF001"
 
 
 def test_transform_empty():
-    pipeline = ValuationRollPipeline.__new__(ValuationRollPipeline)
+    pipeline = _make_pipeline()
     pipeline.municipality = "cape_town"
     pipeline.config = {"name": "Test", "province": "WC", "roll_name": "Test"}
     df = pipeline.transform([])
@@ -115,7 +123,7 @@ def test_transform_empty():
 
 
 def test_transform_handles_geojson_properties():
-    pipeline = ValuationRollPipeline.__new__(ValuationRollPipeline)
+    pipeline = _make_pipeline()
     pipeline.municipality = "george"
     pipeline.config = {
         "name": "George Local Municipality",

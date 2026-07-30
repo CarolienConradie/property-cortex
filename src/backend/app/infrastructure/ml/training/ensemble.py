@@ -1,7 +1,6 @@
 import json
 import logging
 import pickle
-import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -91,7 +90,8 @@ class EnsembleTrainer:
 
     def load_training_data(self, min_target_count: int = 10) -> tuple[pd.DataFrame, pd.Series]:
         logger.info("Loading training data from feature store and valuation rolls...")
-        sql = text("""
+        sql = text(
+            """
             SELECT
                 p.id AS property_id,
                 p.property_type,
@@ -133,7 +133,8 @@ class EnsembleTrainer:
             INNER JOIN property_valuations pv ON pv.property_id = p.id
             INNER JOIN feature_store fs ON fs.property_id = p.id
             WHERE pv.market_value IS NOT NULL AND pv.market_value > 0
-        """)
+        """
+        )
         df = pd.read_sql(sql, self.db.bind)
         logger.info(f"Loaded {len(df)} records with {len(df.columns)} columns")
 
@@ -207,7 +208,9 @@ class EnsembleTrainer:
                 "random_state": 42,
             }
             model = lgb.LGBMRegressor(**params)
-            model.fit(X_train, y_train, eval_set=[(X_val, y_val)], callbacks=[lgb.log_evaluation(0)])
+            model.fit(
+                X_train, y_train, eval_set=[(X_val, y_val)], callbacks=[lgb.log_evaluation(0)]
+            )
             preds = model.predict(X_val)
             return float(mean_absolute_error(y_val, preds))
 
@@ -251,7 +254,12 @@ class EnsembleTrainer:
         rmse = float(np.sqrt(mse))
         r2 = float(r2_score(y_true, y_pred))
         mape = float(np.mean(np.abs((y_true - y_pred) / np.maximum(y_true, 1e-6))) * 100)
-        return {"mae": round(mae, 2), "rmse": round(rmse, 2), "r2": round(r2, 4), "mape": round(mape, 2)}
+        return {
+            "mae": round(mae, 2),
+            "rmse": round(rmse, 2),
+            "r2": round(r2, 4),
+            "mape": round(mape, 2),
+        }
 
     def train_ensemble(
         self,
@@ -270,9 +278,7 @@ class EnsembleTrainer:
         X_train_final, X_val = X_train.iloc[:val_split], X_train.iloc[val_split:]
         y_train_final, y_val = y_train.iloc[:val_split], y_train.iloc[val_split:]
 
-        logger.info(
-            f"Data split: train={len(X_train_final)}, val={len(X_val)}, test={len(X_test)}"
-        )
+        logger.info(f"Data split: train={len(X_train_final)}, val={len(X_val)}, test={len(X_test)}")
 
         mlflow.set_experiment(mlflow_experiment)
         with mlflow.start_run(run_name=f"ensemble_{datetime.now():%Y%m%d_%H%M%S}") as run:
@@ -290,7 +296,9 @@ class EnsembleTrainer:
             for name, tune_fn, train_fn in model_configs:
                 logger.info(f"=== Tuning {name} ===")
                 try:
-                    best_params = tune_fn(X_train_final, y_train_final, X_val, y_val, n_trials=n_trials)
+                    best_params = tune_fn(
+                        X_train_final, y_train_final, X_val, y_val, n_trials=n_trials
+                    )
                     self.best_params[name] = best_params
                     mlflow.log_params({f"{name}_{k}": v for k, v in best_params.items()})
 
@@ -325,7 +333,9 @@ class EnsembleTrainer:
                 ensemble_test_pred = self._predict_ensemble(test_preds_dict, weights)
                 ensemble_test_metrics = self._compute_metrics(y_test, ensemble_test_pred)
                 self.metrics["ensemble_test"] = ensemble_test_metrics
-                mlflow.log_metrics({f"ensemble_test_{k}": v for k, v in ensemble_test_metrics.items()})
+                mlflow.log_metrics(
+                    {f"ensemble_test_{k}": v for k, v in ensemble_test_metrics.items()}
+                )
                 logger.info(f"Ensemble test metrics: {ensemble_test_metrics}")
 
             mlflow.log_metric("training_records", len(X))
@@ -335,7 +345,9 @@ class EnsembleTrainer:
         self.save_models(mlflow_experiment=mlflow_experiment, run_id=run_id)
         return {"run_id": run_id, "metrics": self.metrics, "weights": self.ensemble_weights}
 
-    def _predict_ensemble(self, preds: dict[str, np.ndarray], weights: dict[str, float]) -> np.ndarray:
+    def _predict_ensemble(
+        self, preds: dict[str, np.ndarray], weights: dict[str, float]
+    ) -> np.ndarray:
         weighted = np.zeros_like(list(preds.values())[0], dtype=float)
         total_weight = sum(weights.values())
         if total_weight == 0:
@@ -379,6 +391,7 @@ class EnsembleTrainer:
                     fig = shap.summary_plot(shap_values, X_test[:100], show=False)
                     mlflow.log_figure(fig, f"shap_summary_{name}.png")
                     import matplotlib
+
                     matplotlib.pyplot.close()
         except Exception as e:
             logger.warning(f"SHAP summary logging failed: {e}")
@@ -422,7 +435,9 @@ class EnsembleTrainer:
         with open(metadata_path, "w") as f:
             clean_meta = {
                 "feature_names": metadata["feature_names"],
-                "ensemble_weights": {k: round(v, 4) for k, v in metadata["ensemble_weights"].items()},
+                "ensemble_weights": {
+                    k: round(v, 4) for k, v in metadata["ensemble_weights"].items()
+                },
                 "metrics": metadata["metrics"],
                 "model_version": metadata["model_version"],
                 "trained_at": metadata["trained_at"],

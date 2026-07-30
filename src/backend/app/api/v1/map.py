@@ -1,11 +1,10 @@
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
-from geoalchemy2 import functions as geo_func
-
 from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.property import Property
 from app.infrastructure.db.models.amenity import Amenity
 from app.infrastructure.db.models.geography import Suburb
+from app.infrastructure.db.models.property import Property
+from fastapi import APIRouter, Depends, Query
+from geoalchemy2 import functions as geo_func
+from sqlalchemy.orm import Session
 
 router = APIRouter()
 
@@ -33,9 +32,7 @@ async def get_map_properties(
         Property.erf_size_sq_m,
         Property.floor_area_sq_m,
         Property.h3_10,
-    ).filter(
-        geo_func.ST_Intersects(Property.location, geo_func.ST_GeomFromText(bbox, 4326))
-    )
+    ).filter(geo_func.ST_Intersects(Property.location, geo_func.ST_GeomFromText(bbox, 4326)))
     if property_type:
         query = query.filter(Property.property_type == property_type)
     if zoom < 14:
@@ -46,7 +43,10 @@ async def get_map_properties(
         "features": [
             {
                 "type": "Feature",
-                "geometry": {"type": "Point", "coordinates": [float(p.longitude), float(p.latitude)]},
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [float(p.longitude), float(p.latitude)],
+                },
                 "properties": {
                     "id": str(p.id),
                     "type": p.property_type,
@@ -83,7 +83,10 @@ async def get_map_amenities(
         "features": [
             {
                 "type": "Feature",
-                "geometry": {"type": "Point", "coordinates": [float(a.longitude), float(a.latitude)]},
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [float(a.longitude), float(a.latitude)],
+                },
                 "properties": {
                     "id": str(a.id),
                     "type": a.amenity_type,
@@ -105,13 +108,15 @@ async def get_suburb_boundaries(
     db: Session = Depends(get_db),
 ):
     bbox = f"POLYGON(({sw_lng} {sw_lat}, {ne_lng} {sw_lat}, {ne_lng} {ne_lat}, {sw_lng} {ne_lat}, {sw_lng} {sw_lat}))"
-    suburbs = db.query(
-        Suburb.code,
-        Suburb.name,
-        geo_func.ST_AsGeoJSON(Suburb.geometry).label("geojson"),
-    ).filter(
-        geo_func.ST_Intersects(Suburb.geometry, geo_func.ST_GeomFromText(bbox, 4326))
-    ).all()
+    suburbs = (
+        db.query(
+            Suburb.code,
+            Suburb.name,
+            geo_func.ST_AsGeoJSON(Suburb.geometry).label("geojson"),
+        )
+        .filter(geo_func.ST_Intersects(Suburb.geometry, geo_func.ST_GeomFromText(bbox, 4326)))
+        .all()
+    )
     return {
         "suburbs": [
             {

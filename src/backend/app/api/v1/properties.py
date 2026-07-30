@@ -1,9 +1,9 @@
 import uuid
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
 
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.property import Property
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
 
 router = APIRouter()
 
@@ -68,10 +68,14 @@ async def get_property_valuation(
     db: Session = Depends(get_db),
 ):
     from app.infrastructure.db.models.property import PropertyValuation
+
     property = db.query(Property).filter(Property.id == property_id).first()
     if not property:
         return {"error": "Property not found"}, 404
-    valuations = db.query(PropertyValuation).filter(
-        PropertyValuation.property_id == property_id
-    ).order_by(PropertyValuation.valuation_date.desc()).all()
+    valuations = (
+        db.query(PropertyValuation)
+        .filter(PropertyValuation.property_id == property_id)
+        .order_by(PropertyValuation.valuation_date.desc())
+        .all()
+    )
     return {"property_id": property_id, "valuations": valuations}

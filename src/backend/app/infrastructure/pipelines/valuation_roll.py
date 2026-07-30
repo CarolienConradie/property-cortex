@@ -1,22 +1,14 @@
 import logging
-import csv
-import io
-import json
-from datetime import date, datetime
-from decimal import Decimal
-from pathlib import Path
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urljoin
 
 import httpx
 import polars as pl
-import requests
-from sqlalchemy import text
-from sqlalchemy.orm import Session
-
-from app.infrastructure.pipelines.base import BasePipeline
-from app.infrastructure.db.models.property import Property, PropertyValuation
 from app.core.config import settings
+from app.infrastructure.db.models.property import Property, PropertyValuation
+from app.infrastructure.pipelines.base import BasePipeline
+from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +77,17 @@ MUNICIPALITIES = {
         "layer": "0",
     },
 }
+
+
+def _resolve_url(municipality: str) -> str | None:
+    mapping = {
+        "johannesburg": settings.joburg_valuation_url,
+        "tshwane": settings.tshwane_valuation_url,
+        "durban": settings.durban_valuation_url,
+        "nelson_mandela_bay": settings.nmb_valuation_url,
+        "cape_town": settings.capetown_valuation_url,
+    }
+    return mapping.get(municipality)
 
 
 class ValuationRollPipeline(BasePipeline):
@@ -163,17 +166,6 @@ class ValuationRollPipeline(BasePipeline):
         logger.warning("Generic extractor not implemented for %s", self.config["name"])
         return []
 
-
-def _resolve_url(municipality: str) -> str | None:
-    mapping = {
-        "johannesburg": settings.joburg_valuation_url,
-        "tshwane": settings.tshwane_valuation_url,
-        "durban": settings.durban_valuation_url,
-        "nelson_mandela_bay": settings.nmb_valuation_url,
-        "cape_town": settings.capetown_valuation_url,
-    }
-    return mapping.get(municipality)
-
     def _field(self, attrs: dict, field: str) -> Any:
         aliases = FIELD_ALIASES.get(field, {})
         for key in [aliases.get(self.municipality), aliases.get("default"), field]:
@@ -204,20 +196,22 @@ def _resolve_url(municipality: str) -> str | None:
             owner = str(self._field(attrs, "owner") or "")
             physical_address = str(self._field(attrs, "address") or "")
 
-            rows.append({
-                "sg_code_21": sg_code,
-                "property_type": self._infer_property_type(category),
-                "latitude": lat,
-                "longitude": lon,
-                "erf_size_sq_m": erf_size,
-                "market_value": market_value,
-                "category": category,
-                "owner": owner,
-                "address": physical_address,
-                "roll_name": self.config["roll_name"],
-                "municipality": self.config["name"],
-                "province_code": self.config["province"],
-            })
+            rows.append(
+                {
+                    "sg_code_21": sg_code,
+                    "property_type": self._infer_property_type(category),
+                    "latitude": lat,
+                    "longitude": lon,
+                    "erf_size_sq_m": erf_size,
+                    "market_value": market_value,
+                    "category": category,
+                    "owner": owner,
+                    "address": physical_address,
+                    "roll_name": self.config["roll_name"],
+                    "municipality": self.config["name"],
+                    "province_code": self.config["province"],
+                }
+            )
 
         return pl.DataFrame(rows)
 
@@ -241,17 +235,18 @@ def _resolve_url(municipality: str) -> str | None:
 
     def _infer_property_type(self, category: str) -> str:
         cat = category.upper()
-        if "RESIDENTIAL" in cat or "HOUSE" in cat:
+        words = set(cat.split())
+        if "RESIDENTIAL" in cat or "HOUSE" in words:
             return "house"
-        if "SECTIONAL" in cat or "APARTMENT" in cat or "FLAT" in cat:
+        if "SECTIONAL" in cat or "APARTMENT" in cat or "FLAT" in words:
             return "apartment"
-        if "COMMERCIAL" in cat or "RETAIL" in cat or "OFFICE" in cat:
+        if "COMMERCIAL" in cat or "RETAIL" in words or "OFFICE" in words:
             return "commercial"
-        if "INDUSTRIAL" in cat or "FACTORY" in cat or "WAREHOUSE" in cat:
+        if "INDUSTRIAL" in cat or "FACTORY" in words or "WAREHOUSE" in words:
             return "industrial"
-        if "AGRICULTURAL" in cat or "FARM" in cat:
+        if "AGRICULTURAL" in cat or "FARM" in words:
             return "farm"
-        if "VACANT" in cat or "LAND" in cat:
+        if "VACANT" in words or "LAND" in words:
             return "vacant_land"
         return "other"
 
@@ -265,9 +260,9 @@ def _resolve_url(municipality: str) -> str | None:
             if not row["latitude"] or not row["longitude"]:
                 continue
 
-            existing = self.db.query(Property).filter(
-                Property.sg_code_21 == row["sg_code_21"]
-            ).first()
+            existing = (
+                self.db.query(Property).filter(Property.sg_code_21 == row["sg_code_21"]).first()
+            )
 
             if not existing:
                 prop = Property(
@@ -293,10 +288,14 @@ def _resolve_url(municipality: str) -> str | None:
                     self.db.add(val)
                 count += 1
             elif row["market_value"]:
-                existing_val = self.db.query(PropertyValuation).filter(
-                    PropertyValuation.property_id == existing.id,
-                    PropertyValuation.source == f"valuation_roll_{row['roll_name']}",
-                ).first()
+                existing_val = (
+                    self.db.query(PropertyValuation)
+                    .filter(
+                        PropertyValuation.property_id == existing.id,
+                        PropertyValuation.source == f"valuation_roll_{row['roll_name']}",
+                    )
+                    .first()
+                )
                 if not existing_val:
                     val = PropertyValuation(
                         property_id=existing.id,
@@ -315,5 +314,6 @@ def _resolve_url(municipality: str) -> str | None:
 
     def _extract_year(self, roll_name: str) -> int:
         import re
+
         match = re.search(r"(\d{4})", roll_name)
         return int(match.group(1)) if match else date.today().year

@@ -1,18 +1,9 @@
 import logging
-import re
-import zipfile
-import io
-from datetime import date
-from pathlib import Path
-from typing import Any
 
 import httpx
 import polars as pl
-import requests
-from sqlalchemy import text
-
-from app.infrastructure.pipelines.base import BasePipeline
 from app.infrastructure.db.models.analytics import CrimeRecord
+from app.infrastructure.pipelines.base import BasePipeline
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +78,7 @@ class SAPSCrimePipeline(BasePipeline):
                 resp.raise_for_status()
                 content = resp.text
                 import io
+
                 df = pl.read_csv(io.StringIO(content))
                 if df.height > 0:
                     logger.info(f"Loaded {df.height} records from {url}")
@@ -97,13 +89,15 @@ class SAPSCrimePipeline(BasePipeline):
 
     def _try_saps_direct(self) -> pl.DataFrame:
         logger.warning("SAPS direct download not yet implemented for PDF extraction")
-        return pl.DataFrame({
-            "police_station": [],
-            "crime_category": [],
-            "incident_count": [],
-            "year": [],
-            "quarter": [],
-        })
+        return pl.DataFrame(
+            {
+                "police_station": [],
+                "crime_category": [],
+                "incident_count": [],
+                "year": [],
+                "quarter": [],
+            }
+        )
 
     def transform(self, raw: pl.DataFrame) -> pl.DataFrame:
         if raw.height == 0:
@@ -114,10 +108,33 @@ class SAPSCrimePipeline(BasePipeline):
         columns = raw.columns
         col_map = {c.lower().replace(" ", "_"): c for c in columns}
 
-        station_col = next((col_map[c] for c in ["police_station", "station", "precinct", "station_name"] if c in col_map), None)
-        category_col = next((col_map[c] for c in ["crime_category", "category", "crime_type", "offence"] if c in col_map), None)
-        count_col = next((col_map[c] for c in ["incident_count", "count", "incidents", "total", "cases"] if c in col_map), None)
-        year_col = next((col_map[c] for c in ["year", "financial_year", "fy"] if c in col_map), None)
+        station_col = next(
+            (
+                col_map[c]
+                for c in ["police_station", "station", "precinct", "station_name"]
+                if c in col_map
+            ),
+            None,
+        )
+        category_col = next(
+            (
+                col_map[c]
+                for c in ["crime_category", "category", "crime_type", "offence"]
+                if c in col_map
+            ),
+            None,
+        )
+        count_col = next(
+            (
+                col_map[c]
+                for c in ["incident_count", "count", "incidents", "total", "cases"]
+                if c in col_map
+            ),
+            None,
+        )
+        year_col = next(
+            (col_map[c] for c in ["year", "financial_year", "fy"] if c in col_map), None
+        )
         month_col = next((col_map[c] for c in ["month", "report_month"] if c in col_map), None)
         quarter_col = next((col_map[c] for c in ["quarter", "qtr"] if c in col_map), None)
 
@@ -125,21 +142,25 @@ class SAPSCrimePipeline(BasePipeline):
             logger.error(f"Cannot map columns: {columns}")
             return pl.DataFrame()
 
-        df = raw.rename({
-            station_col: "police_station",
-            category_col: "crime_category",
-            count_col: "incident_count",
-            year_col: "year",
-        })
+        df = raw.rename(
+            {
+                station_col: "police_station",
+                category_col: "crime_category",
+                count_col: "incident_count",
+                year_col: "year",
+            }
+        )
         if month_col:
             df = df.rename({month_col: "month"})
         if quarter_col:
             df = df.rename({quarter_col: "quarter"})
 
-        df = df.with_columns([
-            pl.col("incident_count").cast(pl.Int64, strict=False).fill_null(0),
-            pl.col("year").cast(pl.Int32, strict=False),
-        ])
+        df = df.with_columns(
+            [
+                pl.col("incident_count").cast(pl.Int64, strict=False).fill_null(0),
+                pl.col("year").cast(pl.Int32, strict=False),
+            ]
+        )
 
         if "month" in df.columns:
             df = df.with_columns(pl.col("month").cast(pl.Int32, strict=False))
@@ -162,13 +183,17 @@ class SAPSCrimePipeline(BasePipeline):
 
         count = 0
         for row in df.iter_rows(named=True):
-            existing = self.db.query(CrimeRecord).filter(
-                CrimeRecord.police_station == row["police_station"],
-                CrimeRecord.crime_category == row["crime_category"],
-                CrimeRecord.year == row["year"],
-                CrimeRecord.quarter == row.get("quarter"),
-                CrimeRecord.month == row.get("month"),
-            ).first()
+            existing = (
+                self.db.query(CrimeRecord)
+                .filter(
+                    CrimeRecord.police_station == row["police_station"],
+                    CrimeRecord.crime_category == row["crime_category"],
+                    CrimeRecord.year == row["year"],
+                    CrimeRecord.quarter == row.get("quarter"),
+                    CrimeRecord.month == row.get("month"),
+                )
+                .first()
+            )
 
             if not existing:
                 record = CrimeRecord(

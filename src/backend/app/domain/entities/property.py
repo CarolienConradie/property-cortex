@@ -1,11 +1,11 @@
 from dataclasses import dataclass, field
-from decimal import Decimal
 from datetime import date, datetime
-from enum import Enum
+from decimal import Decimal
+from enum import StrEnum
 from uuid import UUID, uuid4
 
 
-class PropertyType(str, Enum):
+class PropertyType(StrEnum):
     HOUSE = "house"
     APARTMENT = "apartment"
     TOWNHOUSE = "townhouse"
@@ -15,7 +15,7 @@ class PropertyType(str, Enum):
     INDUSTRIAL = "industrial"
 
 
-class ZoningType(str, Enum):
+class ZoningType(StrEnum):
     RESIDENTIAL = "residential"
     COMMERCIAL = "commercial"
     INDUSTRIAL = "industrial"
@@ -23,7 +23,7 @@ class ZoningType(str, Enum):
     MIXED_USE = "mixed_use"
 
 
-class ConditionType(str, Enum):
+class ConditionType(StrEnum):
     EXCELLENT = "excellent"
     GOOD = "good"
     FAIR = "fair"

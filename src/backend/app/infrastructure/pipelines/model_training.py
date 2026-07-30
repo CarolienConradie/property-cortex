@@ -1,10 +1,9 @@
 import logging
 
 import pandas as pd
-from sqlalchemy import text
-
-from app.infrastructure.pipelines.base import BasePipeline
 from app.infrastructure.ml.training.ensemble import EnsembleTrainer
+from app.infrastructure.pipelines.base import BasePipeline
+from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 
@@ -17,13 +16,15 @@ class ModelTrainingPipeline(BasePipeline):
         self.trainer = EnsembleTrainer(db)
 
     def extract(self) -> pd.DataFrame:
-        sql = text("""
+        sql = text(
+            """
             SELECT COUNT(*) AS cnt
             FROM properties p
             INNER JOIN property_valuations pv ON pv.property_id = p.id
             INNER JOIN feature_store fs ON fs.property_id = p.id
             WHERE pv.market_value IS NOT NULL AND pv.market_value > 0
-        """)
+        """
+        )
         result = self.db.execute(sql).scalar()
         logger.info(f"Found {result} records available for model training")
         return pd.DataFrame({"record_count": [result]})

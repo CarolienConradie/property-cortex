@@ -1,6 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 
+import fastapi.encoders as encoders
 import sentry_sdk
 from app.api.v1 import router as api_v1_router
 from app.core.config import settings
@@ -15,6 +16,19 @@ from app.infrastructure.pipelines.orchestrator import orchestrator
 from app.infrastructure.pipelines.rag_indexing import RAGIndexingPipeline
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from geoalchemy2 import WKBElement
+from geoalchemy2.shape import to_shape
+
+_original_jsonable = encoders.jsonable_encoder
+
+
+def _patched_jsonable_encoder(obj, *args, **kwargs):
+    if isinstance(obj, WKBElement):
+        return to_shape(obj).__geo_interface__
+    return _original_jsonable(obj, *args, **kwargs)
+
+
+encoders.jsonable_encoder = _patched_jsonable_encoder
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +48,7 @@ async def lifespan(app: FastAPI):
     orchestrator.register("rag_indexing", RAGIndexingPipeline)
     orchestrator.register("analytics_refresh", AnalyticsRefreshPipeline)
     orchestrator.register("data_quality", DataQualityPipeline)
-    _ = analytics.conn  # initialize DuckDB on startup
+    _ = analytics.conn
     logger.info("DuckDB analytics engine initialized")
     logger.info("Registered all pipelines with orchestrator")
     yield

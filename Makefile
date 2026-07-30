@@ -31,24 +31,24 @@ install:
 
 dev: install
 	pip install -e ".[dev]"
-	pre-commit install
+	.venv/bin/pre-commit install
 
 db-start:
 	docker compose up -d postgres redis
 
 db-migrate:
-	alembic upgrade head
+	.venv/bin/alembic upgrade head
 
 test:
-	pytest tests/ -v --cov=src/backend --cov-report=term-missing
+	.venv/bin/pytest tests/ -v --cov=src/backend --cov-report=term-missing
 
 lint:
-	ruff check src/backend/
-	ruff format --check src/backend/
+	.venv/bin/ruff check src/backend/
+	.venv/bin/ruff format --check src/backend/
 
 format:
-	black src/backend/
-	ruff check --fix src/backend/
+	.venv/bin/black src/backend/
+	.venv/bin/ruff check --fix src/backend/
 
 clean:
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
@@ -58,10 +58,10 @@ clean:
 	rm -rf build/ dist/ *.egg-info
 
 run:
-	uvicorn app.main:app --host 0.0.0.0 --port 8000
+	.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 run-dev:
-	uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+	.venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 build:
 	docker compose build

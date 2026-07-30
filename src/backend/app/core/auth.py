@@ -1,13 +1,12 @@
-import uuid
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import bcrypt
-from jose import JWTError, jwt
-
 from app.core.config import settings
+from jose import JWTError, jwt
 
 SECRET_KEY = hashlib.sha256(settings.secret_key.encode()).hexdigest()
 ALGORITHM = "HS256"
@@ -29,7 +28,7 @@ def hash_token(token: str) -> str:
 
 
 def create_access_token(user_id: str, scopes: list[str] | None = None) -> str:
-    expires = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    expires = datetime.now(UTC) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     payload: dict[str, Any] = {
         "sub": user_id,
         "exp": expires,
@@ -42,7 +41,7 @@ def create_access_token(user_id: str, scopes: list[str] | None = None) -> str:
 
 def create_refresh_token(user_id: str) -> str:
     token = str(uuid.uuid4()) + secrets.token_hex(32)
-    expires = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    expires = datetime.now(UTC) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     payload: dict[str, Any] = {
         "sub": user_id,
         "jti": hash_token(token),
@@ -75,7 +74,7 @@ def decode_refresh_token(token: str) -> dict[str, Any] | None:
 def generate_api_key() -> tuple[str, str]:
     key = API_KEY_PREFIX + secrets.token_hex(32)
     key_hash_hashed = hash_token(key)
-    prefix = key[:10]
+    prefix = key[:8]
     return key, key_hash_hashed, prefix
 
 

@@ -1,12 +1,12 @@
 import uuid
+
+from app.api.v1.auth.dependencies import require_user
+from app.infrastructure.db.base import get_db
+from app.infrastructure.db.models.analytics import MLPrediction
+from app.infrastructure.db.models.auth import User
+from app.infrastructure.ml.serving.prediction_service import PredictionService
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
-
-from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.auth import User
-from app.infrastructure.db.models.analytics import MLPrediction
-from app.infrastructure.ml.serving.prediction_service import PredictionService
-from app.api.v1.auth.dependencies import require_user
 
 router = APIRouter()
 

@@ -1,11 +1,11 @@
 import uuid
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy.orm import Session
 
-from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.auth import User, ApiKey
 from app.core.auth import decode_access_token, hash_token, parse_scopes
+from app.infrastructure.db.base import get_db
+from app.infrastructure.db.models.auth import ApiKey, User
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -24,7 +24,7 @@ async def get_current_user(
     if user_id is None:
         return None
     try:
-        user = db.query(User).filter(User.id == uuid.UUID(user_id), User.is_active == True).first()
+        user = db.query(User).filter(User.id == uuid.UUID(user_id), User.is_active).first()
         return user
     except (ValueError, Exception):
         return None
@@ -64,18 +64,24 @@ def require_scope(scope: str):
                 detail=f"Missing required scope: {scope}",
             )
         return user
+
     return scope_checker
 
 
 def _check_api_key(token: str, db: Session) -> User | None:
     token_hash = hash_token(token)
-    api_key = db.query(ApiKey).filter(
-        ApiKey.key_hash == token_hash,
-        ApiKey.is_active == True,
-    ).first()
+    api_key = (
+        db.query(ApiKey)
+        .filter(
+            ApiKey.key_hash == token_hash,
+            ApiKey.is_active,
+        )
+        .first()
+    )
     if api_key is None:
         return None
     from datetime import datetime
+
     api_key.last_used_at = datetime.utcnow()
     db.commit()
-    return db.query(User).filter(User.id == api_key.user_id, User.is_active == True).first()
+    return db.query(User).filter(User.id == api_key.user_id, User.is_active).first()

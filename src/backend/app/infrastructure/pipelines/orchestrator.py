@@ -1,9 +1,7 @@
 import logging
-from datetime import datetime
-from typing import Callable
 
-from app.infrastructure.pipelines.base import BasePipeline, PipelineResult
 from app.infrastructure.db.base import SessionLocal
+from app.infrastructure.pipelines.base import BasePipeline, PipelineResult
 
 logger = logging.getLogger(__name__)
 

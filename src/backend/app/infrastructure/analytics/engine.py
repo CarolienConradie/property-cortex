@@ -4,7 +4,6 @@ from typing import Any
 
 import duckdb
 import pandas as pd
-
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -41,10 +40,12 @@ class AnalyticsEngine:
     def _create_views(self):
         feature_store_path = Path("data/feature_store") / "property_features.parquet"
         if feature_store_path.exists():
-            self._conn.execute(f"""
+            self._conn.execute(
+                f"""
                 CREATE OR REPLACE VIEW feature_store_view AS
                 SELECT * FROM read_parquet('{feature_store_path}')
-            """)
+            """
+            )
             logger.info("Created feature_store_view from Parquet")
 
     def refresh_from_postgres(self, table: str, columns: list[str] | None = None):
@@ -52,13 +53,15 @@ class AnalyticsEngine:
         try:
             conn_str = str(settings.database_url)
             col_clause = ", ".join(columns) if columns else "*"
-            self._conn.execute(f"""
+            self._conn.execute(
+                f"""
                 INSTALL 'postgres_scanner';
                 LOAD 'postgres_scanner';
                 CREATE OR REPLACE VIEW {table}_pg AS
                 SELECT {col_clause}
                 FROM postgres_scan('{conn_str}', 'public', '{table}');
-            """)
+            """
+            )
             logger.info(f"Refreshed {table} from PostgreSQL")
         except Exception as e:
             logger.warning(f"Postgres scan failed for {table}: {e}")
@@ -66,10 +69,12 @@ class AnalyticsEngine:
     def refresh_feature_store(self, parquet_path: str | None = None):
         path = parquet_path or "data/feature_store/property_features.parquet"
         if Path(path).exists():
-            self._conn.execute(f"""
+            self._conn.execute(
+                f"""
                 CREATE OR REPLACE VIEW feature_store_view AS
                 SELECT * FROM read_parquet('{path}')
-            """)
+            """
+            )
             logger.info(f"Refreshed feature_store_view from {path}")
 
     def query(self, sql: str, params: dict[str, Any] | None = None) -> pd.DataFrame:
@@ -168,7 +173,9 @@ class AnalyticsEngine:
         """
         return self.query(sql, params) if params else self.query(sql)
 
-    def get_top_suburbs_by_metric(self, metric: str = "avg_sale_price", limit: int = 20) -> pd.DataFrame:
+    def get_top_suburbs_by_metric(
+        self, metric: str = "avg_sale_price", limit: int = 20
+    ) -> pd.DataFrame:
         valid_metrics = {
             "avg_sale_price": "AVG(ps.sale_price)",
             "median_sale_price": "MEDIAN(ps.sale_price)",

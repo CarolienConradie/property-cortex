@@ -1,5 +1,4 @@
 import logging
-from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -12,6 +11,7 @@ def _get_encoder():
         return _encoder
     try:
         from sentence_transformers import SentenceTransformer
+
         _encoder = SentenceTransformer("all-MiniLM-L6-v2")
         logger.info("Loaded sentence-transformers model (384-dim embeddings)")
     except ImportError:

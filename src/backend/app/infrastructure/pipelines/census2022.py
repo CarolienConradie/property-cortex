@@ -1,24 +1,18 @@
 import csv
 import io
 import logging
-import zipfile
 from pathlib import Path
 from typing import Any
 
 import httpx
 import polars as pl
-import requests
-from sqlalchemy import text
-
-from app.infrastructure.pipelines.base import BasePipeline
 from app.infrastructure.db.models.analytics import CensusData
+from app.infrastructure.pipelines.base import BasePipeline
+from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 
-CENSUS_CSV_URL = (
-    "https://www.statssa.gov.za/census2022/"
-    "Census_2022_Ward_Level_Data.csv"
-)
+CENSUS_CSV_URL = "https://www.statssa.gov.za/census2022/" "Census_2022_Ward_Level_Data.csv"
 
 EXPECTED_COLUMNS = {
     "ward_code": ["ward_code", "ward id", "wardnumber", "ward"],
@@ -36,7 +30,12 @@ EXPECTED_COLUMNS = {
     "piped_water_pct": ["piped_water_pct", "piped_water_%", "piped_water"],
     "flush_toilet_pct": ["flush_toilet_pct", "flush_toilet_%", "flush_toilet"],
     "electricity_pct": ["electricity_pct", "electricity_%", "electricity_access"],
-    "avg_household_income": ["avg_household_income", "average_income", "avg_income", "average_annual_income"],
+    "avg_household_income": [
+        "avg_household_income",
+        "average_income",
+        "avg_income",
+        "average_annual_income",
+    ],
     "median_age": ["median_age", "median age", "median"],
 }
 
@@ -60,10 +59,8 @@ def _parse_ward_code(raw: Any) -> str:
     ward = str(raw).strip().replace("'", "").replace('"', "")
     if ward.lower() in {"", "none", "nan", "null", "ward_code"}:
         return ""
-    if len(ward) == 8 and ward.isdigit():
-        return ward
-    if "0" <= ward[0] <= "9" and len(ward) >= 8:
-        digits = "".join(c for c in ward if c.isdigit())
+    digits = "".join(c for c in ward if c.isdigit())
+    if len(digits) >= 8:
         return digits[:8]
     return ward
 
@@ -133,25 +130,37 @@ class Census2022Pipeline(BasePipeline):
             ward = _parse_ward_code(row.get(COLUMN_MAP.get("ward_code", ""), ""))
             if not ward:
                 continue
-            parsed.append({
-                "ward_code": ward,
-                "total_population": _safe_int(row.get(COLUMN_MAP.get("total_population", ""))),
-                "household_count": _safe_int(row.get(COLUMN_MAP.get("household_count", ""))),
-                "female_pct": _safe_float(row.get(COLUMN_MAP.get("female_pct", ""))),
-                "male_pct": _safe_float(row.get(COLUMN_MAP.get("male_pct", ""))),
-                "employed_pct": _safe_float(row.get(COLUMN_MAP.get("employed_pct", ""))),
-                "unemployed_pct": _safe_float(row.get(COLUMN_MAP.get("unemployed_pct", ""))),
-                "no_schooling_pct": _safe_float(row.get(COLUMN_MAP.get("no_schooling_pct", ""))),
-                "matric_pct": _safe_float(row.get(COLUMN_MAP.get("matric_pct", ""))),
-                "higher_edu_pct": _safe_float(row.get(COLUMN_MAP.get("higher_edu_pct", ""))),
-                "formal_dwelling_pct": _safe_float(row.get(COLUMN_MAP.get("formal_dwelling_pct", ""))),
-                "informal_dwelling_pct": _safe_float(row.get(COLUMN_MAP.get("informal_dwelling_pct", ""))),
-                "piped_water_pct": _safe_float(row.get(COLUMN_MAP.get("piped_water_pct", ""))),
-                "flush_toilet_pct": _safe_float(row.get(COLUMN_MAP.get("flush_toilet_pct", ""))),
-                "electricity_pct": _safe_float(row.get(COLUMN_MAP.get("electricity_pct", ""))),
-                "avg_household_income": _safe_float(row.get(COLUMN_MAP.get("avg_household_income", ""))),
-                "median_age": _safe_float(row.get(COLUMN_MAP.get("median_age", ""))),
-            })
+            parsed.append(
+                {
+                    "ward_code": ward,
+                    "total_population": _safe_int(row.get(COLUMN_MAP.get("total_population", ""))),
+                    "household_count": _safe_int(row.get(COLUMN_MAP.get("household_count", ""))),
+                    "female_pct": _safe_float(row.get(COLUMN_MAP.get("female_pct", ""))),
+                    "male_pct": _safe_float(row.get(COLUMN_MAP.get("male_pct", ""))),
+                    "employed_pct": _safe_float(row.get(COLUMN_MAP.get("employed_pct", ""))),
+                    "unemployed_pct": _safe_float(row.get(COLUMN_MAP.get("unemployed_pct", ""))),
+                    "no_schooling_pct": _safe_float(
+                        row.get(COLUMN_MAP.get("no_schooling_pct", ""))
+                    ),
+                    "matric_pct": _safe_float(row.get(COLUMN_MAP.get("matric_pct", ""))),
+                    "higher_edu_pct": _safe_float(row.get(COLUMN_MAP.get("higher_edu_pct", ""))),
+                    "formal_dwelling_pct": _safe_float(
+                        row.get(COLUMN_MAP.get("formal_dwelling_pct", ""))
+                    ),
+                    "informal_dwelling_pct": _safe_float(
+                        row.get(COLUMN_MAP.get("informal_dwelling_pct", ""))
+                    ),
+                    "piped_water_pct": _safe_float(row.get(COLUMN_MAP.get("piped_water_pct", ""))),
+                    "flush_toilet_pct": _safe_float(
+                        row.get(COLUMN_MAP.get("flush_toilet_pct", ""))
+                    ),
+                    "electricity_pct": _safe_float(row.get(COLUMN_MAP.get("electricity_pct", ""))),
+                    "avg_household_income": _safe_float(
+                        row.get(COLUMN_MAP.get("avg_household_income", ""))
+                    ),
+                    "median_age": _safe_float(row.get(COLUMN_MAP.get("median_age", ""))),
+                }
+            )
 
         logger.info(f"Extracted {len(parsed)} ward records with demographic data")
         return parsed
@@ -167,18 +176,19 @@ class Census2022Pipeline(BasePipeline):
 
             rows = []
             for ward in data.get("results", []):
-                geo = ward.get("geometry", {})
-                rows.append({
-                    "ward_code": ward.get("code", ""),
-                    "total_population": ward.get("population_total"),
-                    "household_count": ward.get("households_total"),
-                    "female_pct": ward.get("female_percentage"),
-                    "male_pct": ward.get("male_percentage"),
-                    "employed_pct": None,
-                    "unemployed_pct": None,
-                    "avg_household_income": ward.get("income_average"),
-                    "median_age": ward.get("median_age"),
-                })
+                rows.append(
+                    {
+                        "ward_code": ward.get("code", ""),
+                        "total_population": ward.get("population_total"),
+                        "household_count": ward.get("households_total"),
+                        "female_pct": ward.get("female_percentage"),
+                        "male_pct": ward.get("male_percentage"),
+                        "employed_pct": None,
+                        "unemployed_pct": None,
+                        "avg_household_income": ward.get("income_average"),
+                        "median_age": ward.get("median_age"),
+                    }
+                )
             logger.info(f"Wazimap returned {len(rows)} wards")
             return rows
         except Exception as e:
@@ -211,7 +221,8 @@ class Census2022Pipeline(BasePipeline):
             return []
 
         placeholders = ",".join(f"'{w}'" for w in ward_codes)
-        sql = text(f"""
+        sql = text(
+            f"""
             SELECT DISTINCT ON (cd.ward_code)
                 cd.ward_code,
                 s.code AS suburb_code,
@@ -222,7 +233,8 @@ class Census2022Pipeline(BasePipeline):
                 s.geometry,
                 (SELECT ST_Centroid(geom) FROM ward_geometries wg WHERE wg.ward_code = cd.ward_code LIMIT 1)
             )
-        """)
+        """
+        )
         try:
             result = self.db.execute(sql).mappings().all()
             return [dict(r) for r in result]
@@ -237,10 +249,14 @@ class Census2022Pipeline(BasePipeline):
 
         count = 0
         for row in df.iter_rows(named=True):
-            existing = self.db.query(CensusData).filter(
-                CensusData.ward_code == row["ward_code"],
-                CensusData.census_year == 2022,
-            ).first()
+            existing = (
+                self.db.query(CensusData)
+                .filter(
+                    CensusData.ward_code == row["ward_code"],
+                    CensusData.census_year == 2022,
+                )
+                .first()
+            )
             if existing:
                 continue
 
@@ -283,7 +299,8 @@ class Census2022Pipeline(BasePipeline):
         return count
 
     def _update_suburb_populations(self) -> int:
-        sql = text("""
+        sql = text(
+            """
             UPDATE suburbs s
             SET
                 population = (
@@ -297,9 +314,15 @@ class Census2022Pipeline(BasePipeline):
                 FROM census_data cd
                 WHERE cd.suburb_code IS NOT NULL AND cd.census_year = 2022
             )
-        """)
+        """
+        )
         self.db.execute(sql)
         self.db.commit()
-        return self.db.execute(text(
-            "SELECT COUNT(*) FROM census_data WHERE suburb_code IS NOT NULL AND census_year = 2022"
-        )).scalar() or 0
+        return (
+            self.db.execute(
+                text(
+                    "SELECT COUNT(*) FROM census_data WHERE suburb_code IS NOT NULL AND census_year = 2022"
+                )
+            ).scalar()
+            or 0
+        )

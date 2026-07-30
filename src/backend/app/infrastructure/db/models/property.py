@@ -1,12 +1,21 @@
 import uuid
-from decimal import Decimal
 from datetime import date, datetime
-from sqlalchemy import String, Float, Integer, Boolean, Date, DateTime, Numeric, Text, ForeignKey, Index
-from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from geoalchemy2 import Geometry
+from decimal import Decimal
 
 from app.infrastructure.db.base import Base
+from geoalchemy2 import Geometry
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
 class Property(Base):
@@ -20,7 +29,7 @@ class Property(Base):
     portion: Mapped[str | None] = mapped_column(String(10))
     latitude: Mapped[Decimal] = mapped_column(Numeric(10, 7))
     longitude: Mapped[Decimal] = mapped_column(Numeric(10, 7))
-    location: Mapped[str] = mapped_column(Geometry("POINT", srid=4326))
+    location: Mapped[str] = mapped_column(Geometry("POINT", srid=4326, spatial_index=False))
     h3_8: Mapped[str | None] = mapped_column(String(20))
     h3_9: Mapped[str | None] = mapped_column(String(20))
     h3_10: Mapped[str | None] = mapped_column(String(20))
@@ -41,7 +50,9 @@ class Property(Base):
     year_built: Mapped[int | None] = mapped_column(Integer)
     condition: Mapped[str | None] = mapped_column(String(50))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
     street = relationship("Street", back_populates="properties")
     sales = relationship("PropertySale", back_populates="property")

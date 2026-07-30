@@ -8,7 +8,7 @@ license = { text = "MIT" }
 dependencies = [
     "fastapi>=0.111.0",
     "uvicorn[standard]>=0.29.0",
-    "sqlalchemy>=2.0.30",
+    "sqlalchemy>=2.1.0b1",
     "psycopg>=3.2.0",
     "psycopg2-binary>=2.9.9",
     "geoalchemy2>=0.14.0",
@@ -68,6 +68,18 @@ ignore = ["B008"]
 "**/data_quality.py" = ["E501"]
 "**/admin.py" = ["E501"]
 "**/versions/*.py" = ["E501"]
+"**/api/v1/auth/router.py" = ["E501"]
+"**/api/v1/investment.py" = ["E501"]
+"**/api/v1/map.py" = ["E501"]
+"**/infrastructure/analytics/engine.py" = ["E501"]
+"**/infrastructure/geo/features.py" = ["E501"]
+"**/infrastructure/db/models/*.py" = ["E501"]
+"**/infrastructure/ml/training/ensemble.py" = ["E501", "N803", "N806"]
+"**/infrastructure/ml/training/clustering.py" = ["E501", "N803"]
+"**/infrastructure/ml/serving/prediction_service.py" = ["E501"]
+"**/infrastructure/pipelines/*.py" = ["E501"]
+"**/infrastructure/rag/*.py" = ["E501"]
+"scripts/*.py" = ["E501"]
 
 [tool.black]
 line-length = 100
