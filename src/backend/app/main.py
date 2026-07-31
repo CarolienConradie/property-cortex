@@ -19,7 +19,6 @@ from app.infrastructure.pipelines.rag_indexing import RAGIndexingPipeline
 from app.infrastructure.pipelines.rawson import RawsonPipeline
 from app.infrastructure.pipelines.saps_crime import SAPSCrimePipeline
 from app.infrastructure.pipelines.sarb_economics import SARBEconomicPipeline
-from app.infrastructure.pipelines.valuation_roll import ValuationRollPipeline
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from geoalchemy2 import WKBElement
@@ -60,7 +59,6 @@ async def lifespan(app: FastAPI):
 
     orchestrator.register("saps_crime", SAPSCrimePipeline)
     orchestrator.register("sarb_economics", SARBEconomicPipeline)
-    orchestrator.register("valuation_roll", ValuationRollPipeline)
     _ = analytics.conn
     logger.info("DuckDB analytics engine initialized")
     logger.info("Registered all pipelines with orchestrator")

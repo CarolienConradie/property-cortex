@@ -12,6 +12,13 @@ from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
+# NOTE: This pipeline is NOT registered with the orchestrator (see app/main.py).
+# The City of Cape Town has no public market-value layer:
+#   - web1.capetown.gov.za/web1/gv2025 is an ASP.NET WebForms page (not a queryable API)
+#   - citymaps.capetown.gov.za exposes only land-parcel layers (zoning/area, no value field)
+# A paid/formal CCT valuation roll data license would be the real path to enable this.
+# Kept for reference and for other municipalities that publish a roll (e.g. George).
+
 FIELD_ALIASES: dict[str, dict[str, str]] = {
     "sg_code_21": {"cape_town": "SG21_26_CODE", "george": "SG_CODE", "default": "sg_code_21"},
     "market_value": {"cape_town": "MARKET_VALUE", "default": "market_value"},
