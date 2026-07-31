@@ -233,6 +233,8 @@ def _seed_suburbs(session, municipality_code):
                 population=s["population"],
                 avg_income=s["avg_income"],
                 crime_index=s["crime_index"],
+                latitude=s["lat"],
+                longitude=s["lon"],
             )
         )
     session.flush()

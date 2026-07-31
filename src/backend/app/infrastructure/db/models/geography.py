@@ -51,6 +51,8 @@ class Suburb(Base):
     geometry: Mapped[str] = mapped_column(
         Geometry("MULTIPOLYGON", srid=4326, spatial_index=False), nullable=True
     )
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
     population: Mapped[int | None] = mapped_column(Integer)
     avg_income: Mapped[float | None] = mapped_column(Float)
     crime_index: Mapped[float | None] = mapped_column(Float)

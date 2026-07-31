@@ -185,15 +185,62 @@ class OSMImportPipeline(BasePipeline):
         logger.info("H3 indexes updated")
 
     def _match_suburbs(self):
-        logger.info("Matching amenities to suburbs...")
+        logger.info("Matching amenities and transport stops to suburbs by nearest centroid...")
         self.db.execute(
             text(
                 """
+            WITH matched AS (
+                SELECT DISTINCT ON (a.id) a.id AS aid, s.code
+                FROM amenities a
+                CROSS JOIN LATERAL (
+                    SELECT s.code
+                    FROM suburbs s
+                    WHERE s.latitude IS NOT NULL
+                      AND ST_Distance(
+                          a.location::geography,
+                          ST_SetSRID(ST_MakePoint(s.longitude, s.latitude), 4326)::geography
+                      ) <= 2000
+                    ORDER BY ST_Distance(
+                        a.location::geography,
+                        ST_SetSRID(ST_MakePoint(s.longitude, s.latitude), 4326)::geography
+                    )
+                    LIMIT 1
+                ) s
+                WHERE a.suburb_code IS NULL
+            )
             UPDATE amenities a
-            SET suburb_code = s.code
-            FROM suburbs s
-            WHERE a.suburb_code IS NULL
-            AND ST_Within(a.location, s.geometry);
+            SET suburb_code = m.code
+            FROM matched m
+            WHERE a.id = m.aid;
+        """
+            )
+        )
+        self.db.execute(
+            text(
+                """
+            WITH matched AS (
+                SELECT DISTINCT ON (pt.id) pt.id AS pid, s.code
+                FROM public_transport_stops pt
+                CROSS JOIN LATERAL (
+                    SELECT s.code
+                    FROM suburbs s
+                    WHERE s.latitude IS NOT NULL
+                      AND ST_Distance(
+                          pt.location::geography,
+                          ST_SetSRID(ST_MakePoint(s.longitude, s.latitude), 4326)::geography
+                      ) <= 2000
+                    ORDER BY ST_Distance(
+                        pt.location::geography,
+                        ST_SetSRID(ST_MakePoint(s.longitude, s.latitude), 4326)::geography
+                    )
+                    LIMIT 1
+                ) s
+                WHERE pt.suburb_code IS NULL
+            )
+            UPDATE public_transport_stops pt
+            SET suburb_code = m.code
+            FROM matched m
+            WHERE pt.id = m.pid;
         """
             )
         )

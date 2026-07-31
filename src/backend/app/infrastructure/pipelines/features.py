@@ -145,9 +145,25 @@ class FeatureEngineeringPipeline(BasePipeline):
             :avg_repo_rate_3m, :avg_cpi_12m
         ) ON CONFLICT (property_id) DO UPDATE SET
             suburb_code = EXCLUDED.suburb_code,
+            h3_8 = EXCLUDED.h3_8,
             distance_nearest_school_m = EXCLUDED.distance_nearest_school_m,
+            distance_nearest_hospital_m = EXCLUDED.distance_nearest_hospital_m,
+            distance_nearest_restaurant_m = EXCLUDED.distance_nearest_restaurant_m,
+            distance_nearest_supermarket_m = EXCLUDED.distance_nearest_supermarket_m,
+            distance_nearest_bank_m = EXCLUDED.distance_nearest_bank_m,
+            distance_nearest_gym_m = EXCLUDED.distance_nearest_gym_m,
+            distance_nearest_beach_m = EXCLUDED.distance_nearest_beach_m,
+            distance_nearest_transit_m = EXCLUDED.distance_nearest_transit_m,
+            school_count_1km = EXCLUDED.school_count_1km,
+            restaurant_count_1km = EXCLUDED.restaurant_count_1km,
+            amenity_count_500m = EXCLUDED.amenity_count_500m,
             suburb_avg_price_2yr = EXCLUDED.suburb_avg_price_2yr,
+            h3_avg_price_2yr = EXCLUDED.h3_avg_price_2yr,
+            suburb_avg_rent = EXCLUDED.suburb_avg_rent,
             crime_count_1yr = EXCLUDED.crime_count_1yr,
+            amenity_density = EXCLUDED.amenity_density,
+            avg_repo_rate_3m = EXCLUDED.avg_repo_rate_3m,
+            avg_cpi_12m = EXCLUDED.avg_cpi_12m,
             computed_at = NOW()
         """
         )

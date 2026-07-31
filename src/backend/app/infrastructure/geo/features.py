@@ -36,50 +36,50 @@ class FeatureEngine:
             FROM properties WHERE id = :pid
         )
         SELECT
-            (SELECT MIN(ST_Distance(p.location, a.location)::numeric)
+            (SELECT MIN(ST_Distance(p.location::geography, a.location::geography)::numeric)
              FROM amenities a, prop p
              WHERE a.amenity_type IN ('school', 'university')) AS distance_nearest_school,
 
-            (SELECT MIN(ST_Distance(p.location, a.location)::numeric)
+            (SELECT MIN(ST_Distance(p.location::geography, a.location::geography)::numeric)
              FROM amenities a, prop p
              WHERE a.category = 'healthcare') AS distance_nearest_hospital,
 
-            (SELECT MIN(ST_Distance(p.location, a.location)::numeric)
+            (SELECT MIN(ST_Distance(p.location::geography, a.location::geography)::numeric)
              FROM amenities a, prop p
              WHERE a.category = 'food_drink') AS distance_nearest_restaurant,
 
-            (SELECT MIN(ST_Distance(p.location, a.location)::numeric)
+            (SELECT MIN(ST_Distance(p.location::geography, a.location::geography)::numeric)
              FROM amenities a, prop p
              WHERE a.amenity_type IN ('supermarket', 'convenience')) AS distance_nearest_supermarket,
 
-            (SELECT MIN(ST_Distance(p.location, a.location)::numeric)
+            (SELECT MIN(ST_Distance(p.location::geography, a.location::geography)::numeric)
              FROM amenities a, prop p
              WHERE a.amenity_type = 'bank') AS distance_nearest_bank,
 
-            (SELECT MIN(ST_Distance(p.location, a.location)::numeric)
+            (SELECT MIN(ST_Distance(p.location::geography, a.location::geography)::numeric)
              FROM amenities a, prop p
              WHERE a.amenity_type IN ('gym', 'fitness_centre')) AS distance_nearest_gym,
 
-            (SELECT MIN(ST_Distance(p.location, a.location)::numeric)
+            (SELECT MIN(ST_Distance(p.location::geography, a.location::geography)::numeric)
              FROM amenities a, prop p
              WHERE a.category = 'beach') AS distance_nearest_beach,
 
-            (SELECT MIN(ST_Distance(p.location, pts.location)::numeric)
+            (SELECT MIN(ST_Distance(p.location::geography, pts.location::geography)::numeric)
              FROM public_transport_stops pts, prop p) AS distance_nearest_transit,
 
             (SELECT COUNT(*)::integer
              FROM amenities a, prop p
-             WHERE ST_DWithin(p.location, a.location, 1000)
+             WHERE ST_DWithin(p.location::geography, a.location::geography, 1000)
              AND a.amenity_type IN ('school', 'university')) AS school_count_1km,
 
             (SELECT COUNT(*)::integer
              FROM amenities a, prop p
-             WHERE ST_DWithin(p.location, a.location, 1000)
+             WHERE ST_DWithin(p.location::geography, a.location::geography, 1000)
              AND a.category = 'food_drink') AS restaurant_count_1km,
 
             (SELECT COUNT(*)::integer
              FROM amenities a, prop p
-             WHERE ST_DWithin(p.location, a.location, 500)) AS amenity_count_500m
+             WHERE ST_DWithin(p.location::geography, a.location::geography, 500)) AS amenity_count_500m
         """
         )
         row = self.db.execute(sql, {"pid": property_id}).fetchone()
@@ -215,21 +215,25 @@ class FeatureEngine:
             """
         UPDATE suburbs s
         SET
-            walk_score = (
-                SELECT LEAST(100, (
-                    COUNT(DISTINCT CASE WHEN a.amenity_type IN ('supermarket', 'convenience', 'pharmacy', 'school') THEN a.id END) * 5
-                    + COUNT(DISTINCT CASE WHEN a.category = 'food_drink' THEN a.id END) * 3
-                    + COUNT(DISTINCT pt.id) * 3
-                    + (CASE WHEN s.population > 0 THEN LEAST(20, (s.population / 1000)::integer) ELSE 0 END)
-                )) FROM amenities a
-                LEFT JOIN public_transport_stops pt ON pt.suburb_code = a.suburb_code
-                WHERE a.suburb_code = s.code
-            ),
-            transit_score = (
-                SELECT LEAST(100, COUNT(*) * 10)
-                FROM public_transport_stops
-                WHERE suburb_code = s.code
-            )
+            walk_score = LEAST(100, ROUND(100 * (1 - exp(-1.0 * (
+                (SELECT COUNT(*)
+                 FROM amenities a
+                 WHERE a.suburb_code = s.code
+                   AND a.amenity_type IN ('supermarket', 'convenience', 'pharmacy', 'school')) * 5
+                + (SELECT COUNT(*)
+                   FROM amenities a
+                   WHERE a.suburb_code = s.code
+                     AND a.category = 'food_drink') * 3
+                + (SELECT COUNT(*)
+                   FROM public_transport_stops pt
+                   WHERE pt.suburb_code = s.code) * 3
+                + LEAST(20, COALESCE(s.population, 0) / 1000)
+            ) / 600)))),
+            transit_score = LEAST(100, ROUND(
+                (SELECT COUNT(*)
+                 FROM public_transport_stops pt
+                 WHERE pt.suburb_code = s.code) * 100.0 / 80
+            ))
         """
         )
         self.db.execute(sql)
