@@ -13,10 +13,22 @@ async def get_admin_stats(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
-    from app.infrastructure.db.models.analytics import MLPrediction
+    from app.infrastructure.db.models.amenity import Amenity
+    from app.infrastructure.db.models.analytics import (
+        CrimeRecord,
+        EconomicIndicator,
+        MLPrediction,
+    )
     from app.infrastructure.db.models.geography import Suburb
-    from app.infrastructure.db.models.property import Property, PropertySale
+    from app.infrastructure.db.models.property import (
+        Property,
+        PropertySale,
+        PropertyValuation,
+    )
     from sqlalchemy import func
+
+    def status(table) -> str:
+        return "loaded" if db.query(func.count(table)).scalar() else "pending"
 
     return {
         "total_properties": db.query(func.count(Property.id)).scalar(),
@@ -24,10 +36,14 @@ async def get_admin_stats(
         "total_sales": db.query(func.count(PropertySale.id)).scalar(),
         "total_predictions": db.query(func.count(MLPrediction.id)).scalar(),
         "etl_status": {
-            "valuation_rolls": "pending",
-            "osm_data": "pending",
-            "crime_stats": "pending",
-            "economic_data": "pending",
+            "valuation_rolls": (
+                "unavailable"
+                if db.query(func.count(PropertyValuation.id)).scalar() == 0
+                else "loaded"
+            ),
+            "osm_data": status(Amenity.id),
+            "crime_stats": status(CrimeRecord.id),
+            "economic_data": status(EconomicIndicator.id),
         },
     }
 
