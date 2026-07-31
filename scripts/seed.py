@@ -259,11 +259,17 @@ def _seed_properties(session):
         return
     streets = session.query(Street).all()
     properties_per_street = max(2, 20 // len(streets)) if streets else 5
+    suburbs_by_code = {s["code"]: s for s in SUBURBS}
     count = 0
     for street in streets:
+        suburb = suburbs_by_code.get(street.suburb_code)
         for _j in range(properties_per_street):
-            base_lat = -33.92 + random.uniform(-0.05, 0.05)
-            base_lon = 18.40 + random.uniform(-0.05, 0.05)
+            if suburb:
+                base_lat = suburb["lat"] + random.uniform(-0.01, 0.01)
+                base_lon = suburb["lon"] + random.uniform(-0.01, 0.01)
+            else:
+                base_lat = -33.92 + random.uniform(-0.05, 0.05)
+                base_lon = 18.40 + random.uniform(-0.05, 0.05)
             prop_type = random.choice(PROPERTY_TYPES)
             bedrooms = random.choices([1, 2, 3, 4, 5], weights=[5, 20, 35, 25, 15])[0]
             bathrooms = min(bedrooms - 1 if bedrooms > 1 else 1, 4)
