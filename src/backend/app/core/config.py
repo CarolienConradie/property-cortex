@@ -35,20 +35,25 @@ class Settings(BaseSettings):
 
     saps_data_url: str = "https://www.saps.gov.za/services/downloads"
 
-    capetown_valuation_url: str = "https://citymaps.capetown.gov.za/agsext1/rest/services"
-    joburg_valuation_url: str = (
-        "https://maps.joburg.org.za/arcgis/rest/services/Valuation_Roll/FeatureServer"
+    capetown_valuation_url: str = "https://citymaps.capetown.gov.za/agsext/rest/services"
+    capetown_gv2025_url: str = "https://web1.capetown.gov.za/web1/gv2025"
+    capetown_property_info_url: str = (
+        "https://citymaps.capetown.gov.za/agsext/rest/services"
+        "/Search_Layers/Gen_Property_Info/MapServer"
     )
-    tshwane_valuation_url: str = (
-        "https://webmaps.tshwane.gov.za/arcgis/rest/services/Valuation/FeatureServer"
+    capetown_land_admin_url: str = (
+        "https://citymaps.capetown.gov.za/agsext/rest/services"
+        "/Theme_Based/Land_Administration/MapServer"
     )
-    durban_valuation_url: str = (
-        "https://gis.durban.gov.za/arcgis/rest/services/Property/ValuationRoll/FeatureServer"
+    capetown_property_layer_url: str = (
+        "https://citymaps.capetown.gov.za/agsext/rest/services/Search_Layers/SL_RGDB_PRTY/MapServer"
     )
-    nmb_valuation_url: str = (
-        "https://gis.nelsonmandelabay.gov.za/arcgis/rest/services/Valuation_Roll/FeatureServer"
-    )
+    property24_base_url: str = "https://www.property24.co.za"
+    private_property_base_url: str = "https://www.privateproperty.co.za"
+    census_datafirst_doi: str = "https://doi.org/10.25828/efbb-k295"
+    datafirst_portal_url: str = "https://www.datafirst.uct.ac.za/dataportal/index.php/catalog/982"
 
+    apify_api_token: str | None = Field(None, alias="APIFY_API_TOKEN")
     secret_key: str = Field("change-me-in-production", alias="SECRET_KEY")
     sentry_dsn: str | None = None
     log_level: str = "INFO"

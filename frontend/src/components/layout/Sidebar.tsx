@@ -18,6 +18,7 @@ import {
   LogIn,
   LogOut,
   Key,
+  Tag,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -31,6 +32,7 @@ const publicNav = [
   { name: "Market Trends", href: "/market", icon: TrendingUp },
   { name: "Investment Calculator", href: "/invest", icon: Calculator },
   { name: "Compare Suburbs", href: "/compare", icon: GitCompare },
+  { name: "For Sale Listings", href: "/listings", icon: Tag },
   { name: "Documentation", href: "/docs", icon: BookOpen },
 ];
 

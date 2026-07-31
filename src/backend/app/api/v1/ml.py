@@ -6,9 +6,48 @@ from app.infrastructure.db.models.analytics import MLPrediction
 from app.infrastructure.db.models.auth import User
 from app.infrastructure.ml.serving.prediction_service import PredictionService
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 router = APIRouter()
+
+
+@router.get("/models")
+async def list_models(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_user),
+):
+    rows = (
+        db.query(
+            MLPrediction.model_name,
+            MLPrediction.model_version,
+            MLPrediction.prediction_type,
+            func.avg(MLPrediction.confidence_level).label("avg_confidence"),
+            func.count(MLPrediction.id).label("prediction_count"),
+            func.max(MLPrediction.prediction_date).label("last_run"),
+        )
+        .group_by(MLPrediction.model_name, MLPrediction.model_version, MLPrediction.prediction_type)
+        .order_by(func.max(MLPrediction.prediction_date).desc().nullslast())
+        .all()
+    )
+
+    return {
+        "models": [
+            {
+                "name": r.model_name,
+                "version": r.model_version,
+                "type": r.prediction_type,
+                "avg_confidence": round(float(r.avg_confidence), 2) if r.avg_confidence else None,
+                "prediction_count": r.prediction_count,
+                "last_run": r.last_run.isoformat() if r.last_run else None,
+            }
+            for r in rows
+        ],
+        "stats": {
+            "total_models": len(rows),
+            "total_predictions": db.query(func.count(MLPrediction.id)).scalar(),
+        },
+    }
 
 
 @router.get("/predict/{property_id}")

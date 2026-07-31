@@ -12,6 +12,7 @@ import MarketTrends from "./pages/MarketTrends";
 import InvestmentCalculator from "./pages/InvestmentCalculator";
 import Predictions from "./pages/Predictions";
 import CompareSuburbs from "./pages/CompareSuburbs";
+import ForSaleListings from "./pages/ForSaleListings";
 import Portfolio from "./pages/Portfolio";
 import MachineLearning from "./pages/MachineLearning";
 import Admin from "./pages/Admin";
@@ -44,6 +45,7 @@ export default function App() {
           <Route path="/market" element={<MarketTrends />} />
           <Route path="/invest" element={<InvestmentCalculator />} />
           <Route path="/compare" element={<CompareSuburbs />} />
+          <Route path="/listings" element={<ForSaleListings />} />
           <Route path="/docs" element={<Documentation />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/predictions" element={<Predictions />} />

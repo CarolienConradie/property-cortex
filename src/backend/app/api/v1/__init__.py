@@ -3,6 +3,7 @@ from app.api.v1 import (
     analytics,
     assistant,
     data_quality,
+    for_sale_listings,
     investment,
     map,
     market,
@@ -26,3 +27,6 @@ router.include_router(admin.router, prefix="/admin", tags=["Admin"])
 router.include_router(assistant.router, prefix="/assistant", tags=["AI Assistant"])
 router.include_router(analytics.router, prefix="/analytics", tags=["Analytics"])
 router.include_router(data_quality.router, prefix="/data-quality", tags=["Data Quality"])
+router.include_router(
+    for_sale_listings.router, prefix="/for-sale-listings", tags=["For Sale Listings"]
+)  # noqa: E501

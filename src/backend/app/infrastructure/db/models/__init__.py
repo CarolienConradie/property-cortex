@@ -19,6 +19,7 @@ from app.infrastructure.db.models.geography import (  # noqa: F401
     Suburb,
 )
 from app.infrastructure.db.models.property import (  # noqa: F401
+    ForSaleListing,
     Property,
     PropertySale,
     PropertyValuation,

@@ -26,25 +26,48 @@ export function apiUrl(path: string): string {
   return `/api/v1${path}`;
 }
 
+import type { TokenResponse } from "@/types/auth";
 import { useAuthStore } from "@/stores/useAuthStore";
 import toast from "react-hot-toast";
 
 export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(apiUrl(path), {
-    headers: {
-      "Content-Type": "application/json",
-      ...options?.headers,
-    },
-    ...options,
-  });
-  if (response.status === 401) {
-    const store = useAuthStore.getState();
-    if (store.isAuthenticated) {
-      store.logout();
+  const accessToken = useAuthStore.getState().accessToken;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options?.headers as Record<string, string>),
+  };
+  if (accessToken) {
+    headers["Authorization"] = `Bearer ${accessToken}`;
+  }
+
+  const url = apiUrl(path);
+  let response = await fetch(url, { ...options, headers });
+
+  if (response.status === 401 && accessToken) {
+    const refreshToken = useAuthStore.getState().refreshToken;
+    if (refreshToken) {
+      const refreshRes = await fetch(apiUrl("/auth/refresh"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+      if (refreshRes.ok) {
+        const tokens: TokenResponse = await refreshRes.json();
+        useAuthStore.getState().setTokens(tokens);
+        headers["Authorization"] = `Bearer ${tokens.access_token}`;
+        response = await fetch(url, { ...options, headers });
+      } else {
+        useAuthStore.getState().logout();
+        window.location.href = "/login";
+        throw new Error("Session expired");
+      }
+    } else {
+      useAuthStore.getState().logout();
       window.location.href = "/login";
       throw new Error("Session expired");
     }
   }
+
   if (!response.ok) {
     const body = await response.json().catch(() => ({ detail: response.statusText }));
     const message = body.detail || `API Error: ${response.status} ${response.statusText}`;

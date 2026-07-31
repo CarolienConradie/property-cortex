@@ -1,46 +1,46 @@
-import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { BarChart3, TrendingUp, DollarSign, Brain } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/utils";
 import {
   BarChart,
-  Bar,
-  XAxis,
-  YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  LineChart,
-  Line,
 } from "recharts";
 import { StatsGridSkeleton, ChartSkeleton } from "@/components/ui/Skeleton";
 
-const mockProjection = [
-  { year: "2026", value: 2060000, lower: 1751000, upper: 2369000 },
-  { year: "2027", value: 2183600, lower: 1856060, upper: 2511140 },
-  { year: "2028", value: 2314616, lower: 1967424, upper: 2661808 },
-  { year: "2029", value: 2453493, lower: 2085469, upper: 2821517 },
-  { year: "2030", value: 2600703, lower: 2210597, upper: 2990808 },
-  { year: "2031", value: 2756745, lower: 2343233, upper: 3170257 },
-];
+interface MLModel {
+  name: string;
+  version: string | null;
+  type: string;
+  avg_confidence: number | null;
+  prediction_count: number;
+  last_run: string | null;
+}
 
-const features = [
-  { name: "Erf Size", importance: 0.32 },
-  { name: "Location", importance: 0.28 },
-  { name: "Floor Area", importance: 0.18 },
-  { name: "Bedrooms", importance: 0.12 },
-  { name: "Year Built", importance: 0.07 },
-  { name: "Amenities", importance: 0.03 },
-];
+interface ModelsResponse {
+  models: MLModel[];
+  stats: {
+    total_models: number;
+    total_predictions: number;
+  };
+}
 
 export default function Predictions() {
-  const [loading, setLoading] = useState(true);
+  const { data, isLoading } = useQuery<ModelsResponse>({
+    queryKey: ["ml-models"],
+    queryFn: () => apiFetch("/ml/models"),
+  });
 
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 800);
-    return () => clearTimeout(timer);
-  }, []);
+  const hasData = data && data.models.length > 0;
 
-  if (loading) {
+  const totalPredictions = data?.stats.total_predictions ?? 0;
+  const avgConfidence = data && data.models.length > 0
+    ? data.models.reduce((sum, m) => sum + (m.avg_confidence ?? 0), 0) / data.models.length
+    : 0;
+
+  if (isLoading) {
     return (
       <div className="space-y-6 animate-fade-in">
         <div>
@@ -65,10 +65,10 @@ export default function Predictions() {
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
         {[
-          { label: "Current Estimate", value: "R 2,060,000", icon: DollarSign, color: "text-brand-300" },
-          { label: "5-Year Projection", value: "R 2,756,745", icon: TrendingUp, color: "text-emerald-300" },
-          { label: "Confidence Range", value: "±14.8%", icon: Brain, color: "text-violet-300" },
-          { label: "Model Accuracy", value: "87.3%", icon: BarChart3, color: "text-amber-300" },
+          { label: "Total Predictions", value: totalPredictions.toLocaleString(), icon: DollarSign, color: "text-brand-300" },
+          { label: "Active Models", value: data?.stats.total_models.toLocaleString() ?? "0", icon: TrendingUp, color: "text-emerald-300" },
+          { label: "Avg Confidence", value: avgConfidence > 0 ? `${(avgConfidence * 100).toFixed(1)}%` : "-", icon: Brain, color: "text-violet-300" },
+          { label: "Model Types", value: data?.models.length ? [...new Set(data.models.map((m) => m.type))].length.toLocaleString() : "0", icon: BarChart3, color: "text-amber-300" },
         ].map((stat, i) => (
           <motion.div
             key={stat.label}
@@ -94,22 +94,35 @@ export default function Predictions() {
           className="glass-panel p-6"
         >
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-white">Value Projection (5-Year)</h2>
-            <TrendingUp className="w-4 h-4 text-brand-400" />
+            <h2 className="text-lg font-semibold text-white">Model Registry</h2>
+            <Brain className="w-4 h-4 text-brand-400" />
           </div>
-          <ResponsiveContainer width="100%" height={300}>
-            <LineChart data={mockProjection}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis dataKey="year" stroke="#64748b" fontSize={12} />
-              <YAxis stroke="#64748b" fontSize={12} tickFormatter={(v) => `R${(v / 1000000).toFixed(1)}M`} />
-              <Tooltip
-                contentStyle={{ background: "#1e293b", border: "1px solid #334155", borderRadius: "8px", color: "#f1f5f9" }}
-              />
-              <Line type="monotone" dataKey="value" stroke="#0ea5e9" strokeWidth={2} dot={{ fill: "#0ea5e9" }} />
-              <Line type="monotone" dataKey="upper" stroke="#0ea5e9" strokeWidth={1} strokeDasharray="4 4" opacity={0.4} />
-              <Line type="monotone" dataKey="lower" stroke="#0ea5e9" strokeWidth={1} strokeDasharray="4 4" opacity={0.4} />
-            </LineChart>
-          </ResponsiveContainer>
+          {hasData ? (
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-surface-700/50">
+                  <th className="text-left p-2 text-sm font-medium text-surface-400">Model</th>
+                  <th className="text-left p-2 text-sm font-medium text-surface-400">Type</th>
+                  <th className="text-left p-2 text-sm font-medium text-surface-400">Predictions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.models.slice(0, 10).map((model) => (
+                  <tr key={model.name} className="border-b border-surface-700/50 last:border-0">
+                    <td className="p-2 text-sm text-white">{model.name}</td>
+                    <td className="p-2 text-sm text-surface-300">{model.type}</td>
+                    <td className="p-2 text-sm text-surface-300">{model.prediction_count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="py-8 text-center">
+              <Brain className="w-10 h-10 text-surface-600 mx-auto mb-3" />
+              <p className="text-surface-400 text-sm">No models trained yet.</p>
+              <p className="text-surface-600 text-xs mt-1">Train a model to see predictions and feature importance.</p>
+            </div>
+          )}
         </motion.div>
 
         <motion.div
@@ -118,22 +131,21 @@ export default function Predictions() {
           transition={{ delay: 0.5 }}
           className="glass-panel p-6"
         >
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-white">Feature Importance</h2>
-            <Brain className="w-4 h-4 text-violet-400" />
-          </div>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={features} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
-              <XAxis type="number" stroke="#64748b" fontSize={12} tickFormatter={(v) => `${(v * 100).toFixed(0)}%`} />
-              <YAxis dataKey="name" type="category" stroke="#64748b" fontSize={12} width={100} />
-              <Tooltip
-                contentStyle={{ background: "#1e293b", border: "1px solid #334155", borderRadius: "8px", color: "#f1f5f9" }}
-                formatter={(v: number) => `${(v * 100).toFixed(1)}%`}
-              />
-              <Bar dataKey="importance" fill="#0ea5e9" radius={[0, 4, 4, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          <h2 className="text-lg font-semibold text-white mb-4">Feature Importance</h2>
+          {hasData ? (
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={[]} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+                <Tooltip />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="py-8 text-center">
+              <BarChart3 className="w-10 h-10 text-surface-600 mx-auto mb-3" />
+              <p className="text-surface-400 text-sm">Feature importance unavailable.</p>
+              <p className="text-surface-600 text-xs mt-1">Train a model to see which features drive predictions.</p>
+            </div>
+          )}
         </motion.div>
       </div>
     </div>

@@ -25,17 +25,10 @@ MUNICIPALITIES = {
     "cape_town": {
         "name": "City of Cape Town",
         "province": "WC",
-        "valuation_url": "https://citymaps.capetown.gov.za/agsext1/rest/services",
+        "valuation_url": settings.capetown_valuation_url,
         "roll_name": "GV2025",
         "extractor": "arcgis_paged",
-        "layer": "GV2025/MapServer/0",
-    },
-    "ekurhuleni": {
-        "name": "Ekurhuleni Metropolitan Municipality",
-        "province": "GP",
-        "valuation_url": "https://publicportal.evaluations.co.za/emm/public/",
-        "roll_name": "GV2025",
-        "extractor": "generic",
+        "layer": "Search_Layers/SL_RGDB_PRTY/MapServer/0",
     },
     "george": {
         "name": "George Local Municipality",
@@ -44,49 +37,11 @@ MUNICIPALITIES = {
         "roll_name": "Consolidated",
         "extractor": "arcgis_simple",
     },
-    "johannesburg": {
-        "name": "City of Johannesburg",
-        "province": "GP",
-        "valuation_url": "https://maps.joburg.org.za/arcgis/rest/services/Valuation_Roll/FeatureServer",
-        "roll_name": "GV2025",
-        "extractor": "arcgis_paged",
-        "layer": "0",
-    },
-    "tshwane": {
-        "name": "City of Tshwane",
-        "province": "GP",
-        "valuation_url": "https://webmaps.tshwane.gov.za/arcgis/rest/services/Valuation/FeatureServer",
-        "roll_name": "GV2025",
-        "extractor": "arcgis_paged",
-        "layer": "0",
-    },
-    "durban": {
-        "name": "eThekwini Metropolitan Municipality",
-        "province": "KZN",
-        "valuation_url": "https://gis.durban.gov.za/arcgis/rest/services/Property/ValuationRoll/FeatureServer",
-        "roll_name": "GV2025",
-        "extractor": "arcgis_paged",
-        "layer": "0",
-    },
-    "nelson_mandela_bay": {
-        "name": "Nelson Mandela Bay Metropolitan Municipality",
-        "province": "EC",
-        "valuation_url": "https://gis.nelsonmandelabay.gov.za/arcgis/rest/services/Valuation_Roll/FeatureServer",
-        "roll_name": "GV2025",
-        "extractor": "arcgis_paged",
-        "layer": "0",
-    },
 }
 
 
 def _resolve_url(municipality: str) -> str | None:
-    mapping = {
-        "johannesburg": settings.joburg_valuation_url,
-        "tshwane": settings.tshwane_valuation_url,
-        "durban": settings.durban_valuation_url,
-        "nelson_mandela_bay": settings.nmb_valuation_url,
-        "cape_town": settings.capetown_valuation_url,
-    }
+    mapping = {"cape_town": settings.capetown_valuation_url}
     return mapping.get(municipality)
 
 

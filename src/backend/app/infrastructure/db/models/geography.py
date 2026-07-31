@@ -64,6 +64,7 @@ class Suburb(Base):
 
     province = relationship("Province", back_populates="suburbs")
     municipality = relationship("Municipality", back_populates="suburbs")
+    properties = relationship("Property", back_populates="suburb")
 
     __table_args__ = (
         Index("idx_suburbs_name", "name"),

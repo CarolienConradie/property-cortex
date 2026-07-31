@@ -1,48 +1,77 @@
-import { useState } from "react";
-import { motion } from "framer-motion";
+import { useState, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Layers, Filter } from "lucide-react";
+import MapView from "@/components/map/MapView";
+import { fetchProperties, fetchAmenities, fetchSuburbBoundaries } from "@/lib/map";
+import type { ViewportBounds, MapFilters } from "@/types/map";
+
+const LAYERS = [
+  { id: "properties", label: "Properties" },
+  { id: "heatmap", label: "Price Heatmap" },
+  { id: "amenities", label: "Amenities" },
+  { id: "crime", label: "Crime Stats" },
+  { id: "transport", label: "Transport" },
+  { id: "flood", label: "Flood Zones" },
+];
 
 export default function InteractiveMap() {
   const [activeLayer, setActiveLayer] = useState("properties");
+  const [bounds, setBounds] = useState<ViewportBounds | null>(null);
+  const [zoom, setZoom] = useState(10);
+  const [filters, setFilters] = useState<MapFilters>({
+    propertyType: null,
+    minPrice: null,
+    maxPrice: null,
+    amenityType: null,
+  });
 
-  const layers = [
-    { id: "properties", label: "Properties" },
-    { id: "heatmap", label: "Price Heatmap" },
-    { id: "amenities", label: "Amenities" },
-    { id: "crime", label: "Crime Stats" },
-    { id: "transport", label: "Transport" },
-    { id: "flood", label: "Flood Zones" },
-  ];
+  const handleViewStateChange = useCallback((newBounds: ViewportBounds) => {
+    setBounds(newBounds);
+  }, []);
+
+  const propertiesQuery = useQuery({
+    queryKey: ["map-properties", bounds, zoom, filters.propertyType, filters.minPrice, filters.maxPrice],
+    queryFn: () => fetchProperties(bounds!, zoom, filters),
+    enabled: !!bounds && (activeLayer === "properties" || activeLayer === "heatmap"),
+    staleTime: 30_000,
+  });
+
+  const amenitiesQuery = useQuery({
+    queryKey: ["map-amenities", bounds, filters.amenityType],
+    queryFn: () => fetchAmenities(bounds!, filters),
+    enabled: !!bounds && activeLayer === "amenities",
+    staleTime: 30_000,
+  });
+
+  const suburbQuery = useQuery({
+    queryKey: ["map-suburbs", bounds],
+    queryFn: () => fetchSuburbBoundaries(bounds!),
+    enabled: !!bounds && (activeLayer === "properties" || activeLayer === "heatmap"),
+    staleTime: 60_000,
+  });
 
   return (
     <div className="h-full flex animate-fade-in">
       <div className="flex-1 relative bg-surface-900 rounded-xl overflow-hidden border border-surface-700/50">
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="text-center">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-xl bg-gradient-to-br from-brand-500/20 to-brand-600/10 border border-brand-500/20 flex items-center justify-center">
-              <Layers className="w-8 h-8 text-brand-400" />
-            </div>
-            <h3 className="text-lg font-semibold text-white mb-2">Interactive Map</h3>
-            <p className="text-surface-400 text-sm max-w-md">
-              Map view requires Mapbox GL or Deck.gl to be configured.
-              Set VITE_MAPBOX_TOKEN in your environment.
-            </p>
-            <div className="mt-4 flex items-center justify-center gap-2 text-xs text-surface-500">
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-brand-500/30" />
-                <span>Properties</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-emerald-500/30" />
-                <span>Parks</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-amber-500/30" />
-                <span>Schools</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <MapView
+          activeLayer={activeLayer}
+          properties={propertiesQuery.data ?? undefined}
+          amenities={amenitiesQuery.data ?? undefined}
+          suburbBoundaries={
+            suburbQuery.data
+              ? {
+                  type: "FeatureCollection" as const,
+                  features: suburbQuery.data.suburbs.map((s) => ({
+                    type: "Feature" as const,
+                    geometry: s.geometry,
+                    properties: { code: s.code, name: s.name },
+                  })),
+                }
+              : undefined
+          }
+          onViewStateChange={handleViewStateChange}
+          onZoomChange={setZoom}
+        />
       </div>
 
       <div className="w-72 ml-4 space-y-4">
@@ -54,19 +83,27 @@ export default function InteractiveMap() {
             </h3>
           </div>
           <div className="space-y-1">
-            {layers.map((layer) => (
-              <button
-                key={layer.id}
-                onClick={() => setActiveLayer(layer.id)}
-                className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-all ${
-                  activeLayer === layer.id
-                    ? "bg-brand-600/20 text-brand-300 border border-brand-600/30"
-                    : "text-surface-300 hover:bg-surface-800"
-                }`}
-              >
-                {layer.label}
-              </button>
-            ))}
+            {LAYERS.map((layer) => {
+              const isLoading =
+                (layer.id === "properties" && propertiesQuery.isFetching) ||
+                (layer.id === "amenities" && amenitiesQuery.isFetching);
+              return (
+                <button
+                  key={layer.id}
+                  onClick={() => setActiveLayer(layer.id)}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-all flex items-center justify-between ${
+                    activeLayer === layer.id
+                      ? "bg-brand-600/20 text-brand-300 border border-brand-600/30"
+                      : "text-surface-300 hover:bg-surface-800"
+                  }`}
+                >
+                  <span>{layer.label}</span>
+                  {isLoading && (
+                    <div className="w-3 h-3 rounded-full border-2 border-brand-400 border-t-transparent animate-spin" />
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -78,15 +115,44 @@ export default function InteractiveMap() {
             </h3>
           </div>
           <div className="space-y-3">
-            <select className="input-field text-sm">
-              <option>All Property Types</option>
-              <option>Houses</option>
-              <option>Apartments</option>
-              <option>Townhouses</option>
+            <select
+              className="input-field text-sm"
+              value={filters.propertyType ?? ""}
+              onChange={(e) =>
+                setFilters((f) => ({ ...f, propertyType: e.target.value || null }))
+              }
+            >
+              <option value="">All Property Types</option>
+              <option value="house">Houses</option>
+              <option value="apartment">Apartments</option>
+              <option value="townhouse">Townhouses</option>
+              <option value="commercial">Commercial</option>
             </select>
             <div className="flex gap-2">
-              <input type="number" placeholder="Min" className="input-field text-sm w-1/2" />
-              <input type="number" placeholder="Max" className="input-field text-sm w-1/2" />
+              <input
+                type="number"
+                placeholder="Min price"
+                className="input-field text-sm w-1/2"
+                value={filters.minPrice ?? ""}
+                onChange={(e) =>
+                  setFilters((f) => ({
+                    ...f,
+                    minPrice: e.target.value ? Number(e.target.value) : null,
+                  }))
+                }
+              />
+              <input
+                type="number"
+                placeholder="Max price"
+                className="input-field text-sm w-1/2"
+                value={filters.maxPrice ?? ""}
+                onChange={(e) =>
+                  setFilters((f) => ({
+                    ...f,
+                    maxPrice: e.target.value ? Number(e.target.value) : null,
+                  }))
+                }
+              />
             </div>
           </div>
         </div>

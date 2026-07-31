@@ -44,6 +44,9 @@ data/web/*
 # MLflow
 mlruns/
 mlflow-artifacts/
+src/backend/mlflow.db
+src/backend/catboost_info/
+src/backend/data/
 
 # DuckDB
 *.duckdb

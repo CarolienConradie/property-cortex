@@ -1,61 +1,41 @@
+from datetime import date, timedelta
+
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.analytics import EconomicIndicator
 from app.infrastructure.db.models.geography import Suburb
-from app.infrastructure.db.models.property import Property, PropertySale, RentalListing
+from app.infrastructure.db.models.property import (
+    ForSaleListing,
+    Property,
+    PropertySale,
+)
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 router = APIRouter()
 
 
-@router.get("/trends/{suburb_code}")
+@router.get("/trends")
 async def get_market_trends(
-    suburb_code: str,
+    suburb_code: str | None = Query(None),
     years: int = Query(5, ge=1, le=20),
     db: Session = Depends(get_db),
 ):
-    sales = (
-        db.query(
-            func.extract("year", PropertySale.sale_date).label("year"),
-            func.avg(PropertySale.sale_price).label("avg_price"),
-            func.percentile_cont(0.5).within_group(PropertySale.sale_price).label("median_price"),
-            func.count(PropertySale.id).label("sales_count"),
-        )
-        .join(Property, PropertySale.property_id == Property.id)
-        .filter(
-            Property.suburb_code == suburb_code,
-            PropertySale.sale_date >= func.now() - func.make_interval(years=years),
-        )
-        .group_by(func.extract("year", PropertySale.sale_date))
-        .order_by("year")
-        .all()
-    )
+    query = db.query(
+        func.extract("year", PropertySale.sale_date).label("year"),
+        func.avg(PropertySale.sale_price).label("avg_price"),
+        func.percentile_cont(0.5).within_group(PropertySale.sale_price).label("median_price"),
+        func.count(PropertySale.id).label("sales_count"),
+    ).join(Property, PropertySale.property_id == Property.id)
 
-    rental_stats = (
-        db.query(
-            func.avg(RentalListing.monthly_rent).label("avg_rent"),
-            func.count(RentalListing.id).label("rental_count"),
-        )
-        .join(Property, RentalListing.property_id == Property.id)
-        .filter(
-            Property.suburb_code == suburb_code,
-            RentalListing.is_active,
-        )
-        .first()
-    )
+    if suburb_code:
+        query = query.filter(Property.suburb_code == suburb_code)
 
-    market_health = {}
-    if len(sales) >= 2:
-        first_year = sales[0]
-        last_year = sales[-1]
-        if first_year.avg_price and last_year.avg_price:
-            price_diff = last_year.avg_price - first_year.avg_price
-            appreciation = (price_diff / first_year.avg_price) * 100
-            market_health["appreciation_rate"] = round(appreciation / len(sales), 2)
+    query = query.filter(PropertySale.sale_date >= func.now() - text(f"interval '{years} years'"))
+    sales = query.group_by(func.extract("year", PropertySale.sale_date)).order_by("year").all()
 
     return {
-        "suburb_code": suburb_code,
+        "suburb_code": suburb_code or "all",
         "yearly_trends": [
             {
                 "year": int(s.year),
@@ -65,11 +45,82 @@ async def get_market_trends(
             }
             for s in sales
         ],
-        "rental_market": {
-            "avg_monthly_rent": float(rental_stats.avg_rent) if rental_stats.avg_rent else None,
-            "active_listings": int(rental_stats.rental_count) if rental_stats.rental_count else 0,
+    }
+
+
+@router.get("/overview")
+async def get_market_overview(
+    db: Session = Depends(get_db),
+):
+    indicator_codes = ["REPO", "PRIME", "CPI", "PROP_INDEX", "GDP_GR", "UNEMP", "CONS_CONF"]
+    economic = {}
+    for code in indicator_codes:
+        ind = (
+            db.query(EconomicIndicator)
+            .filter(EconomicIndicator.indicator_code == code)
+            .order_by(EconomicIndicator.date.desc())
+            .first()
+        )
+        if ind:
+            economic[code] = {
+                "value": float(ind.value),
+                "date": ind.date.isoformat(),
+            }
+
+    one_year_ago = date.today() - timedelta(days=365)
+
+    sale_stats = db.query(
+        func.percentile_cont(0.5).within_group(PropertySale.sale_price).label("median_price"),
+        func.avg(PropertySale.sale_price).label("avg_price"),
+    ).first()
+
+    recent_sales = (
+        db.query(func.count(PropertySale.id))
+        .filter(PropertySale.sale_date >= one_year_ago)
+        .scalar()
+    )
+
+    active_suburb = (
+        db.query(
+            Suburb.name,
+            func.count(PropertySale.id).label("sales_count"),
+        )
+        .select_from(PropertySale)
+        .join(Property, PropertySale.property_id == Property.id)
+        .join(Suburb, Suburb.code == Property.suburb_code)
+        .filter(PropertySale.sale_date >= one_year_ago)
+        .group_by(Suburb.name)
+        .order_by(func.count(PropertySale.id).desc())
+        .first()
+    )
+
+    listing_stats = (
+        db.query(
+            func.percentile_cont(0.5).within_group(ForSaleListing.price).label("median_price"),
+            func.avg(ForSaleListing.price).label("avg_price"),
+            func.count(ForSaleListing.id).label("total_listings"),
+        )
+        .filter(ForSaleListing.is_active)
+        .first()
+    )
+
+    return {
+        "economic_indicators": economic,
+        "metro_highlights": {
+            "median_sale_price": (
+                float(sale_stats.median_price) if sale_stats and sale_stats.median_price else None
+            ),
+            "avg_sale_price": (
+                float(sale_stats.avg_price) if sale_stats and sale_stats.avg_price else None
+            ),
+            "total_sales_last_year": recent_sales or 0,
+            "most_active_suburb": active_suburb.name if active_suburb else None,
+            "avg_listing_price": (
+                float(listing_stats.avg_price)
+                if listing_stats and listing_stats.avg_price
+                else None
+            ),
         },
-        "market_health": market_health,
     }
 
 
