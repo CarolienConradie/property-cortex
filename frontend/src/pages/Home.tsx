@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, formatCurrency } from "@/lib/utils";
-import { useAuthStore } from "@/stores/useAuthStore";
 import { StatsGridSkeleton, GlassPanelSkeleton } from "@/components/ui/Skeleton";
 
 interface AdminStats {
@@ -40,13 +39,10 @@ const indicatorLabels: Record<string, string> = {
 };
 
 export default function Home() {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-
   const { data: stats, isLoading: statsLoading } = useQuery<AdminStats>({
     queryKey: ["admin-stats"],
     queryFn: () => apiFetch("/admin/stats"),
-    enabled: isAuthenticated,
-    refetchInterval: isAuthenticated ? 60_000 : undefined,
+    refetchInterval: 60_000,
   });
 
   const { data: overview, isLoading: overviewLoading } = useQuery<MarketOverview>({
