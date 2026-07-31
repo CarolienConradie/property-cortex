@@ -1,7 +1,8 @@
 import logging
 import os
 import warnings
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from typing import Any
 
 import pandas as pd
 
@@ -17,6 +18,16 @@ from app.infrastructure.quality.suites import SUITE_REGISTRY  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 logger = logging.getLogger(__name__)
+
+
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, datetime | date):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, list | tuple | set):
+        return [_json_safe(v) for v in value]
+    return value
 
 
 class DataQualityError(Exception):
@@ -118,7 +129,7 @@ class DataQualityChecker:
             failed_expectations=failed_expectations,
             success_percent=success_percent,
             batch_id=batch_id,
-            meta=meta,
+            meta=_json_safe(meta),
         )
         self.db.add(run)
         self.db.flush()
@@ -135,12 +146,12 @@ class DataQualityChecker:
                 run_id=run.id,
                 expectation_type=config.get("type", "unknown"),
                 column=kwargs.get("column"),
-                kwargs=kwargs,
-                result=result_data,
+                kwargs=_json_safe(kwargs),
+                result=_json_safe(result_data),
                 success=r.get("success", False),
                 unexpected_count=unexpected_count,
                 unexpected_percent=unexpected_percent,
-                partial_unexpected_list=partial_unexpected,
+                partial_unexpected_list=_json_safe(partial_unexpected),
             )
             self.db.add(expectation_result)
 

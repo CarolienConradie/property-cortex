@@ -1,5 +1,4 @@
-import { motion } from "framer-motion";
-import { PieChart, TrendingUp, Plus } from "lucide-react";
+import { PieChart, Plus } from "lucide-react";
 
 export default function Portfolio() {
   return (

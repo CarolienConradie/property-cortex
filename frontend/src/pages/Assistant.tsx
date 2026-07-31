@@ -7,7 +7,6 @@ import {
   MapPin,
   TrendingUp,
   Shield,
-  AlertTriangle,
   Home,
   Loader2,
   Sparkles,

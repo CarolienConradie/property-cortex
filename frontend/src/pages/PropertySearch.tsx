@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Search, SlidersHorizontal, Grid3X3, List, Home } from "lucide-react";
-import { apiFetch, formatCurrency } from "@/lib/utils";
-import { StatsGridSkeleton } from "@/components/ui/Skeleton";
+import { Search, SlidersHorizontal, Grid3X3, List } from "lucide-react";
+import { apiFetch } from "@/lib/utils";
 
 interface Property {
   id: string;

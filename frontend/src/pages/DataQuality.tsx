@@ -14,7 +14,6 @@ import {
   Percent,
   List,
   BarChart3,
-  ExternalLink,
 } from "lucide-react";
 import { apiFetch } from "@/lib/utils";
 import { StatCardSkeleton, ChartSkeleton, TableSkeleton } from "@/components/ui/Skeleton";

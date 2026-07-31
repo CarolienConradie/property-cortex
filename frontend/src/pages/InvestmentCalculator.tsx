@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Calculator, TrendingUp, Percent, DollarSign } from "lucide-react";
+import { Calculator, TrendingUp, DollarSign } from "lucide-react";
 import { formatCurrency, apiFetch } from "@/lib/utils";
 
 interface CalculationResult {
@@ -27,7 +27,7 @@ export default function InvestmentCalculator() {
       deposit_percentage: String(deposit / 100),
       interest_rate: String(interestRate / 100),
     });
-    const data = await apiFetch(`/investment/calculator?${params}`);
+    const data = await apiFetch<CalculationResult>(`/investment/calculator?${params}`);
     setResult(data);
   };
 

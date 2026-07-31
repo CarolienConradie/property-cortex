@@ -1,4 +1,5 @@
 import logging
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -60,6 +61,7 @@ class OSMImportPipeline(BasePipeline):
 
     def _ensure_extensions(self):
         self.db.execute(text("CREATE EXTENSION IF NOT EXISTS postgis;"))
+        self.db.execute(text("CREATE EXTENSION IF NOT EXISTS hstore;"))
         self.db.execute(text("CREATE EXTENSION IF NOT EXISTS h3;"))
         self.db.commit()
 
@@ -80,11 +82,10 @@ class OSMImportPipeline(BasePipeline):
             "property_cortex",
             "--username",
             "property_cortex",
-            "-W",
-            "password",
             str(pbf_path),
         ]
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        env = {**os.environ, "PGPASSWORD": "property_cortex"}
+        result = subprocess.run(cmd, capture_output=True, text=True, env=env)
         if result.returncode != 0:
             raise RuntimeError(f"osm2pgsql failed: {result.stderr}")
         logger.info("osm2pgsql import complete")
@@ -136,7 +137,7 @@ class OSMImportPipeline(BasePipeline):
             COALESCE(highway, railway) AS road_type,
             way AS geometry,
             surface,
-            maxspeed::integer AS speed_limit
+            NULLIF(regexp_replace(tags->'maxspeed', '[^0-9]', '', 'g'), '')::integer AS speed_limit
         FROM planet_osm_line
         WHERE highway IS NOT NULL OR railway IS NOT NULL
         ON CONFLICT (osm_id) DO NOTHING;
@@ -175,18 +176,7 @@ class OSMImportPipeline(BasePipeline):
             text(
                 """
             UPDATE amenities
-            SET h3_8 = h3_lat_lng_to_cell_string(latitude::float8, longitude::float8, 8)
-            WHERE h3_8 IS NULL;
-        """
-            )
-        )
-        self.db.commit()
-
-        self.db.execute(
-            text(
-                """
-            UPDATE public_transport_stops
-            SET h3_8 = h3_lat_lng_to_cell_string(latitude::float8, longitude::float8, 8)
+            SET h3_8 = h3_lat_lng_to_cell(point(longitude::float8, latitude::float8), 8)::text
             WHERE h3_8 IS NULL;
         """
             )
