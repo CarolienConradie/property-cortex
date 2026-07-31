@@ -21,6 +21,17 @@ OSM_TABLES = [
     "natural",
 ]
 
+OSM_SUBURB_POLYGONS = {
+    "CPT-CBD": "City Centre",
+    "CPT-GBA": "Green Point",
+    "CPT-WTC": "V&A Waterfront",
+    "CPT-SEA": "Sea Point",
+    "CPT-CSN": "Camps Bay",
+    "CPT-RND": "Rondebosch",
+    "CPT-NWT": "Newlands",
+    "CPT-CRH": "Claremont",
+}
+
 
 class OSMImportPipeline(BasePipeline):
     quality_suites = ["osm"]
@@ -247,6 +258,52 @@ class OSMImportPipeline(BasePipeline):
         self.db.commit()
         logger.info("Suburb matching complete")
 
+    def _populate_suburb_geometries(self):
+        logger.info("Populating suburb geometries from OSM place polygons...")
+        for code, name in OSM_SUBURB_POLYGONS.items():
+            self.db.execute(
+                text(
+                    """
+                UPDATE suburbs s
+                SET geometry = ST_Multi(p.way)
+                FROM (
+                    SELECT way
+                    FROM planet_osm_polygon
+                    WHERE name = :name AND place = 'suburb'
+                    ORDER BY ST_Area(way::geography) ASC
+                    LIMIT 1
+                ) p
+                WHERE s.code = :code
+                  AND s.latitude IS NOT NULL
+                  AND ST_DWithin(
+                      ST_SetSRID(ST_MakePoint(s.longitude, s.latitude), 4326)::geography,
+                      ST_Centroid(p.way)::geography,
+                      2000
+                  );
+            """
+                ),
+                {"name": name, "code": code},
+            )
+        self.db.execute(
+            text(
+                """
+            UPDATE suburbs s
+            SET geometry = ST_Multi(
+                ST_Buffer(
+                    ST_SetSRID(ST_MakePoint(s.longitude, s.latitude), 4326)::geography,
+                    1500
+                )::geometry
+            )
+            WHERE s.latitude IS NOT NULL AND s.geometry IS NULL;
+        """
+            )
+        )
+        self.db.commit()
+        matched = self.db.execute(
+            text("SELECT COUNT(*) FROM suburbs WHERE geometry IS NOT NULL")
+        ).scalar()
+        logger.info(f"Populated geometries for {matched} suburbs")
+
     def load(self, pbf_path: Path) -> int:
         self._ensure_extensions()
         self._process_amenities()
@@ -254,6 +311,7 @@ class OSMImportPipeline(BasePipeline):
         self._process_transport_stops()
         self._update_h3_indexes()
         self._match_suburbs()
+        self._populate_suburb_geometries()
         total = self.db.execute(
             text("SELECT COUNT(*) + (SELECT COUNT(*) FROM roads) FROM amenities")
         ).scalar()
