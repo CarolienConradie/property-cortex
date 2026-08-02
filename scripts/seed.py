@@ -316,6 +316,13 @@ def _seed_sales(session):
     properties = session.query(Property).all()
     for prop in properties:
         for year_offset in range(5):
+            # Not every property changes hands every year. Turnover rises toward
+            # the present so yearly sales volume varies with a realistic upward
+            # trend instead of being identical every year. year_offset 0 = most
+            # recent year, 4 = five years ago.
+            sale_probability = 0.40 + (4 - year_offset) * 0.08
+            if random.random() > sale_probability:
+                continue
             sale_date = date.today() - timedelta(
                 days=365 * (year_offset + 1) + random.randint(0, 180)
             )
