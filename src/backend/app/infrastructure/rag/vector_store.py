@@ -245,11 +245,11 @@ def search_similar(
                 source_id,
                 content,
                 metadata_json,
-                1 - (embedding <=> :query) AS similarity
+                1 - (embedding::vector <=> (:query)::vector) AS similarity
             FROM document_embeddings
             WHERE embedding IS NOT NULL
             {"AND source_type = :st" if source_type else ""}
-            ORDER BY embedding <=> :query2
+            ORDER BY embedding::vector <=> (:query2)::vector
             LIMIT :top_k
         """
             ),
