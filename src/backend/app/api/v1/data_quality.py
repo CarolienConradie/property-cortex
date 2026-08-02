@@ -109,12 +109,8 @@ async def get_quality_summary(
         db.query(
             DataQualityRun.suite_name,
             func.count(DataQualityRun.id).label("total"),
-            func.sum(func.cast(DataQualityRun.successful_expectations, func.Integer)).label(
-                "total_passed"
-            ),
-            func.sum(func.cast(DataQualityRun.failed_expectations, func.Integer)).label(
-                "total_failed"
-            ),
+            func.sum(DataQualityRun.successful_expectations).label("total_passed"),
+            func.sum(DataQualityRun.failed_expectations).label("total_failed"),
             func.avg(DataQualityRun.success_percent).label("avg_success"),
         )
         .group_by(DataQualityRun.suite_name)

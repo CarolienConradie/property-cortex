@@ -111,7 +111,7 @@ export default function DataQuality() {
 
   const { data: summary, isLoading: summaryLoading } = useQuery<QualitySummary>({
     queryKey: ["data-quality-summary"],
-    queryFn: () => apiFetch<QualitySummary>("/api/v1/data-quality/summary"),
+    queryFn: () => apiFetch<QualitySummary>("/data-quality/summary"),
     refetchInterval: 60_000,
   });
 
@@ -119,7 +119,7 @@ export default function DataQuality() {
     queryKey: ["data-quality-runs", activeSuite],
     queryFn: () => {
       const params = activeSuite !== "all" ? `?suite=${activeSuite}` : "";
-      return apiFetch<QualityRun[]>(`/api/v1/data-quality/runs${params}`);
+      return apiFetch<QualityRun[]>(`/data-quality/runs${params}`);
     },
     refetchInterval: 30_000,
   });
@@ -127,18 +127,18 @@ export default function DataQuality() {
   const { data: suites } = useQuery<string[]>({
     queryKey: ["data-quality-suites"],
     queryFn: () =>
-      apiFetch<{ suites: string[] }>("/api/v1/data-quality/suites").then((r) => r.suites),
+      apiFetch<{ suites: string[] }>("/data-quality/suites").then((r) => r.suites),
   });
 
   const { data: runDetail, isLoading: detailLoading } = useQuery<RunDetail>({
     queryKey: ["data-quality-run", selectedRunId],
-    queryFn: () => apiFetch<RunDetail>(`/api/v1/data-quality/runs/${selectedRunId}`),
+    queryFn: () => apiFetch<RunDetail>(`/data-quality/runs/${selectedRunId}`),
     enabled: !!selectedRunId,
   });
 
   const runAllMutation = useMutation({
     mutationFn: () =>
-      apiFetch<{ status: string }>("/api/v1/admin/etl/trigger/data_quality", {
+      apiFetch<{ status: string }>("/admin/etl/trigger/data_quality", {
         method: "POST",
       }),
     onSuccess: () => {
@@ -149,7 +149,7 @@ export default function DataQuality() {
 
   const runSuiteMutation = useMutation({
     mutationFn: (suite: string) =>
-      apiFetch<{ status: string }>(`/api/v1/data-quality/validate/${suite}`, {
+      apiFetch<{ status: string }>(`/data-quality/validate/${suite}`, {
         method: "POST",
       }),
     onSuccess: () => {
