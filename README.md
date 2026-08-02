@@ -21,6 +21,33 @@ Property Cortex is an open-source property intelligence platform for South Afric
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/assets/screenshots/dashboard.png" alt="Property Intelligence Dashboard — headline stats, live economic indicators, and metro highlights" width="900"/>
+  <br/>
+  <em>Property Intelligence Dashboard — live SARB indicators, metro highlights, and per-suburb weather</em>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/interactive-map.png" alt="Interactive map with property clusters and layer control"/></td>
+    <td width="50%"><img src="docs/assets/screenshots/ai-assistant.png" alt="AI assistant answering with a grounded, cited response from a free local LLM"/></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Interactive map — deck.gl + MapLibre, property / amenity / crime / flood layers on free OSM tiles (no token)</em></td>
+    <td align="center"><em>AI assistant — RAG over the platform's own data, grounded by a <strong>free local LLM</strong> (Ollama)</em></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/assets/screenshots/market-trends.png" alt="Market trends — suburb-level price and sales-volume history"/></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><em>Market trends — suburb-level median/average price and sales-volume history</em></td>
+  </tr>
+</table>
+
+---
+
 ## Features
 
 ### Intelligence
