@@ -142,48 +142,67 @@ Property Cortex is an open-source property intelligence platform for South Afric
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                    Frontend (React)                      │
-│  Map  ·  Dashboard  ·  Search  ·  Charts  ·  Admin      │
-└──────────────────────────┬──────────────────────────────┘
-                           │ HTTP/JSON
-┌──────────────────────────▼──────────────────────────────┐
-│                  FastAPI (REST API)                      │
-│  Properties  ·  Suburbs  ·  Market  ·  ML  ·  Admin     │
-└──────────────────────────┬──────────────────────────────┘
-                           │
-┌──────────────────────────▼──────────────────────────────┐
-│                    Service Layer                         │
-│  Valuation  ·  Rental  ·  Appreciation  ·  Investment   │
-└──────────────────────────┬──────────────────────────────┘
-                           │
-┌──────────────────────────▼──────────────────────────────┐
-│                   Domain Layer (DDD)                     │
-│  Property  ·  Suburb  ·  Sale  ·  Amenity  ·  Score     │
-└──────────────────────────┬──────────────────────────────┘
-                           │
-┌──────────────────────────▼──────────────────────────────┐
-│                Infrastructure Layer                      │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌─────────┐ │
-│  │PostgreSQL│  │  Redis   │  │  DuckDB  │  │ MLflow  │ │
-│  │ +PostGIS │  │  Cache   │  │Analytics │  │Tracking │ │
-│  └──────────┘  └──────────┘  └──────────┘  └─────────┘ │
-└─────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph SRC["📥 Data Sources"]
+        direction LR
+        OSM["OpenStreetMap"]
+        SAPS["SAPS Crime"]
+        SARB["SARB Economics"]
+        CENSUS["Census 2022"]
+        LIST["Property Listings"]
+    end
+
+    subgraph ETL["⚙️ ETL — Medallion Pipelines (orchestrated)"]
+        direction LR
+        RAW["Raw"] --> BRONZE["Bronze"] --> SILVER["Silver"] --> GOLD["Gold"] --> FS["Feature Store"]
+    end
+
+    GE{{"Great Expectations<br/>data validation"}}
+
+    subgraph STORE["🗄️ Storage"]
+        direction LR
+        PG[("PostgreSQL<br/>PostGIS · pgvector · H3")]
+        DUCK[("DuckDB<br/>OLAP")]
+        REDIS[("Redis<br/>cache")]
+        MLF[("MLflow<br/>tracking")]
+    end
+
+    subgraph AI["🧠 Intelligence"]
+        direction LR
+        ML["ML Models<br/>valuation · rental · yield<br/>appreciation · investment · clustering"]
+        RAG["RAG Assistant<br/>embeddings · pgvector · free local LLM"]
+    end
+
+    subgraph API["🚀 FastAPI — Clean Architecture / DDD"]
+        direction LR
+        ROUTE["Routers"] --> SVC["Services"] --> DOM["Domain"] --> INFRA["Infrastructure"]
+    end
+
+    UI["💻 React + TS Frontend<br/>Dashboard · Map · AI Assistant · Market · Data Quality"]
+
+    SRC --> ETL --> GE --> STORE --> AI --> API
+    STORE --> API
+    API -->|HTTP / JSON| UI
+
+    classDef store fill:#0b3d5c,stroke:#2b7cb3,color:#e6f2fb;
+    classDef ai fill:#3d2b5c,stroke:#7c5cb3,color:#f0e6fb;
+    class PG,DUCK,REDIS,MLF store;
+    class ML,RAG ai;
 ```
 
 ### Data Pipeline (Medallion Architecture)
 
-```
-Raw Sources ──► Bronze ──► Silver ──► Gold ──► Feature Store ──► ML
-   │           (Raw)      (Clean)    (Biz)        (Served)
-   │
-   ├── Valuation Rolls
-   ├── OpenStreetMap
-   ├── SAPS Crime Stats
-   ├── SARB Economics
-   ├── Census 2022
-   └── Deeds Office
+Each source flows through validated, versioned layers before reaching the models and the API:
+
+```mermaid
+flowchart LR
+    RAW["Raw<br/>as-ingested"] --> BRONZE["Bronze<br/>typed · deduped"]
+    BRONZE --> SILVER["Silver<br/>cleaned · conformed"]
+    SILVER --> GOLD["Gold<br/>business aggregates"]
+    GOLD --> FS["Feature Store<br/>ML-ready features"]
+    FS --> SERVE["Serving<br/>models · RAG · API"]
+    GE{{"Great Expectations<br/>gates each layer"}} -.-> BRONZE & SILVER & GOLD
 ```
 
 ---
