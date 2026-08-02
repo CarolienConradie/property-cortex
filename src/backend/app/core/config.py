@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     census_datafirst_doi: str = "https://doi.org/10.25828/efbb-k295"
     datafirst_portal_url: str = "https://www.datafirst.uct.ac.za/dataportal/index.php/catalog/982"
 
+    # RAG assistant LLM. Default is a free, local Ollama model; the assistant
+    # gracefully falls back to a deterministic template answer when no LLM is
+    # reachable, so no paid API key is ever required.
+    llm_provider: str = Field("auto", alias="LLM_PROVIDER")  # auto | ollama | template
+    ollama_base_url: str = Field("http://localhost:11434", alias="OLLAMA_BASE_URL")
+    ollama_model: str = Field("llama3.2", alias="OLLAMA_MODEL")
+    llm_timeout_seconds: float = Field(30.0, alias="LLM_TIMEOUT_SECONDS")
+
     apify_api_token: str | None = Field(None, alias="APIFY_API_TOKEN")
     secret_key: str = Field("change-me-in-production", alias="SECRET_KEY")
     sentry_dsn: str | None = None

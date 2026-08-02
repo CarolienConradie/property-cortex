@@ -1,7 +1,7 @@
 import logging
 from typing import Any
 
-from app.infrastructure.rag import vector_store
+from app.infrastructure.rag import llm, vector_store
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
@@ -65,13 +65,31 @@ def query_assistant(
         source_type=source_type,
     )
 
+    template_summary = _generate_summary(query, results)
+
+    # Real RAG: ground a free, local LLM on the retrieved context. Falls back to
+    # the deterministic template summary whenever no LLM is reachable.
+    generated_by = "template"
+    summary = template_summary
+    if results:
+        context = _results_to_context(results)
+        answer = llm.generate(query, context)
+        if answer:
+            summary = answer
+            generated_by = llm.provider_label()
+
     return {
         "query": query,
         "classified_as": source_type or "general",
         "results_count": len(results),
         "results": results,
-        "summary": _generate_summary(query, results),
+        "summary": summary,
+        "generated_by": generated_by,
     }
+
+
+def _results_to_context(results: list[dict]) -> str:
+    return "\n\n".join(f"[{r['source_type']}] {r['content']}" for r in results)
 
 
 def _generate_summary(query: str, results: list[dict]) -> str:
@@ -113,8 +131,4 @@ def get_context_for_prompt(
     if not results:
         return ""
 
-    sections = []
-    for r in results:
-        sections.append(f"[{r['source_type']}] {r['content']}")
-
-    return "\n\n".join(sections)
+    return _results_to_context(results)

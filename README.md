@@ -32,9 +32,10 @@ Property Cortex is an open-source property intelligence platform for South Afric
 - Undervalued Property Detection
 - Similar Property Engine
 - Neighbourhood Clustering
+- AI Assistant — RAG over the platform's own data, grounded by a **free local LLM** (Ollama), with graceful fallback to deterministic retrieval when no model is running
 
 ### Geospatial
-- Interactive map with Deck.gl + Mapbox
+- Interactive map with Deck.gl + MapLibre (free, open-source basemaps — no API token required)
 - PostGIS spatial queries
 - H3 hexagonal spatial aggregation
 - Drive-time and walkability analysis

@@ -21,6 +21,7 @@ class AssistantResponse(BaseModel):
     results_count: int
     summary: str
     results: list[dict]
+    generated_by: str = "template"
 
 
 @router.post("/ask", response_model=AssistantResponse)
