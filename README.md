@@ -206,9 +206,10 @@ Raw Sources ──► Bronze ──► Silver ──► Gold ──► Feature S
 
 ### Prerequisites
 
-- Docker & Docker Compose
-- Python 3.12+
-- Node.js 20+
+- **Docker & Docker Compose** — runs PostgreSQL (PostGIS + pgvector + H3) and Redis
+- **Python 3.12+**
+- **Node.js 18+** — 20 LTS recommended; a `.nvmrc` is provided (`cd frontend && nvm use`)
+- *(Optional)* **[Ollama](https://ollama.com)** — powers the AI assistant with a free, local LLM
 
 ### 1. Clone and set up
 
@@ -220,6 +221,8 @@ cp .env.example .env
 
 ### 2. Start infrastructure
 
+Builds a Postgres image with PostGIS, pgvector, and H3 pre-installed (see `infra/postgres/Dockerfile`), plus Redis.
+
 ```bash
 make db-start
 ```
@@ -227,27 +230,49 @@ make db-start
 ### 3. Install dependencies
 
 ```bash
-make dev        # Python (with dev extras)
-cd frontend && npm install   # Frontend
+make dev                              # Python venv + dev extras
+cd frontend && nvm use && npm install # Frontend (Node 18+)
 ```
 
-### 4. Run database migrations
+### 4. Run migrations and seed demo data
 
 ```bash
-make db-migrate
+make db-migrate                                            # schema + extensions
+PYTHONPATH=src/backend .venv/bin/python scripts/seed.py    # Cape Town demo dataset
 ```
 
 ### 5. Start development servers
 
 ```bash
-# Terminal 1: Backend
+# Terminal 1: Backend (http://localhost:8000, Vite proxies /api here)
 make run-dev
 
 # Terminal 2: Frontend
 cd frontend && npm run dev
 ```
 
-Open **http://localhost:5173** in your browser.
+Open **http://localhost:5173** and sign in with the seeded demo account:
+
+> **admin@propertycortex.dev** / **password123**
+
+### (Optional) Enable the AI assistant — 100% free, local
+
+The assistant runs Retrieval-Augmented Generation over the platform's own data. With no LLM running it falls back to deterministic retrieval; install Ollama for generated, grounded answers — no API key, no cost:
+
+```bash
+ollama serve          # in one terminal (brew install ollama first)
+ollama pull llama3.2   # one-time model download
+```
+
+Configure via `LLM_PROVIDER` / `OLLAMA_MODEL` in `.env` (defaults to the local path).
+
+### Run the tests
+
+Requires the Postgres container to be running (`make db-start`).
+
+```bash
+make test   # pytest with coverage — 100+ tests
+```
 
 ### Full stack with Docker
 
