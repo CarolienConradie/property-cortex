@@ -254,7 +254,9 @@ async def get_suburb_boundaries(
             {
                 "code": s.code,
                 "name": s.name,
-                "geometry": s.geojson,
+                # ST_AsGeoJSON returns a string; parse it so the client receives
+                # a real GeoJSON geometry object (matching /crime and /flood).
+                "geometry": json.loads(s.geojson) if s.geojson else None,
             }
             for s in suburbs
         ],

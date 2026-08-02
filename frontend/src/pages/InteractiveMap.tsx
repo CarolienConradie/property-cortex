@@ -85,11 +85,15 @@ export default function InteractiveMap() {
             suburbQuery.data
               ? {
                   type: "FeatureCollection" as const,
-                  features: suburbQuery.data.suburbs.map((s) => ({
-                    type: "Feature" as const,
-                    geometry: s.geometry,
-                    properties: { code: s.code, name: s.name },
-                  })),
+                  // Skip suburbs without a boundary polygon — a null geometry
+                  // crashes deck.gl's GeoJsonLayer ("Unknown GeoJSON type").
+                  features: suburbQuery.data.suburbs
+                    .filter((s) => s.geometry?.type)
+                    .map((s) => ({
+                      type: "Feature" as const,
+                      geometry: s.geometry,
+                      properties: { code: s.code, name: s.name },
+                    })),
                 }
               : undefined
           }
