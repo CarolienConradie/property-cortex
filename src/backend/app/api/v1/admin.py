@@ -11,6 +11,7 @@ router = APIRouter()
 @router.get("/stats")
 async def get_admin_stats(
     db: Session = Depends(get_db),
+    _: User = Depends(require_superuser),
 ):
     from app.infrastructure.db.models.amenity import Amenity
     from app.infrastructure.db.models.analytics import (

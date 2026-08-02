@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
 from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.analytics import EconomicIndicator
+from app.infrastructure.db.models.analytics import EconomicIndicator, MLPrediction
 from app.infrastructure.db.models.geography import Suburb
 from app.infrastructure.db.models.property import (
     ForSaleListing,
@@ -104,7 +104,15 @@ async def get_market_overview(
         .first()
     )
 
+    platform_stats = {
+        "total_properties": db.query(func.count(Property.id)).scalar() or 0,
+        "total_suburbs": db.query(func.count(Suburb.code)).scalar() or 0,
+        "total_sales": db.query(func.count(PropertySale.id)).scalar() or 0,
+        "total_predictions": db.query(func.count(MLPrediction.id)).scalar() or 0,
+    }
+
     return {
+        "platform_stats": platform_stats,
         "economic_indicators": economic,
         "metro_highlights": {
             "median_sale_price": (

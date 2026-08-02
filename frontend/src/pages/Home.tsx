@@ -11,7 +11,7 @@ import { apiFetch, formatCurrency } from "@/lib/utils";
 import { StatsGridSkeleton, GlassPanelSkeleton } from "@/components/ui/Skeleton";
 import WeatherWidget from "@/components/dashboard/WeatherWidget";
 
-interface AdminStats {
+interface PlatformStats {
   total_properties: number;
   total_suburbs: number;
   total_sales: number;
@@ -19,6 +19,7 @@ interface AdminStats {
 }
 
 interface MarketOverview {
+  platform_stats: PlatformStats;
   economic_indicators: Record<string, { value: number; date: string }>;
   metro_highlights: {
     median_sale_price: number | null;
@@ -40,19 +41,13 @@ const indicatorLabels: Record<string, string> = {
 };
 
 export default function Home() {
-  const { data: stats, isLoading: statsLoading } = useQuery<AdminStats>({
-    queryKey: ["admin-stats"],
-    queryFn: () => apiFetch("/admin/stats"),
-    refetchInterval: 60_000,
-  });
-
-  const { data: overview, isLoading: overviewLoading } = useQuery<MarketOverview>({
+  const { data: overview, isLoading } = useQuery<MarketOverview>({
     queryKey: ["market-overview"],
     queryFn: () => apiFetch("/market/overview"),
     refetchInterval: 300_000,
   });
 
-  const isLoading = statsLoading || overviewLoading;
+  const stats = overview?.platform_stats;
 
   const statCards = [
     {
