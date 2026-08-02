@@ -72,8 +72,8 @@ export default function InteractiveMap() {
   });
 
   return (
-    <div className="h-full flex animate-fade-in">
-      <div className="flex-1 relative bg-surface-900 rounded-xl overflow-hidden border border-surface-700/50">
+    <div className="h-full flex flex-col lg:flex-row animate-fade-in">
+      <div className="flex-1 relative bg-surface-900 rounded-xl overflow-hidden border border-surface-700/50 min-h-[320px]">
         <MapView
           activeLayer={activeLayer}
           properties={propertiesQuery.data ?? undefined}
@@ -98,7 +98,7 @@ export default function InteractiveMap() {
         />
       </div>
 
-      <div className="w-72 ml-4 space-y-4">
+      <div className="w-full lg:w-72 shrink-0 mt-4 lg:mt-0 lg:ml-4 space-y-4">
         <div className="glass-panel p-4">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-semibold text-white flex items-center gap-2">

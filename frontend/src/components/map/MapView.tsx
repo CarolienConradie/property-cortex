@@ -326,47 +326,64 @@ export default function MapView({
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
 
+    // deck.gl renders a bare string return as plain text. Return { html, style }
+    // so the markup renders, on a dark panel that the white tooltip text needs.
+    const tip = (html: string) => ({
+      html,
+      style: {
+        backgroundColor: "#0f172a",
+        border: "1px solid rgba(148,163,184,0.25)",
+        borderRadius: "10px",
+        boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+        color: "#e2e8f0",
+        fontSize: "12px",
+        pointerEvents: "none",
+      },
+    });
+
     if (layer?.id === "suburb-boundaries") {
-      return `<div style="padding:8px 12px;font-size:12px;color:#fff;"><strong>${esc(
-        p.name,
-      )}</strong></div>`;
+      return tip(
+        `<div style="padding:8px 12px;font-size:12px;color:#fff;"><strong>${esc(
+          p.name,
+        )}</strong></div>`,
+      );
     }
 
     if (layer?.id === "crime") {
-      return `<div style="padding:8px 12px;font-size:12px;min-width:150px;">
+      return tip(`<div style="padding:8px 12px;font-size:12px;min-width:150px;">
         <div style="font-weight:600;color:#fff;">${esc(p.name)}</div>
-        <div style="color:#94a3b8;margin-top:2px;">Incidents (${esc(p.year) ?? "latest"}): ${esc(
+        <div style="color:#94a3b8;margin-top:2px;">Incidents (${esc(p.year) || "latest"}): ${esc(
         Number(p.total).toLocaleString(),
       )}</div>
-      </div>`;
+      </div>`);
     }
 
     if (layer?.id === "transport") {
-      return `<div style="padding:8px 12px;font-size:12px;min-width:140px;">
+      return tip(`<div style="padding:8px 12px;font-size:12px;min-width:140px;">
         <div style="font-weight:600;color:#fff;text-transform:capitalize;">${esc(p.type)}</div>
         <div style="color:#94a3b8;margin-top:2px;">${esc(p.name) || "Transport stop"}</div>
-      </div>`;
+      </div>`);
     }
 
     if (layer?.id === "flood") {
       const label = p.name || p.description;
-      return `<div style="padding:8px 12px;font-size:12px;min-width:140px;">
+      return tip(`<div style="padding:8px 12px;font-size:12px;min-width:140px;">
         <div style="font-weight:600;color:#fff;text-transform:capitalize;">${esc(
           p.type,
         )}</div>
         <div style="color:#94a3b8;margin-top:2px;">${esc(label) || "Flood-prone water feature"}</div>
-      </div>`;
+      </div>`);
     }
 
     if (activeLayer === "amenities") {
       const category = p.category
         ? `<div style="color:#94a3b8;text-transform:capitalize;">${esc(p.category)}</div>`
         : "";
-      return `<div style="padding:8px 12px;font-size:12px;min-width:140px;">
+      return tip(`<div style="padding:8px 12px;font-size:12px;min-width:140px;">
         <div style="font-weight:600;color:#fff;text-transform:capitalize;">${esc(p.name)}</div>
         <div style="color:#94a3b8;text-transform:capitalize;">${esc(p.type)}</div>
         ${category}
-      </div>`;
+      </div>`);
     }
 
     const rows: string[] = [];
@@ -381,10 +398,10 @@ export default function MapView({
     if (p.location_accuracy === "suburb")
       rows.push(`<div style="color:#f59e0b;margin-top:2px;">Estimated location (suburb centroid)</div>`);
 
-    return `<div style="padding:8px 12px;font-size:12px;min-width:150px;">
+    return tip(`<div style="padding:8px 12px;font-size:12px;min-width:150px;">
       <div style="font-weight:600;color:#fff;text-transform:capitalize;">${esc(p.type)}</div>
       <div style="color:#94a3b8;margin-top:2px;">${rows.join("")}</div>
-    </div>`;
+    </div>`);
   };
 
   return (
