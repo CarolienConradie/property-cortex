@@ -235,51 +235,32 @@ def search_similar(
 ) -> list[dict[str, Any]]:
     query_emb = embed_text(query)
 
-    results = (
-        db.execute(
-            text(
-                f"""
-            SELECT
-                id,
-                source_type,
-                source_id,
-                content,
-                metadata_json,
-                1 - (embedding::vector <=> (:query)::vector) AS similarity
-            FROM document_embeddings
-            WHERE embedding IS NOT NULL
-            {"AND source_type = :st" if source_type else ""}
-            ORDER BY embedding::vector <=> (:query2)::vector
-            LIMIT :top_k
-        """
-            ),
-            (
-                {
-                    "query": query_emb,
-                    "query2": query_emb,
-                    "top_k": top_k,
-                    "st": source_type,
-                }
-                if source_type
-                else {
-                    "query": query_emb,
-                    "query2": query_emb,
-                    "top_k": top_k,
-                }
-            ),
-        )
-        .mappings()
-        .all()
-    )
+    # pgvector's cosine_distance binds the query as a real vector and lets the
+    # planner use the HNSW index; smaller distance = more similar.
+    distance = DocumentEmbedding.embedding.cosine_distance(query_emb)
+
+    stmt = db.query(
+        DocumentEmbedding.id,
+        DocumentEmbedding.source_type,
+        DocumentEmbedding.source_id,
+        DocumentEmbedding.content,
+        DocumentEmbedding.metadata_json,
+        (1 - distance).label("similarity"),
+    ).filter(DocumentEmbedding.embedding.isnot(None))
+
+    if source_type:
+        stmt = stmt.filter(DocumentEmbedding.source_type == source_type)
+
+    results = stmt.order_by(distance).limit(top_k).all()
 
     return [
         {
-            "id": str(r["id"]),
-            "source_type": r["source_type"],
-            "source_id": r["source_id"],
-            "content": r["content"],
-            "metadata": json.loads(r["metadata_json"]) if r["metadata_json"] else {},
-            "similarity": round(float(r["similarity"]), 4),
+            "id": str(r.id),
+            "source_type": r.source_type,
+            "source_id": r.source_id,
+            "content": r.content,
+            "metadata": json.loads(r.metadata_json) if r.metadata_json else {},
+            "similarity": round(float(r.similarity), 4),
         }
         for r in results
     ]
