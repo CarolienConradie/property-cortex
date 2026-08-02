@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 from app.infrastructure.db.base import Base
 from geoalchemy2 import Geometry
-from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String
+from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -80,6 +80,46 @@ class PoliceStationSuburb(Base):
 
     police_station: Mapped[str] = mapped_column(String(200), primary_key=True)
     suburb_code: Mapped[str] = mapped_column(ForeignKey("suburbs.code"), nullable=False)
+
+
+class WeatherRecord(Base):
+    __tablename__ = "weather_records"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    suburb_code: Mapped[str] = mapped_column(ForeignKey("suburbs.code"), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    temp_max_c: Mapped[float | None] = mapped_column(Float)
+    temp_min_c: Mapped[float | None] = mapped_column(Float)
+    temp_mean_c: Mapped[float | None] = mapped_column(Float)
+    wind_speed_max_kmh: Mapped[float | None] = mapped_column(Float)
+    wind_gust_max_kmh: Mapped[float | None] = mapped_column(Float)
+    wind_direction_deg: Mapped[float | None] = mapped_column(Float)
+    precipitation_mm: Mapped[float | None] = mapped_column(Float)
+    weather_code: Mapped[int | None] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(50), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
+
+    __table_args__ = (
+        UniqueConstraint("suburb_code", "recorded_at", "source", name="uq_weather_suburb_date"),
+        Index("idx_weather_suburb", "suburb_code"),
+        Index("idx_weather_recorded_at", "recorded_at"),
+    )
+
+
+class SuburbWindScore(Base):
+    __tablename__ = "suburb_wind_scores"
+
+    suburb_code: Mapped[str] = mapped_column(ForeignKey("suburbs.code"), primary_key=True)
+    mean_wind_speed_100m: Mapped[float | None] = mapped_column(Float)
+    windiness_score: Mapped[int | None] = mapped_column(Integer)
+    dominant_direction_deg: Mapped[float | None] = mapped_column(Float)
+    peak_wind_month: Mapped[str | None] = mapped_column(String(10))
+    windy_months: Mapped[str | None] = mapped_column(String(100))
+    source: Mapped[str] = mapped_column(String(50), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )
 
 
 class FloodZone(Base):

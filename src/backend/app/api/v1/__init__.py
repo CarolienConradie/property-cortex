@@ -10,6 +10,7 @@ from app.api.v1 import (
     ml,
     properties,
     suburbs,
+    weather,
 )
 from app.api.v1.auth.router import router as auth_router
 from fastapi import APIRouter
@@ -30,3 +31,4 @@ router.include_router(data_quality.router, prefix="/data-quality", tags=["Data Q
 router.include_router(
     for_sale_listings.router, prefix="/for-sale-listings", tags=["For Sale Listings"]
 )  # noqa: E501
+router.include_router(weather.router, prefix="/weather", tags=["Weather"])

@@ -9,6 +9,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, formatCurrency } from "@/lib/utils";
 import { StatsGridSkeleton, GlassPanelSkeleton } from "@/components/ui/Skeleton";
+import WeatherWidget from "@/components/dashboard/WeatherWidget";
 
 interface AdminStats {
   total_properties: number;
@@ -199,6 +200,15 @@ export default function Home() {
           </>
         )}
       </div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.6 }}
+        className="glass-panel p-6"
+      >
+        <WeatherWidget />
+      </motion.div>
     </div>
   );
 }

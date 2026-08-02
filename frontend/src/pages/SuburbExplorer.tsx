@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { TrendingUp, Users, Shield, MapPin, Star, Loader2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, formatCurrency, formatNumber } from "@/lib/utils";
+import WeatherWidget from "@/components/dashboard/WeatherWidget";
 import {
   RadarChart,
   PolarGrid,
@@ -186,6 +187,17 @@ export default function SuburbExplorer() {
             </motion.div>
           </div>
         </>
+      ) : null}
+
+      {selectedCode ? (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.6 }}
+          className="glass-panel p-6"
+        >
+          <WeatherWidget suburbCode={selectedCode} />
+        </motion.div>
       ) : null}
     </div>
   );

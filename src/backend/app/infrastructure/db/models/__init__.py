@@ -19,6 +19,8 @@ from app.infrastructure.db.models.geography import (  # noqa: F401
     Province,
     Street,
     Suburb,
+    SuburbWindScore,
+    WeatherRecord,
 )
 from app.infrastructure.db.models.property import (  # noqa: F401
     ForSaleListing,
