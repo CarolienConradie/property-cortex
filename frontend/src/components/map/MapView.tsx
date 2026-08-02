@@ -2,12 +2,12 @@ import { useCallback, useMemo, useState } from "react";
 import DeckGL from "@deck.gl/react";
 import { ScatterplotLayer, GeoJsonLayer } from "@deck.gl/layers";
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
-import { Map, NavigationControl } from "react-map-gl";
+import { Map, NavigationControl } from "react-map-gl/maplibre";
 import type { PickingInfo, ViewStateChangeParameters } from "@deck.gl/core";
-import maplibregl from "maplibre-gl";
+import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-const MAP_STYLE = {
+const MAP_STYLE: StyleSpecification = {
   version: 8,
   sources: {
     carto: {
@@ -396,7 +396,6 @@ export default function MapView({
       getTooltip={getTooltip}
     >
       <Map
-        mapLib={maplibregl as never}
         mapStyle={MAP_STYLE}
         attributionControl={true}
         reuseMaps

@@ -54,20 +54,6 @@
   }
 }
 
-/* Mapbox overrides */
-.mapboxgl-ctrl-attrib {
-  @apply !bg-surface-900/80 !text-surface-400 !text-xs !backdrop-blur;
-}
-.mapboxgl-ctrl-attrib a {
-  @apply !text-surface-300;
-}
-.mapboxgl-popup-content {
-  @apply !bg-surface-900 !text-surface-100 !border !border-surface-700 !rounded-xl !shadow-2xl !p-0;
-}
-.mapboxgl-popup-close-button {
-  @apply !text-surface-400 !p-2 !text-lg hover:!text-surface-100;
-}
-
 /* MapLibre overrides */
 .maplibregl-ctrl-attrib {
   @apply !bg-surface-900/80 !text-surface-400 !text-xs !backdrop-blur;

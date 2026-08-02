@@ -9,6 +9,12 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  optimizeDeps: {
+    // react-map-gl exposes its MapLibre build via a subpath package.json rather
+    // than an `exports` map; pre-bundle it explicitly so the dev dep-optimizer
+    // resolves it deterministically instead of dead-locking on first load.
+    include: ["react-map-gl/maplibre", "maplibre-gl"],
+  },
   server: {
     port: 5173,
     proxy: {
