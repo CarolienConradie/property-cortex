@@ -247,6 +247,11 @@ class RawsonPipeline(BasePipeline):
         if not url.startswith("http"):
             url = f"{BASE_URL}{url}"
 
+        image_url = None
+        img_el = card.select_one(".card__img")
+        if img_el and img_el.get("data-bg"):
+            image_url = img_el["data-bg"]
+
         listing_id_match = re.search(r"/(\d+)$", url)
         if not listing_id_match:
             return None
@@ -286,6 +291,7 @@ class RawsonPipeline(BasePipeline):
             "suburb": suburb,
             "city": city,
             "listing_url": url,
+            "image_url": image_url,
             "source": "rawson",
         }
 
@@ -322,6 +328,7 @@ class RawsonPipeline(BasePipeline):
                 "suburb": listing.get("suburb"),
                 "city": listing.get("city") or "Cape Town",
                 "listing_url": listing.get("listing_url"),
+                "image_url": listing.get("image_url"),
                 "source": "rawson",
                 "listing_date": today,
                 "is_active": True,
@@ -351,11 +358,16 @@ class RawsonPipeline(BasePipeline):
 
         if existing_records:
             for rec in existing_records:
+                updates: dict = {
+                    "price": rec["price"],
+                    "is_active": True,
+                    "updated_at": datetime.now(UTC),
+                }
+                if rec.get("image_url"):
+                    updates["image_url"] = rec["image_url"]
                 self.db.query(ForSaleListing).filter(
                     ForSaleListing.listing_id == rec["listing_id"]
-                ).update(
-                    {"price": rec["price"], "is_active": True, "updated_at": datetime.now(UTC)}
-                )
+                ).update(updates)
             self.db.commit()
 
         logger.info(

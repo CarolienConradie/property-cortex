@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Layers, Filter } from "lucide-react";
 import MapView from "@/components/map/MapView";
-import { fetchProperties, fetchAmenities, fetchSuburbBoundaries } from "@/lib/map";
+import { fetchProperties, fetchAmenities, fetchSuburbBoundaries, fetchCrime, fetchTransport, fetchFlood } from "@/lib/map";
 import type { ViewportBounds, MapFilters } from "@/types/map";
 
 const LAYERS = [
@@ -11,7 +11,7 @@ const LAYERS = [
   { id: "amenities", label: "Amenities" },
   { id: "crime", label: "Crime Stats" },
   { id: "transport", label: "Transport" },
-  { id: "flood", label: "Flood Zones" },
+  { id: "flood", label: "Flood Risk" },
 ];
 
 export default function InteractiveMap() {
@@ -50,6 +50,27 @@ export default function InteractiveMap() {
     staleTime: 60_000,
   });
 
+  const crimeQuery = useQuery({
+    queryKey: ["map-crime", bounds],
+    queryFn: () => fetchCrime(bounds!, null),
+    enabled: !!bounds && activeLayer === "crime",
+    staleTime: 60_000,
+  });
+
+  const transportQuery = useQuery({
+    queryKey: ["map-transport", bounds],
+    queryFn: () => fetchTransport(bounds!),
+    enabled: !!bounds && activeLayer === "transport",
+    staleTime: 60_000,
+  });
+
+  const floodQuery = useQuery({
+    queryKey: ["map-flood", bounds],
+    queryFn: () => fetchFlood(bounds!),
+    enabled: !!bounds && activeLayer === "flood",
+    staleTime: 60_000,
+  });
+
   return (
     <div className="h-full flex animate-fade-in">
       <div className="flex-1 relative bg-surface-900 rounded-xl overflow-hidden border border-surface-700/50">
@@ -57,6 +78,9 @@ export default function InteractiveMap() {
           activeLayer={activeLayer}
           properties={propertiesQuery.data ?? undefined}
           amenities={amenitiesQuery.data ?? undefined}
+          crime={crimeQuery.data ?? undefined}
+          transport={transportQuery.data ?? undefined}
+          flood={floodQuery.data ?? undefined}
           suburbBoundaries={
             suburbQuery.data
               ? {
@@ -86,7 +110,10 @@ export default function InteractiveMap() {
             {LAYERS.map((layer) => {
               const isLoading =
                 (layer.id === "properties" && propertiesQuery.isFetching) ||
-                (layer.id === "amenities" && amenitiesQuery.isFetching);
+                (layer.id === "amenities" && amenitiesQuery.isFetching) ||
+                (layer.id === "crime" && crimeQuery.isFetching) ||
+                (layer.id === "transport" && transportQuery.isFetching) ||
+                (layer.id === "flood" && floodQuery.isFetching);
               return (
                 <button
                   key={layer.id}

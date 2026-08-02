@@ -13,7 +13,9 @@ from app.infrastructure.db.models.data_quality import (  # noqa: F401
     DataQualityRun,
 )
 from app.infrastructure.db.models.geography import (  # noqa: F401
+    FloodZone,
     Municipality,
+    PoliceStationSuburb,
     Province,
     Street,
     Suburb,

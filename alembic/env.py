@@ -1,15 +1,9 @@
 from logging.config import fileConfig
 
-from alembic import context
+from app.infrastructure.db.base import Base
 from sqlalchemy import engine_from_config, pool
 
-from app.infrastructure.db.base import Base
-from app.infrastructure.db.models.property import Property, PropertySale, PropertyValuation, RentalListing
-from app.infrastructure.db.models.geography import Province, Municipality, Suburb, Street
-from app.infrastructure.db.models.amenity import Amenity, Road, PublicTransportStop
-from app.infrastructure.db.models.analytics import CrimeRecord, EconomicIndicator, MLPrediction, NeighbourhoodCluster, InvestmentScore, CensusData
-from app.infrastructure.db.models.data_quality import DataQualityRun, DataQualityExpectationResult
-from app.infrastructure.db.models.rag import DocumentEmbedding
+from alembic import context
 
 config = context.config
 if config.config_file_name is not None:

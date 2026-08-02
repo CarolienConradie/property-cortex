@@ -20,10 +20,12 @@ interface Listing {
   latitude: number | null;
   longitude: number | null;
   listing_url: string | null;
+  image_url: string | null;
   source: string;
   listing_date: string;
   is_active: boolean;
   created_at: string;
+  location_accuracy: string | null;
 }
 
 interface SearchResponse {
@@ -31,6 +33,30 @@ interface SearchResponse {
   page: number;
   page_size: number;
   results: Listing[];
+}
+
+function ListingImage({
+  url,
+  alt,
+  className,
+}: {
+  url: string | null;
+  alt: string;
+  className: string;
+}) {
+  const [error, setError] = useState(false);
+
+  if (!url || error) {
+    return (
+      <div
+        className={`${className} bg-gradient-to-br from-surface-800 to-surface-700 flex items-center justify-center`}
+      >
+        <span className="text-surface-500 text-xs">No image</span>
+      </div>
+    );
+  }
+
+  return <img src={url} alt={alt} loading="lazy" className={className} onError={() => setError(true)} />;
 }
 
 export default function ForSaleListings() {
@@ -166,11 +192,27 @@ export default function ForSaleListings() {
               className={`glass-panel p-4 ${viewMode === "list" ? "flex items-center gap-4" : ""}`}
             >
               <div className={viewMode === "list" ? "flex-1 flex items-center gap-4 w-full" : ""}>
+                <ListingImage
+                  url={listing.image_url}
+                  alt={listing.title ?? "Property listing"}
+                  className={
+                    viewMode === "list"
+                      ? "w-28 h-24 rounded-lg object-cover flex-shrink-0"
+                      : "w-full h-36 rounded-lg object-cover mb-3"
+                  }
+                />
                 <div className={`${viewMode === "list" ? "flex-1" : ""}`}>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-lg font-bold text-white">
-                      {formatCurrency(listing.price)}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-lg font-bold text-white">
+                        {formatCurrency(listing.price)}
+                      </span>
+                      {listing.location_accuracy === "suburb" && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-medium">
+                          Estimated
+                        </span>
+                      )}
+                    </div>
                     <span className={`text-xs px-2 py-0.5 rounded-full ${
                       listing.source === "property24"
                         ? "bg-brand-600/20 text-brand-400"

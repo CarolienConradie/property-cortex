@@ -1,9 +1,13 @@
+import json
+
 from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.amenity import Amenity
-from app.infrastructure.db.models.geography import Suburb
+from app.infrastructure.db.models.amenity import Amenity, PublicTransportStop
+from app.infrastructure.db.models.analytics import CrimeRecord
+from app.infrastructure.db.models.geography import FloodZone, PoliceStationSuburb, Suburb
 from app.infrastructure.db.models.property import Property
 from fastapi import APIRouter, Depends, Query
 from geoalchemy2 import functions as geo_func
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 router = APIRouter()
@@ -32,6 +36,7 @@ async def get_map_properties(
         Property.erf_size_sq_m,
         Property.floor_area_sq_m,
         Property.h3_10,
+        Property.location_accuracy,
     ).filter(geo_func.ST_Intersects(Property.location, geo_func.ST_GeomFromText(bbox, 4326)))
     if property_type:
         query = query.filter(Property.property_type == property_type)
@@ -55,6 +60,7 @@ async def get_map_properties(
                     "erf_size": float(p.erf_size_sq_m) if p.erf_size_sq_m else None,
                     "floor_area": float(p.floor_area_sq_m) if p.floor_area_sq_m else None,
                     "h3": p.h3_10,
+                    "location_accuracy": p.location_accuracy,
                 },
             }
             for p in properties
@@ -95,6 +101,132 @@ async def get_map_amenities(
                 },
             }
             for a in amenities
+        ],
+    }
+
+
+@router.get("/transport")
+async def get_map_transport(
+    sw_lat: float = Query(...),
+    sw_lng: float = Query(...),
+    ne_lat: float = Query(...),
+    ne_lng: float = Query(...),
+    stop_type: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    bbox = f"POLYGON(({sw_lng} {sw_lat}, {ne_lng} {sw_lat}, {ne_lng} {ne_lat}, {sw_lng} {ne_lat}, {sw_lng} {sw_lat}))"
+    query = db.query(PublicTransportStop).filter(
+        geo_func.ST_Intersects(PublicTransportStop.location, geo_func.ST_GeomFromText(bbox, 4326))
+    )
+    if stop_type:
+        query = query.filter(PublicTransportStop.stop_type == stop_type)
+    stops = query.limit(3000).all()
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [float(s.longitude), float(s.latitude)],
+                },
+                "properties": {
+                    "id": str(s.id),
+                    "type": s.stop_type,
+                    "name": s.name,
+                },
+            }
+            for s in stops
+        ],
+    }
+
+
+@router.get("/crime")
+async def get_map_crime(
+    sw_lat: float = Query(...),
+    sw_lng: float = Query(...),
+    ne_lat: float = Query(...),
+    ne_lng: float = Query(...),
+    category: str | None = Query(None),
+    year: int | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    bbox = f"POLYGON(({sw_lng} {sw_lat}, {ne_lng} {sw_lat}, {ne_lng} {ne_lat}, {sw_lng} {ne_lat}, {sw_lng} {sw_lat}))"
+    if year is None:
+        year = db.query(func.max(CrimeRecord.year)).scalar()
+    query = (
+        db.query(
+            Suburb.code,
+            Suburb.name,
+            func.sum(CrimeRecord.incident_count).label("total"),
+            geo_func.ST_AsGeoJSON(Suburb.geometry).label("geojson"),
+        )
+        .join(PoliceStationSuburb, PoliceStationSuburb.suburb_code == Suburb.code)
+        .join(
+            CrimeRecord,
+            CrimeRecord.police_station == PoliceStationSuburb.police_station,
+        )
+        .filter(geo_func.ST_Intersects(Suburb.geometry, geo_func.ST_GeomFromText(bbox, 4326)))
+        .filter(CrimeRecord.year == year)
+        .group_by(Suburb.code, Suburb.name, Suburb.geometry)
+    )
+    if category:
+        query = query.filter(CrimeRecord.crime_category == category)
+    rows = query.all()
+    return {
+        "type": "FeatureCollection",
+        "year": year,
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": json.loads(row.geojson),
+                "properties": {
+                    "code": row.code,
+                    "name": row.name,
+                    "total": int(row.total or 0),
+                    "category": category,
+                    "year": year,
+                },
+            }
+            for row in rows
+        ],
+    }
+
+
+@router.get("/flood")
+async def get_map_flood(
+    sw_lat: float = Query(...),
+    sw_lng: float = Query(...),
+    ne_lat: float = Query(...),
+    ne_lng: float = Query(...),
+    feature_type: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    bbox = f"POLYGON(({sw_lng} {sw_lat}, {ne_lng} {sw_lat}, {ne_lng} {ne_lat}, {sw_lng} {ne_lat}, {sw_lng} {sw_lat}))"
+    query = db.query(
+        FloodZone.feature_type,
+        FloodZone.name,
+        FloodZone.description,
+        FloodZone.catchment,
+        geo_func.ST_AsGeoJSON(FloodZone.geometry).label("geojson"),
+    ).filter(geo_func.ST_Intersects(FloodZone.geometry, geo_func.ST_GeomFromText(bbox, 4326)))
+    if feature_type:
+        query = query.filter(FloodZone.feature_type == feature_type)
+    zones = query.order_by(FloodZone.feature_type, FloodZone.name).limit(5000).all()
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": json.loads(z.geojson),
+                "properties": {
+                    "type": z.feature_type,
+                    "name": z.name,
+                    "description": z.description,
+                    "catchment": z.catchment,
+                },
+            }
+            for z in zones
         ],
     }
 

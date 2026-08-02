@@ -125,11 +125,15 @@ class PrivatePropertyPipeline(BasePipeline):
         bedrooms = None
         bathrooms = None
         parking = None
+        image_url = None
 
         if json_ld_tag:
             try:
                 data = json.loads(json_ld_tag.string)
                 geo = data.get("geo", {})
+                photos = data.get("photo") or []
+                if photos and isinstance(photos, list):
+                    image_url = photos[0].get("contentUrl")
                 addr = data.get("address", {})
                 address = addr.get("addressLocality", "")
                 street_address = addr.get("streetAddress")
@@ -217,6 +221,7 @@ class PrivatePropertyPipeline(BasePipeline):
             "latitude": latitude,
             "longitude": longitude,
             "listing_url": listing_url,
+            "image_url": image_url,
             "source": "privateproperty",
         }
         listings.append(listing)
@@ -258,6 +263,7 @@ class PrivatePropertyPipeline(BasePipeline):
                     "latitude": listing.get("latitude"),
                     "longitude": listing.get("longitude"),
                     "listing_url": listing.get("listing_url"),
+                    "image_url": listing.get("image_url"),
                     "source": "privateproperty",
                     "listing_date": today,
                     "is_active": True,
@@ -289,15 +295,16 @@ class PrivatePropertyPipeline(BasePipeline):
 
         if existing_records:
             for rec in existing_records:
+                updates: dict = {
+                    "price": rec["price"],
+                    "is_active": True,
+                    "updated_at": datetime.now(UTC),
+                }
+                if rec.get("image_url"):
+                    updates["image_url"] = rec["image_url"]
                 self.db.query(ForSaleListing).filter(
                     ForSaleListing.listing_id == rec["listing_id"]
-                ).update(
-                    {
-                        "price": rec["price"],
-                        "is_active": True,
-                        "updated_at": datetime.now(UTC),
-                    }
-                )
+                ).update(updates)
             self.db.commit()
             logger.info(f"Updated {len(existing_records)} existing listings")
 

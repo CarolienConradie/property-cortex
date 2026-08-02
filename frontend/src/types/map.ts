@@ -14,6 +14,11 @@ interface PointGeometry {
   coordinates: [number, number];
 }
 
+interface LineStringGeometry {
+  type: "LineString";
+  coordinates: number[][];
+}
+
 interface PolygonGeometry {
   type: "MultiPolygon";
   coordinates: number[][][][];
@@ -30,6 +35,7 @@ export interface PropertyFeature {
     erf_size: number | null;
     floor_area: number | null;
     h3: string | null;
+    location_accuracy: string | null;
   };
 }
 
@@ -48,6 +54,39 @@ export interface SuburbBoundary {
   code: string;
   name: string;
   geometry: PolygonGeometry;
+}
+
+export interface CrimeFeature {
+  type: "Feature";
+  geometry: PolygonGeometry;
+  properties: {
+    code: string;
+    name: string;
+    total: number;
+    category: string | null;
+    year: number | null;
+  };
+}
+
+export interface TransportFeature {
+  type: "Feature";
+  geometry: PointGeometry;
+  properties: {
+    id: string;
+    type: string;
+    name: string | null;
+  };
+}
+
+export interface FloodFeature {
+  type: "Feature";
+  geometry: LineStringGeometry | PolygonGeometry;
+  properties: {
+    type: "watercourse" | "waterbody";
+    name: string | null;
+    description: string | null;
+    catchment: string | null;
+  };
 }
 
 export interface MapFilters {

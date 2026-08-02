@@ -1,9 +1,10 @@
+import uuid
 from datetime import UTC, datetime
 
 from app.infrastructure.db.base import Base
 from geoalchemy2 import Geometry
 from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
@@ -72,6 +73,28 @@ class Suburb(Base):
         Index("idx_suburbs_name", "name"),
         Index("idx_suburbs_geom", "geometry", postgresql_using="gist"),
     )
+
+
+class PoliceStationSuburb(Base):
+    __tablename__ = "police_station_suburbs"
+
+    police_station: Mapped[str] = mapped_column(String(200), primary_key=True)
+    suburb_code: Mapped[str] = mapped_column(ForeignKey("suburbs.code"), nullable=False)
+
+
+class FloodZone(Base):
+    __tablename__ = "flood_zones"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    feature_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(String(200))
+    catchment: Mapped[str | None] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(50), nullable=False)
+    geometry: Mapped[str] = mapped_column(Geometry(srid=4326, spatial_index=False), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
+
+    __table_args__ = (Index("idx_flood_zones_geom", "geometry", postgresql_using="gist"),)
 
 
 class Street(Base):

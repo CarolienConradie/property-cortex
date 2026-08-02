@@ -45,3 +45,28 @@ export async function fetchSuburbBoundaries(
     `/api/v1/map/suburb-boundaries?${buildBboxQuery(bounds)}`,
   );
 }
+
+export async function fetchCrime(
+  bounds: ViewportBounds,
+  category?: string | null,
+): Promise<GeoJSONFeatureCollection> {
+  const params = [buildBboxQuery(bounds)];
+  if (category) params.push(`category=${category}`);
+  return mapFetch<GeoJSONFeatureCollection>(`/api/v1/map/crime?${params.join("&")}`);
+}
+
+export async function fetchTransport(
+  bounds: ViewportBounds,
+): Promise<GeoJSONFeatureCollection> {
+  return mapFetch<GeoJSONFeatureCollection>(
+    `/api/v1/map/transport?${buildBboxQuery(bounds)}`,
+  );
+}
+
+export async function fetchFlood(
+  bounds: ViewportBounds,
+): Promise<GeoJSONFeatureCollection> {
+  return mapFetch<GeoJSONFeatureCollection>(
+    `/api/v1/map/flood?${buildBboxQuery(bounds)}`,
+  );
+}

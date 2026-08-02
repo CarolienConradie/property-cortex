@@ -1,5 +1,5 @@
 from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.property import ForSaleListing
+from app.infrastructure.db.models.property import ForSaleListing, Property
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -21,7 +21,9 @@ async def search_listings(
     sort_order: str = Query("desc"),
     db: Session = Depends(get_db),
 ):
-    query = db.query(ForSaleListing)
+    query = db.query(ForSaleListing, Property.location_accuracy).outerjoin(
+        Property, Property.id == ForSaleListing.property_id
+    )
     if suburb:
         query = query.filter(ForSaleListing.suburb.ilike(f"%{suburb}%"))
     if source:
@@ -44,12 +46,17 @@ async def search_listings(
         query = query.order_by(sort_col.desc())
 
     total = query.count()
-    listings = query.offset((page - 1) * page_size).limit(page_size).all()
+    rows = query.offset((page - 1) * page_size).limit(page_size).all()
+    results = []
+    for listing, location_accuracy in rows:
+        item = {c.name: getattr(listing, c.name) for c in listing.__table__.columns}
+        item["location_accuracy"] = location_accuracy
+        results.append(item)
     return {
         "total": total,
         "page": page,
         "page_size": page_size,
-        "results": listings,
+        "results": results,
     }
 
 

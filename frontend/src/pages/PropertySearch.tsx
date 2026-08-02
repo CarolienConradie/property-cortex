@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Search, SlidersHorizontal, Grid3X3, List } from "lucide-react";
@@ -13,6 +13,9 @@ interface Property {
   floor_area_sq_m: number;
   latitude: number;
   longitude: number;
+  street_name: string | null;
+  suburb_name: string | null;
+  location_accuracy: string | null;
 }
 
 interface SearchResponse {
@@ -24,17 +27,23 @@ interface SearchResponse {
 
 export default function PropertySearch() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [propertyType, setPropertyType] = useState("");
   const [minBedrooms, setMinBedrooms] = useState(0);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const params = new URLSearchParams({ page: "1", page_size: "20", min_bedrooms: String(minBedrooms) });
+  if (debouncedQuery) params.set("q", debouncedQuery);
+  if (propertyType) params.set("property_type", propertyType);
+
   const { data, isLoading } = useQuery<SearchResponse>({
-    queryKey: ["property-search", searchQuery, propertyType, minBedrooms],
-    queryFn: () =>
-      apiFetch(
-        `/properties/search?page=1&page_size=20&min_bedrooms=${minBedrooms}${propertyType ? `&property_type=${propertyType}` : ""}`,
-      ),
-    enabled: false,
+    queryKey: ["property-search", debouncedQuery, propertyType, minBedrooms],
+    queryFn: () => apiFetch(`/properties/search?${params}`),
   });
 
   return (
@@ -139,22 +148,27 @@ export default function PropertySearch() {
                 viewMode === "list" ? "flex items-center gap-4" : ""
               }`}
             >
-              <div className={viewMode === "list" ? "flex-1 flex items-center gap-4" : ""}>
-                <div className="w-full h-32 bg-gradient-to-br from-surface-800 to-surface-700 rounded-lg mb-3 flex items-center justify-center">
-                  <span className="text-surface-500 text-xs">Property Image</span>
-                </div>
-                <div className={viewMode === "list" ? "flex-1" : ""}>
-                  <div className="flex items-center justify-between mb-2">
+              <div className={viewMode === "list" ? "flex-1" : ""}>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
                     <span className="text-xs font-medium text-brand-400 uppercase">
                       {property.property_type}
                     </span>
-                    <span className="text-xs text-surface-400 font-mono">#{property.id.slice(0, 8)}</span>
+                    {property.location_accuracy === "suburb" && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-medium">
+                        Estimated
+                      </span>
+                    )}
                   </div>
-                  <div className="flex items-center gap-3 text-sm text-surface-300">
-                    <span>{property.bedrooms} bed</span>
-                    <span>{property.bathrooms} bath</span>
-                    {property.erf_size_sq_m && <span>{property.erf_size_sq_m.toFixed(0)} m²</span>}
-                  </div>
+                  <span className="text-xs text-surface-400 font-mono">#{property.id.slice(0, 8)}</span>
+                </div>
+                <p className="text-sm text-surface-300 font-medium">{property.street_name}</p>
+                <p className="text-xs text-surface-500 mb-3">{property.suburb_name}</p>
+                <div className="flex items-center gap-3 text-sm text-surface-300">
+                  <span>{property.bedrooms} bed</span>
+                  <span>{property.bathrooms} bath</span>
+                  {property.erf_size_sq_m && <span>Erf {property.erf_size_sq_m.toFixed(0)} m²</span>}
+                  {property.floor_area_sq_m && <span>{property.floor_area_sq_m.toFixed(0)} m²</span>}
                 </div>
               </div>
             </motion.div>
