@@ -31,12 +31,20 @@ Property Cortex is an open-source property intelligence platform for South Afric
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/screenshots/interactive-map.png" alt="Interactive map with property clusters and layer control"/></td>
-    <td width="50%"><img src="docs/assets/screenshots/ai-assistant.png" alt="AI assistant answering with a grounded, cited response from a free local LLM"/></td>
+    <td width="50%"><img src="docs/assets/screenshots/amenities-map.png" alt="Interactive map with amenities colour-coded by category and a legend that filters"/></td>
+    <td width="50%"><img src="docs/assets/screenshots/fire-risk-map.png" alt="Interactive map showing wildfire risk zones across the Cape Town metro"/></td>
   </tr>
   <tr>
-    <td align="center"><em>Interactive map — deck.gl + MapLibre, property / amenity / crime / flood layers on free OSM tiles (no token)</em></td>
+    <td align="center"><em>Amenities — deck.gl + MapLibre on free OSM tiles, colour-coded by category with a legend that doubles as a filter</em></td>
+    <td align="center"><em>Wildfire risk — vegetated wildland zones (Table Mountain chain, nature reserves) graded high / medium / low</em></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/ai-assistant.png" alt="AI assistant answering with a grounded, cited response from a free local LLM"/></td>
+    <td width="50%"><img src="docs/assets/screenshots/suburb-explorer.png" alt="Suburb explorer with a data-driven scorecard radar"/></td>
+  </tr>
+  <tr>
     <td align="center"><em>AI assistant — RAG over the platform's own data, grounded by a <strong>free local LLM</strong> (Ollama)</em></td>
+    <td align="center"><em>Suburb explorer — value, growth, safety, schools, transport &amp; amenities scored from real data</em></td>
   </tr>
   <tr>
     <td colspan="2"><img src="docs/assets/screenshots/market-trends.png" alt="Market trends — suburb-level price and sales-volume history"/></td>
@@ -217,7 +225,11 @@ flowchart LR
 | Crime Statistics | SAPS | Public | Quarterly | ✅ |
 | Economic Indicators | SARB | Public | Daily | ✅ |
 | Census 2022 (10%) | StatsSA | CC-BY 4.0 | 10-year | ✅ |
+| Water Features (flood proxy) | City of Cape Town Open Data | Public | Ad hoc | ✅ |
+| Wildland Vegetation (fire risk) | OpenStreetMap (Overpass) | ODbL | Daily | ✅ |
 | Property Transactions | Deeds Office | Paid | Real-time | ⏳ |
+
+> Loaders: `scripts/load_flood_data.py` (CCT water features) and `scripts/load_fire_data.py` (OSM wildland vegetation via the free Overpass API).
 
 ---
 
