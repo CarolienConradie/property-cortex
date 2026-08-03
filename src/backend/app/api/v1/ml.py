@@ -107,17 +107,17 @@ async def get_property_shap(
 
     from app.infrastructure.ml.serving.prediction_service import FEATURE_COLUMNS
 
-    pred = (
+    # NB: fallback predictions persist shap_values as JSON null, which SQL
+    # IS NOT NULL does not exclude — so filter for a truthy dict in Python and
+    # take the most recent one.
+    rows = (
         db.query(MLPrediction)
-        .filter(
-            MLPrediction.property_id == property_id,
-            MLPrediction.shap_values.isnot(None),
-        )
+        .filter(MLPrediction.property_id == property_id)
         .order_by(MLPrediction.prediction_date.desc())
         .all()
     )
-    pred = pred[0] if pred else None
-    if not pred or not pred.shap_values:
+    pred = next((r for r in rows if r.shap_values), None)
+    if not pred:
         return {"available": False}
 
     # Strip the "{model}_" prefix by matching the longest known feature column,

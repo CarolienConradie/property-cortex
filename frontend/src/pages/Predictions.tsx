@@ -61,7 +61,7 @@ export default function Predictions() {
 
   const { data: importance } = useQuery<FeatureImportance>({
     queryKey: ["ml-feature-importance"],
-    queryFn: () => apiFetch("/ml/feature-importance"),
+    queryFn: () => apiFetch("/ml/feature-importance?limit=25"),
   });
 
   const importanceData =

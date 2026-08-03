@@ -1,6 +1,6 @@
 import { useParams, Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Home as HomeIcon, TrendingUp, Sparkles } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Home as HomeIcon, TrendingUp, Sparkles, Loader2 } from "lucide-react";
 import {
   BarChart,
   Bar,
@@ -120,10 +120,16 @@ export default function PropertyDetail() {
     enabled: !!id,
   });
 
+  const queryClient = useQueryClient();
   const { data: shap, isLoading: shapLoading } = useQuery<ShapResponse>({
     queryKey: ["property-shap", id],
     queryFn: () => apiFetch(`/ml/shap/${id}`),
     enabled: !!id,
+  });
+
+  const valueMutation = useMutation({
+    mutationFn: () => apiFetch(`/ml/predict/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["property-shap", id] }),
   });
 
   const steps = shap?.available ? buildWaterfall(shap) : [];
@@ -264,8 +270,30 @@ export default function PropertyDetail() {
             </BarChart>
           </ResponsiveContainer>
         ) : (
-          <div className="py-8 text-center text-sm text-surface-400">
-            No model explanation available for this property yet.
+          <div className="py-8 text-center">
+            <p className="text-sm text-surface-400 mb-4">
+              This property hasn&apos;t been valued by the model yet.
+            </p>
+            <button
+              onClick={() => valueMutation.mutate()}
+              disabled={valueMutation.isPending}
+              className="btn-primary inline-flex items-center gap-2"
+            >
+              {valueMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" /> Valuing…
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4" /> Value this property
+                </>
+              )}
+            </button>
+            {valueMutation.isError && (
+              <p className="text-xs text-rose-400 mt-3">
+                Couldn&apos;t value this property — the model may not be trained.
+              </p>
+            )}
           </div>
         )}
       </div>

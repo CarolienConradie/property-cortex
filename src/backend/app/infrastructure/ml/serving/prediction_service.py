@@ -54,8 +54,25 @@ NUMERIC_FEATURES = [c for c in FEATURE_COLUMNS if c not in CATEGORICAL_FEATURES]
 class PredictionService:
     def __init__(self, db: Session):
         self.db = db
-        self.models_dir = Path("data/models")
+        self.models_dir = self._resolve_models_dir()
         self._ensemble_cache: dict | None = None
+
+    @staticmethod
+    def _resolve_models_dir() -> Path:
+        """Find the trained model artifacts regardless of the process CWD.
+
+        Training writes to ``src/backend/data/models`` but the API serves from
+        the repo root, so a plain relative ``data/models`` misses them. Prefer
+        whichever candidate actually contains the ensemble.
+        """
+        candidates = [
+            Path("data/models"),  # CWD-relative (repo root or src/backend)
+            Path(__file__).resolve().parents[4] / "data" / "models",  # src/backend/data/models
+        ]
+        for candidate in candidates:
+            if (candidate / "ensemble_valuation_v1.pkl").exists():
+                return candidate
+        return candidates[0]
 
     def _load_ensemble(self) -> dict | None:
         if self._ensemble_cache is not None:
