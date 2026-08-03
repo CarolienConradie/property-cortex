@@ -7,6 +7,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import SuburbExplorer from "./pages/SuburbExplorer";
 import PropertySearch from "./pages/PropertySearch";
+import PropertyDetail from "./pages/PropertyDetail";
 import InteractiveMap from "./pages/InteractiveMap";
 import MarketTrends from "./pages/MarketTrends";
 import InvestmentCalculator from "./pages/InvestmentCalculator";
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/suburbs/:code?" element={<SuburbExplorer />} />
           <Route path="/properties" element={<PropertySearch />} />
+          <Route path="/properties/:id" element={<PropertyDetail />} />
           <Route path="/map" element={<InteractiveMap />} />
           <Route path="/market" element={<MarketTrends />} />
           <Route path="/invest" element={<InvestmentCalculator />} />

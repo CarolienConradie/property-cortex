@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Search, SlidersHorizontal, Grid3X3, List } from "lucide-react";
@@ -144,10 +145,13 @@ export default function PropertySearch() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.05 }}
-              className={`glass-panel p-4 cursor-pointer hover:border-brand-500/30 transition-all ${
-                viewMode === "list" ? "flex items-center gap-4" : ""
-              }`}
             >
+              <Link
+                to={`/properties/${property.id}`}
+                className={`block glass-panel p-4 cursor-pointer hover:border-brand-500/30 transition-all ${
+                  viewMode === "list" ? "flex items-center gap-4" : ""
+                }`}
+              >
               <div className={viewMode === "list" ? "flex-1" : ""}>
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
@@ -171,6 +175,7 @@ export default function PropertySearch() {
                   {property.floor_area_sq_m && <span>{property.floor_area_sq_m.toFixed(0)} m²</span>}
                 </div>
               </div>
+              </Link>
             </motion.div>
           ))
         )}

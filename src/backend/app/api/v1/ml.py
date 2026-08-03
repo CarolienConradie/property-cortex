@@ -90,6 +90,66 @@ async def get_feature_importance(
     return {"features": features[:limit], "based_on_predictions": len(rows)}
 
 
+@router.get("/shap/{property_id}")
+async def get_property_shap(
+    property_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_user),
+):
+    """Per-property SHAP waterfall: how each feature moves the model from its
+    base value to this property's predicted value.
+
+    SHAP values are stored per base model as ``{model}_{feature}``; we sum the
+    signed contributions per feature. The base (expected) value isn't persisted,
+    so we recover it from the additive identity ``prediction = base + Σ(shap)``.
+    """
+    from collections import defaultdict
+
+    from app.infrastructure.ml.serving.prediction_service import FEATURE_COLUMNS
+
+    pred = (
+        db.query(MLPrediction)
+        .filter(
+            MLPrediction.property_id == property_id,
+            MLPrediction.shap_values.isnot(None),
+        )
+        .order_by(MLPrediction.prediction_date.desc())
+        .all()
+    )
+    pred = pred[0] if pred else None
+    if not pred or not pred.shap_values:
+        return {"available": False}
+
+    # Strip the "{model}_" prefix by matching the longest known feature column,
+    # summing contributions for the same feature across models.
+    cols_by_len = sorted(FEATURE_COLUMNS, key=len, reverse=True)
+    contribs: dict[str, float] = defaultdict(float)
+    for key, value in pred.shap_values.items():
+        feature = next((c for c in cols_by_len if key.endswith("_" + c) or key == c), key)
+        contribs[feature] += float(value)
+
+    prediction_value = float(pred.prediction_value)
+    total_contrib = sum(contribs.values())
+    base_value = (
+        pred.shap_base_value
+        if pred.shap_base_value is not None
+        else prediction_value - total_contrib
+    )
+
+    ordered = sorted(contribs.items(), key=lambda kv: abs(kv[1]), reverse=True)
+    return {
+        "available": True,
+        "property_id": str(property_id),
+        "model_name": pred.model_name,
+        "base_value": round(base_value, 2),
+        "prediction_value": round(prediction_value, 2),
+        "lower_bound": float(pred.lower_bound) if pred.lower_bound else None,
+        "upper_bound": float(pred.upper_bound) if pred.upper_bound else None,
+        "confidence_level": pred.confidence_level,
+        "contributions": [{"feature": k, "value": round(v, 2)} for k, v in ordered],
+    }
+
+
 @router.get("/predict/{property_id}")
 async def predict_property_value(
     property_id: uuid.UUID,
