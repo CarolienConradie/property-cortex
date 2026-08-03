@@ -35,6 +35,7 @@ export async function fetchAmenities(
 ): Promise<GeoJSONFeatureCollection> {
   const params = [buildBboxQuery(bounds)];
   if (filters?.amenityType) params.push(`amenity_type=${filters.amenityType}`);
+  if (filters?.amenityCategory) params.push(`category=${filters.amenityCategory}`);
   return mapFetch<GeoJSONFeatureCollection>(`/api/v1/map/amenities?${params.join("&")}`);
 }
 

@@ -94,6 +94,7 @@ export interface MapFilters {
   minPrice: number | null;
   maxPrice: number | null;
   amenityType: string | null;
+  amenityCategory: string | null;
 }
 
 export interface ViewportBounds {

@@ -75,6 +75,7 @@ async def get_map_amenities(
     ne_lat: float = Query(...),
     ne_lng: float = Query(...),
     amenity_type: str | None = Query(None),
+    category: str | None = Query(None),
     db: Session = Depends(get_db),
 ):
     bbox = f"POLYGON(({sw_lng} {sw_lat}, {ne_lng} {sw_lat}, {ne_lng} {ne_lat}, {sw_lng} {ne_lat}, {sw_lng} {sw_lat}))"
@@ -83,6 +84,8 @@ async def get_map_amenities(
     )
     if amenity_type:
         query = query.filter(Amenity.amenity_type == amenity_type)
+    if category:
+        query = query.filter(Amenity.category == category)
     amenities = query.limit(2000).all()
     return {
         "type": "FeatureCollection",

@@ -6,6 +6,7 @@ import { Map, NavigationControl } from "react-map-gl/maplibre";
 import type { PickingInfo, ViewStateChangeParameters } from "@deck.gl/core";
 import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { amenityRgb } from "@/lib/amenities";
 
 const MAP_STYLE: StyleSpecification = {
   version: 8,
@@ -171,13 +172,6 @@ export default function MapView({
 
   const amenityLayer = useMemo(() => {
     if (!amenities?.features.length) return null;
-    const amenityColors: Record<string, [number, number, number]> = {
-      school: [99, 102, 241],
-      hospital: [239, 68, 68],
-      park: [34, 197, 94],
-      transport: [250, 204, 21],
-      shopping: [168, 85, 247],
-    };
     return new ScatterplotLayer({
       id: "amenities",
       data: amenities.features,
@@ -186,17 +180,17 @@ export default function MapView({
         return geom.coordinates as [number, number];
       },
       getFillColor: (d) => {
-        const type = (d as GeoJSON.Feature).properties?.type as string | undefined;
-        return amenityColors[type?.toLowerCase() ?? ""] ?? [148, 163, 184];
+        const category = (d as GeoJSON.Feature).properties?.category as string | undefined;
+        return amenityRgb(category);
       },
-      getRadius: 6,
-      radiusMinPixels: 5,
-      radiusMaxPixels: 12,
+      getRadius: 5,
+      radiusMinPixels: 3,
+      radiusMaxPixels: 9,
       pickable: true,
       stroked: true,
-      getLineColor: [255, 255, 255, 220],
-      getLineWidth: 1,
-      opacity: 0.85,
+      getLineColor: [15, 23, 42, 180],
+      lineWidthMinPixels: 0.5,
+      opacity: 0.9,
     });
   }, [amenities]);
 

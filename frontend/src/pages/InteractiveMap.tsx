@@ -1,9 +1,10 @@
 import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Layers, Filter } from "lucide-react";
+import { Layers, Filter, MapPin } from "lucide-react";
 import MapView from "@/components/map/MapView";
 import { fetchProperties, fetchAmenities, fetchSuburbBoundaries, fetchCrime, fetchTransport, fetchFlood } from "@/lib/map";
 import type { ViewportBounds, MapFilters } from "@/types/map";
+import { AMENITY_CATEGORIES, rgbCss } from "@/lib/amenities";
 
 const LAYERS = [
   { id: "properties", label: "Properties" },
@@ -23,6 +24,7 @@ export default function InteractiveMap() {
     minPrice: null,
     maxPrice: null,
     amenityType: null,
+    amenityCategory: null,
   });
 
   const handleViewStateChange = useCallback((newBounds: ViewportBounds) => {
@@ -37,7 +39,7 @@ export default function InteractiveMap() {
   });
 
   const amenitiesQuery = useQuery({
-    queryKey: ["map-amenities", bounds, filters.amenityType],
+    queryKey: ["map-amenities", bounds, filters.amenityType, filters.amenityCategory],
     queryFn: () => fetchAmenities(bounds!, filters),
     enabled: !!bounds && activeLayer === "amenities",
     staleTime: 30_000,
@@ -137,6 +139,60 @@ export default function InteractiveMap() {
             })}
           </div>
         </div>
+
+        {activeLayer === "amenities" && (
+          <div className="glass-panel p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+                <MapPin className="w-3 h-3 text-brand-400" />
+                Amenity Categories
+              </h3>
+              {filters.amenityCategory && (
+                <button
+                  onClick={() => setFilters((f) => ({ ...f, amenityCategory: null }))}
+                  className="text-[11px] text-brand-300 hover:text-brand-200"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-surface-400 mb-3">
+              Click a category to isolate it on the map.
+            </p>
+            <div className="space-y-1">
+              {AMENITY_CATEGORIES.map((cat) => {
+                const count =
+                  amenitiesQuery.data?.features.filter((feat) => {
+                    const c = String(feat.properties?.category ?? "other").toLowerCase();
+                    return c === cat.key || (cat.aliases ?? []).includes(c);
+                  }).length ?? 0;
+                const active = filters.amenityCategory === cat.key;
+                const dimmed = filters.amenityCategory && !active;
+                return (
+                  <button
+                    key={cat.key}
+                    onClick={() =>
+                      setFilters((f) => ({
+                        ...f,
+                        amenityCategory: active ? null : cat.key,
+                      }))
+                    }
+                    className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm transition-all ${
+                      active ? "bg-brand-600/20 border border-brand-600/30" : "hover:bg-surface-800"
+                    } ${dimmed ? "opacity-40" : ""}`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: rgbCss(cat.rgb) }}
+                    />
+                    <span className="flex-1 text-left text-surface-200">{cat.label}</span>
+                    {count > 0 && <span className="text-[11px] text-surface-400">{count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="glass-panel p-4">
           <div className="flex items-center justify-between mb-3">
