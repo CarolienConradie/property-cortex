@@ -4,6 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/utils";
 import {
   BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Cell,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
@@ -27,11 +31,44 @@ interface ModelsResponse {
   };
 }
 
+interface FeatureImportance {
+  features: { feature: string; importance: number }[];
+  based_on_predictions: number;
+}
+
+// Turn raw feature keys into readable labels for the chart.
+function featureLabel(key: string): string {
+  const dist = key.match(/^distance_nearest_(.+)_m$/);
+  if (dist) return `Dist. to ${dist[1].replace(/_/g, " ")}`;
+  const map: Record<string, string> = {
+    floor_area_sq_m: "Floor area",
+    erf_size_sq_m: "Erf size",
+    year_built: "Year built",
+    has_pool: "Pool",
+    has_fibre: "Fibre",
+    has_solar: "Solar",
+    has_security: "Security",
+    has_inverter: "Inverter",
+  };
+  return map[key] ?? key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export default function Predictions() {
   const { data, isLoading } = useQuery<ModelsResponse>({
     queryKey: ["ml-models"],
     queryFn: () => apiFetch("/ml/models"),
   });
+
+  const { data: importance } = useQuery<FeatureImportance>({
+    queryKey: ["ml-feature-importance"],
+    queryFn: () => apiFetch("/ml/feature-importance"),
+  });
+
+  const importanceData =
+    importance?.features.map((f) => ({
+      label: featureLabel(f.feature),
+      importance: f.importance,
+    })) ?? [];
 
   const hasData = data && data.models.length > 0;
 
@@ -131,12 +168,50 @@ export default function Predictions() {
           transition={{ delay: 0.5 }}
           className="glass-panel p-6"
         >
-          <h2 className="text-lg font-semibold text-white mb-4">Feature Importance</h2>
-          {hasData ? (
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={[]} layout="vertical">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-white">Feature Importance</h2>
+            {importance && importanceData.length > 0 && (
+              <span className="text-xs text-surface-500">
+                averaged over {importance.based_on_predictions} predictions
+              </span>
+            )}
+          </div>
+          {importanceData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={340}>
+              <BarChart
+                data={importanceData}
+                layout="vertical"
+                margin={{ left: 20, right: 24 }}
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
-                <Tooltip />
+                <XAxis
+                  type="number"
+                  stroke="#64748b"
+                  tick={{ fill: "#94a3b8", fontSize: 12 }}
+                  tickFormatter={(v) => `${v}%`}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="label"
+                  width={120}
+                  stroke="#64748b"
+                  tick={{ fill: "#cbd5e1", fontSize: 12 }}
+                />
+                <Tooltip
+                  cursor={{ fill: "rgba(148,163,184,0.08)" }}
+                  contentStyle={{
+                    background: "#0f172a",
+                    border: "1px solid rgba(148,163,184,0.25)",
+                    borderRadius: 10,
+                    color: "#e2e8f0",
+                  }}
+                  formatter={(v: number) => [`${v}%`, "Importance"]}
+                />
+                <Bar dataKey="importance" radius={[0, 4, 4, 0]}>
+                  {importanceData.map((_, i) => (
+                    <Cell key={i} fill={i === 0 ? "#0ea5e9" : "#3b82f6"} fillOpacity={i === 0 ? 1 : 0.7} />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           ) : (

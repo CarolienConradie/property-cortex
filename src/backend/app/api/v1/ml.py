@@ -50,6 +50,46 @@ async def list_models(
     }
 
 
+@router.get("/feature-importance")
+async def get_feature_importance(
+    limit: int = Query(12, ge=1, le=50),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_user),
+):
+    """Average the models' real feature importances across all predictions.
+
+    Each prediction stores the ensemble's ``feature_importances_`` (averaged
+    across the tree models). We mean them per feature and normalise to a share
+    of total importance so the chart reads as "% of what drives the model".
+    """
+    from collections import defaultdict
+
+    rows = (
+        db.query(MLPrediction.feature_importance)
+        .filter(MLPrediction.feature_importance.isnot(None))
+        .all()
+    )
+
+    totals: dict[str, float] = defaultdict(float)
+    counts: dict[str, int] = defaultdict(int)
+    for (fi,) in rows:
+        if not fi:
+            continue
+        for key, value in fi.items():
+            totals[key] += abs(float(value))
+            counts[key] += 1
+
+    means = {k: totals[k] / counts[k] for k in totals if counts[k]}
+    grand_total = sum(means.values()) or 1.0
+    features = sorted(
+        ({"feature": k, "importance": round(100 * v / grand_total, 2)} for k, v in means.items()),
+        key=lambda x: x["importance"],
+        reverse=True,
+    )
+
+    return {"features": features[:limit], "based_on_predictions": len(rows)}
+
+
 @router.get("/predict/{property_id}")
 async def predict_property_value(
     property_id: uuid.UUID,
