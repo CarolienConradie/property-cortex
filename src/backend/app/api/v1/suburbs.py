@@ -4,10 +4,93 @@ from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.geography import Suburb
 from app.infrastructure.db.models.property import Property, PropertySale
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 router = APIRouter()
+
+# OSM amenity types (and the "education" category) that count as schools.
+SCHOOL_TYPES = ("school", "university", "college", "kindergarten")
+
+
+def _compute_suburb_scores(db: Session, suburb, crime_score: int) -> dict[str, int]:
+    """Derive 0-100 liveability/investment scores from real data.
+
+    value     — income-to-price affordability, ranked across suburbs
+    growth    — annualised price trend from the suburb's own sales
+    safety    — inverse crime (computed by the caller)
+    schools   — school-amenity density vs the metro's best-served suburb
+    transport — suburb transit score
+    amenities — total amenity density vs the metro's best-served suburb
+    """
+    from app.infrastructure.db.models.amenity import Amenity
+
+    year_expr = func.extract("year", PropertySale.sale_date)
+
+    amen_counts = dict(
+        db.query(Amenity.suburb_code, func.count(Amenity.id))
+        .filter(Amenity.suburb_code.isnot(None))
+        .group_by(Amenity.suburb_code)
+        .all()
+    )
+    school_counts = dict(
+        db.query(Amenity.suburb_code, func.count(Amenity.id))
+        .filter(
+            Amenity.suburb_code.isnot(None),
+            or_(Amenity.amenity_type.in_(SCHOOL_TYPES), Amenity.category == "education"),
+        )
+        .group_by(Amenity.suburb_code)
+        .all()
+    )
+
+    def _density(counts: dict[str, int]) -> int:
+        top = max(counts.values()) if counts else 0
+        return round(100 * counts.get(suburb.code, 0) / top) if top else 50
+
+    # value: avg_income / median sale price, min-max normalised across suburbs
+    medians = {
+        code: float(m)
+        for code, m in db.query(
+            Property.suburb_code,
+            func.percentile_cont(0.5).within_group(PropertySale.sale_price),
+        )
+        .join(Property, PropertySale.property_id == Property.id)
+        .group_by(Property.suburb_code)
+        .all()
+        if m
+    }
+    incomes = dict(
+        db.query(Suburb.code, Suburb.avg_income).filter(Suburb.avg_income.isnot(None)).all()
+    )
+    afford = {c: float(incomes[c]) / medians[c] for c in medians if c in incomes and medians[c]}
+    value_score = 50
+    if suburb.code in afford and len(afford) > 1:
+        lo, hi = min(afford.values()), max(afford.values())
+        value_score = round(100 * (afford[suburb.code] - lo) / (hi - lo)) if hi > lo else 50
+
+    # growth: annualised change in this suburb's average sale price
+    yearly = (
+        db.query(year_expr.label("yr"), func.avg(PropertySale.sale_price).label("avg_price"))
+        .join(Property, PropertySale.property_id == Property.id)
+        .filter(Property.suburb_code == suburb.code)
+        .group_by(year_expr)
+        .order_by(year_expr)
+        .all()
+    )
+    growth_score = 50
+    if len(yearly) >= 2 and yearly[0].avg_price:
+        span = max(1, int(yearly[-1].yr) - int(yearly[0].yr))
+        cagr = (float(yearly[-1].avg_price) / float(yearly[0].avg_price)) ** (1 / span) - 1
+        growth_score = max(0, min(100, round(50 + cagr * 500)))
+
+    return {
+        "value": value_score,
+        "growth": growth_score,
+        "safety": crime_score,
+        "schools": _density(school_counts),
+        "transport": suburb.transit_score or 50,
+        "amenities": _density(amen_counts),
+    }
 
 
 @router.get("/search")
@@ -267,12 +350,5 @@ async def explore_suburb(
         ),
         "total_sales": sale_stats.total_sales if sale_stats else 0,
         "crime_score": crime_score,
-        "scores": {
-            "value": 50,
-            "growth": 50,
-            "safety": crime_score,
-            "schools": 50,
-            "transport": suburb.transit_score or 50,
-            "amenities": 50,
-        },
+        "scores": _compute_suburb_scores(db, suburb, crime_score),
     }

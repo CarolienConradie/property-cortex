@@ -52,15 +52,22 @@ export default function InvestmentCalculator() {
           </h2>
 
           {[
-            { label: "Purchase Price (ZAR)", value: purchasePrice, set: setPurchasePrice, min: 100000, max: 50000000, step: 50000 },
-            { label: "Monthly Rent (ZAR)", value: monthlyRent, set: setMonthlyRent, min: 0, max: 200000, step: 500 },
-            { label: "Annual Appreciation (%)", value: annualAppreciation, set: setAnnualAppreciation, min: 0, max: 30, step: 0.5 },
-            { label: "Holding Period (years)", value: holdingPeriod, set: setHoldingPeriod, min: 1, max: 30, step: 1 },
-            { label: "Deposit (%)", value: deposit, set: setDeposit, min: 5, max: 50, step: 1 },
-            { label: "Interest Rate (%)", value: interestRate, set: setInterestRate, min: 5, max: 25, step: 0.25 },
+            { label: "Purchase Price", value: purchasePrice, set: setPurchasePrice, min: 100000, max: 50000000, step: 50000, currency: true },
+            { label: "Monthly Rent", value: monthlyRent, set: setMonthlyRent, min: 0, max: 200000, step: 500, currency: true },
+            { label: "Annual Appreciation", value: annualAppreciation, set: setAnnualAppreciation, min: 0, max: 30, step: 0.5, suffix: "%" },
+            { label: "Holding Period", value: holdingPeriod, set: setHoldingPeriod, min: 1, max: 30, step: 1, suffix: "yrs" },
+            { label: "Deposit", value: deposit, set: setDeposit, min: 5, max: 50, step: 1, suffix: "%" },
+            { label: "Interest Rate", value: interestRate, set: setInterestRate, min: 5, max: 25, step: 0.25, suffix: "%" },
           ].map((field) => (
             <div key={field.label}>
-              <label className="text-sm text-surface-300 mb-1 block">{field.label}</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-sm text-surface-300">{field.label}</label>
+                <span className="text-sm font-mono font-semibold text-brand-300">
+                  {field.currency
+                    ? formatCurrency(field.value)
+                    : `${field.value}${field.suffix === "%" ? "%" : ` ${field.suffix}`}`}
+                </span>
+              </div>
               <div className="flex items-center gap-3">
                 <input
                   type="range"
@@ -72,10 +79,14 @@ export default function InvestmentCalculator() {
                   className="flex-1 accent-brand-500"
                 />
                 <input
-                  type="number"
-                  value={field.value}
-                  onChange={(e) => field.set(Number(e.target.value))}
-                  className="w-24 input-field text-right font-mono text-sm"
+                  type="text"
+                  inputMode="numeric"
+                  value={field.currency ? field.value.toLocaleString("en-ZA") : String(field.value)}
+                  onChange={(e) => {
+                    const n = Number(e.target.value.replace(/[^\d.]/g, ""));
+                    if (!Number.isNaN(n)) field.set(n);
+                  }}
+                  className="w-28 input-field text-right font-mono text-sm"
                 />
               </div>
             </div>
