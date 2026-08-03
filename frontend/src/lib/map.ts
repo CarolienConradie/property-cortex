@@ -71,3 +71,11 @@ export async function fetchFlood(
     `/api/v1/map/flood?${buildBboxQuery(bounds)}`,
   );
 }
+
+export async function fetchFire(
+  bounds: ViewportBounds,
+): Promise<GeoJSONFeatureCollection> {
+  return mapFetch<GeoJSONFeatureCollection>(
+    `/api/v1/map/fire?${buildBboxQuery(bounds)}`,
+  );
+}

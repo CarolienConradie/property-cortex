@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Layers, Filter, MapPin } from "lucide-react";
 import MapView from "@/components/map/MapView";
-import { fetchProperties, fetchAmenities, fetchSuburbBoundaries, fetchCrime, fetchTransport, fetchFlood } from "@/lib/map";
+import { fetchProperties, fetchAmenities, fetchSuburbBoundaries, fetchCrime, fetchTransport, fetchFlood, fetchFire } from "@/lib/map";
 import type { ViewportBounds, MapFilters } from "@/types/map";
 import { AMENITY_CATEGORIES, rgbCss } from "@/lib/amenities";
 
@@ -13,6 +13,7 @@ const LAYERS = [
   { id: "crime", label: "Crime Stats" },
   { id: "transport", label: "Transport" },
   { id: "flood", label: "Flood Risk" },
+  { id: "fire", label: "Fire Risk" },
 ];
 
 export default function InteractiveMap() {
@@ -73,6 +74,13 @@ export default function InteractiveMap() {
     staleTime: 60_000,
   });
 
+  const fireQuery = useQuery({
+    queryKey: ["map-fire", bounds],
+    queryFn: () => fetchFire(bounds!),
+    enabled: !!bounds && activeLayer === "fire",
+    staleTime: 60_000,
+  });
+
   return (
     <div className="h-full flex flex-col lg:flex-row animate-fade-in">
       <div className="flex-1 relative bg-surface-900 rounded-xl overflow-hidden border border-surface-700/50 min-h-[320px]">
@@ -83,6 +91,7 @@ export default function InteractiveMap() {
           crime={crimeQuery.data ?? undefined}
           transport={transportQuery.data ?? undefined}
           flood={floodQuery.data ?? undefined}
+          fire={fireQuery.data ?? undefined}
           suburbBoundaries={
             suburbQuery.data
               ? {
@@ -119,7 +128,8 @@ export default function InteractiveMap() {
                 (layer.id === "amenities" && amenitiesQuery.isFetching) ||
                 (layer.id === "crime" && crimeQuery.isFetching) ||
                 (layer.id === "transport" && transportQuery.isFetching) ||
-                (layer.id === "flood" && floodQuery.isFetching);
+                (layer.id === "flood" && floodQuery.isFetching) ||
+                (layer.id === "fire" && fireQuery.isFetching);
               return (
                 <button
                   key={layer.id}

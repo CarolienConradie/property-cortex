@@ -137,6 +137,20 @@ class FloodZone(Base):
     __table_args__ = (Index("idx_flood_zones_geom", "geometry", postgresql_using="gist"),)
 
 
+class FireRiskZone(Base):
+    __tablename__ = "fire_risk_zones"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str | None] = mapped_column(String(200))
+    veg_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    risk_level: Mapped[str] = mapped_column(String(20), nullable=False)  # high | medium | low
+    source: Mapped[str] = mapped_column(String(50), nullable=False)
+    geometry: Mapped[str] = mapped_column(Geometry(srid=4326, spatial_index=False), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
+
+    __table_args__ = (Index("idx_fire_risk_zones_geom", "geometry", postgresql_using="gist"),)
+
+
 class Street(Base):
     __tablename__ = "streets"
 

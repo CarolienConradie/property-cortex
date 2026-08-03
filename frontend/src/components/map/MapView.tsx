@@ -57,6 +57,7 @@ interface MapViewProps {
   crime?: GeoJSON.FeatureCollection;
   transport?: GeoJSON.FeatureCollection;
   flood?: GeoJSON.FeatureCollection;
+  fire?: GeoJSON.FeatureCollection;
   onViewStateChange: (bounds: {
     sw_lat: number;
     sw_lng: number;
@@ -74,6 +75,7 @@ export default function MapView({
   crime,
   transport,
   flood,
+  fire,
   onViewStateChange,
   onZoomChange,
 }: MapViewProps) {
@@ -291,6 +293,37 @@ export default function MapView({
     });
   }, [flood]);
 
+  const fireLayer = useMemo(() => {
+    if (!fire?.features.length) return null;
+    const fill: Record<string, [number, number, number, number]> = {
+      high: [239, 68, 68, 90],
+      medium: [249, 115, 22, 75],
+      low: [250, 204, 21, 60],
+    };
+    const line: Record<string, [number, number, number]> = {
+      high: [239, 68, 68],
+      medium: [249, 115, 22],
+      low: [202, 138, 4],
+    };
+    return new GeoJsonLayer({
+      id: "fire",
+      data: fire,
+      filled: true,
+      stroked: true,
+      getFillColor: (d) => {
+        const risk = (d as GeoJSON.Feature).properties?.risk_level as string | undefined;
+        return fill[risk ?? "medium"] ?? fill.medium;
+      },
+      getLineColor: (d) => {
+        const risk = (d as GeoJSON.Feature).properties?.risk_level as string | undefined;
+        return line[risk ?? "medium"] ?? line.medium;
+      },
+      lineWidthUnits: "pixels",
+      lineWidthMinPixels: 1,
+      pickable: true,
+    });
+  }, [fire]);
+
   const layers = useMemo(() => {
     const result = [];
 
@@ -300,13 +333,14 @@ export default function MapView({
     else if (activeLayer === "crime" && crimeLayer) result.push(crimeLayer);
     else if (activeLayer === "transport" && transportLayer) result.push(transportLayer);
     else if (activeLayer === "flood" && floodLayer) result.push(floodLayer);
+    else if (activeLayer === "fire" && fireLayer) result.push(fireLayer);
 
     if (suburbLayer && (activeLayer === "properties" || activeLayer === "heatmap")) {
       result.push(suburbLayer);
     }
 
     return result;
-  }, [activeLayer, propertyLayer, heatmapLayer, amenityLayer, suburbLayer, crimeLayer, transportLayer, floodLayer]);
+  }, [activeLayer, propertyLayer, heatmapLayer, amenityLayer, suburbLayer, crimeLayer, transportLayer, floodLayer, fireLayer]);
 
   const getTooltip = ({ object, layer }: PickingInfo) => {
     if (!object) return null;
@@ -366,6 +400,21 @@ export default function MapView({
           p.type,
         )}</div>
         <div style="color:#94a3b8;margin-top:2px;">${esc(label) || "Flood-prone water feature"}</div>
+      </div>`);
+    }
+
+    if (layer?.id === "fire") {
+      const riskColors: Record<string, string> = {
+        high: "#ef4444",
+        medium: "#f97316",
+        low: "#eab308",
+      };
+      const risk = String(p.risk_level ?? "medium");
+      return tip(`<div style="padding:8px 12px;font-size:12px;min-width:160px;">
+        <div style="font-weight:600;color:#fff;">${esc(p.name) || "Wildland vegetation"}</div>
+        <div style="margin-top:2px;text-transform:capitalize;color:${riskColors[risk] ?? "#f97316"};">
+          ${esc(risk)} fire risk</div>
+        <div style="color:#94a3b8;text-transform:capitalize;">${esc(p.veg_type)}</div>
       </div>`);
     }
 

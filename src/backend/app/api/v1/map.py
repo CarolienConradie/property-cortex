@@ -3,7 +3,12 @@ import json
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.amenity import Amenity, PublicTransportStop
 from app.infrastructure.db.models.analytics import CrimeRecord
-from app.infrastructure.db.models.geography import FloodZone, PoliceStationSuburb, Suburb
+from app.infrastructure.db.models.geography import (
+    FireRiskZone,
+    FloodZone,
+    PoliceStationSuburb,
+    Suburb,
+)
 from app.infrastructure.db.models.property import Property
 from fastapi import APIRouter, Depends, Query
 from geoalchemy2 import functions as geo_func
@@ -227,6 +232,42 @@ async def get_map_flood(
                     "name": z.name,
                     "description": z.description,
                     "catchment": z.catchment,
+                },
+            }
+            for z in zones
+        ],
+    }
+
+
+@router.get("/fire")
+async def get_map_fire(
+    sw_lat: float = Query(...),
+    sw_lng: float = Query(...),
+    ne_lat: float = Query(...),
+    ne_lng: float = Query(...),
+    risk_level: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    bbox = f"POLYGON(({sw_lng} {sw_lat}, {ne_lng} {sw_lat}, {ne_lng} {ne_lat}, {sw_lng} {ne_lat}, {sw_lng} {sw_lat}))"
+    query = db.query(
+        FireRiskZone.name,
+        FireRiskZone.veg_type,
+        FireRiskZone.risk_level,
+        geo_func.ST_AsGeoJSON(FireRiskZone.geometry).label("geojson"),
+    ).filter(geo_func.ST_Intersects(FireRiskZone.geometry, geo_func.ST_GeomFromText(bbox, 4326)))
+    if risk_level:
+        query = query.filter(FireRiskZone.risk_level == risk_level)
+    zones = query.order_by(FireRiskZone.risk_level).limit(5000).all()
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": json.loads(z.geojson),
+                "properties": {
+                    "name": z.name,
+                    "veg_type": z.veg_type,
+                    "risk_level": z.risk_level,
                 },
             }
             for z in zones
