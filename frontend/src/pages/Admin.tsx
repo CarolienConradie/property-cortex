@@ -1,9 +1,27 @@
 import { useState } from "react";
-import { Database, RefreshCw } from "lucide-react";
+import { Database, RefreshCw, Brain, Info, CheckCircle2, AlertTriangle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { apiFetch } from "@/lib/utils";
+import { apiFetch, formatNumber, formatCurrency } from "@/lib/utils";
 import toast from "react-hot-toast";
 import { TableSkeleton } from "@/components/ui/Skeleton";
+
+function relativeTime(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const diff = (Date.now() - d.getTime()) / 1000;
+  if (diff < 60) return "just now";
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
+  return d.toLocaleDateString("en-ZA");
+}
+
+function formatBytes(bytes: number | null): string {
+  if (!bytes) return "—";
+  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
+  if (bytes >= 1e3) return `${(bytes / 1e3).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
 
 interface PipelineInfo {
   available: string[];
@@ -17,12 +35,59 @@ interface PipelineInfo {
   }>;
 }
 
+interface ModelInfo {
+  name: string;
+  type: string;
+  version: string | null;
+  trained_at: string | null;
+  features: number;
+  prediction_count: number;
+  avg_confidence: number | null;
+  last_run: string | null;
+  metrics: { r2: number | null; mae: number | null; rmse: number | null; mape: number | null } | null;
+  artifact_bytes: number | null;
+}
+
+interface DataSource {
+  name: string;
+  provider: string;
+  table: string;
+  records: number;
+  status: string;
+  last_updated: string | null;
+}
+
+interface LogEvent {
+  timestamp: string;
+  level: "info" | "success" | "warning";
+  category: string;
+  message: string;
+}
+
 export default function Admin() {
   const [activeTab, setActiveTab] = useState("etl");
 
   const { data: pipelineData, isLoading: pipelineLoading, refetch } = useQuery<PipelineInfo>({
     queryKey: ["admin-pipelines"],
     queryFn: () => apiFetch("/admin/pipelines"),
+  });
+
+  const { data: modelData, isLoading: modelsLoading } = useQuery<{ models: ModelInfo[] }>({
+    queryKey: ["admin-models"],
+    queryFn: () => apiFetch("/admin/models"),
+    enabled: activeTab === "models",
+  });
+
+  const { data: sourceData, isLoading: sourcesLoading } = useQuery<{ sources: DataSource[] }>({
+    queryKey: ["admin-data-sources"],
+    queryFn: () => apiFetch("/admin/data-sources"),
+    enabled: activeTab === "data",
+  });
+
+  const { data: logData, isLoading: logsLoading } = useQuery<{ events: LogEvent[] }>({
+    queryKey: ["admin-logs"],
+    queryFn: () => apiFetch("/admin/logs"),
+    enabled: activeTab === "logs",
   });
 
   const tabs = [
@@ -137,21 +202,133 @@ export default function Admin() {
         </div>
       )}
 
-      {activeTab === "data" && (
-        <div className="glass-panel p-6">
-          <p className="text-surface-400">Data source configuration and status coming soon.</p>
+      {activeTab === "models" && (
+        <div className="space-y-4">
+          {modelsLoading ? (
+            <TableSkeleton rows={2} />
+          ) : (modelData?.models.length ?? 0) === 0 ? (
+            <div className="glass-panel p-6 text-surface-400">
+              No trained models found. Run the model-training pipeline to register one.
+            </div>
+          ) : (
+            modelData!.models.map((m) => (
+              <div key={m.name} className="glass-panel p-5">
+                <div className="flex items-start justify-between flex-wrap gap-3 mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-brand-600/20 flex items-center justify-center">
+                      <Brain className="w-4 h-4 text-brand-300" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-white">{m.name}</p>
+                      <p className="text-xs text-surface-400">
+                        {m.type} · {m.features} features · v{m.version ?? "—"}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">
+                    active
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {[
+                    { label: "R²", value: m.metrics?.r2 != null ? m.metrics.r2.toFixed(3) : "—" },
+                    { label: "MAE", value: m.metrics?.mae != null ? formatCurrency(m.metrics.mae) : "—" },
+                    { label: "MAPE", value: m.metrics?.mape != null ? `${m.metrics.mape.toFixed(1)}%` : "—" },
+                    { label: "Predictions", value: formatNumber(m.prediction_count) },
+                  ].map((s) => (
+                    <div key={s.label} className="bg-surface-800/40 rounded-lg p-3">
+                      <p className="text-[11px] text-surface-400">{s.label}</p>
+                      <p className="text-sm font-mono text-white mt-0.5">{s.value}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center gap-4 text-xs text-surface-500 mt-4">
+                  <span>Trained {relativeTime(m.trained_at)}</span>
+                  <span>Last prediction {relativeTime(m.last_run)}</span>
+                  <span>Artifact {formatBytes(m.artifact_bytes)}</span>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       )}
 
-      {activeTab === "models" && (
-        <div className="glass-panel p-6">
-          <p className="text-surface-400">Model management interface coming soon.</p>
+      {activeTab === "data" && (
+        <div className="glass-panel overflow-hidden">
+          {sourcesLoading ? (
+            <div className="p-4">
+              <TableSkeleton rows={6} />
+            </div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-surface-400 border-b border-surface-700/50">
+                  <th className="p-4">Dataset</th>
+                  <th className="p-4">Provider</th>
+                  <th className="p-4 text-right">Records</th>
+                  <th className="p-4">Updated</th>
+                  <th className="p-4">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sourceData?.sources.map((s) => (
+                  <tr key={s.table} className="border-b border-surface-800/50 hover:bg-surface-800/30">
+                    <td className="p-4 text-surface-200 font-medium">{s.name}</td>
+                    <td className="p-4 text-surface-400">{s.provider}</td>
+                    <td className="p-4 text-right font-mono text-surface-200">
+                      {formatNumber(s.records)}
+                    </td>
+                    <td className="p-4 text-surface-400">{relativeTime(s.last_updated)}</td>
+                    <td className="p-4">
+                      <span
+                        className={`text-xs px-2 py-0.5 rounded-full ${
+                          s.status === "active"
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-surface-700 text-surface-400"
+                        }`}
+                      >
+                        {s.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       )}
 
       {activeTab === "logs" && (
-        <div className="glass-panel p-6">
-          <p className="text-surface-400">System logs and monitoring coming soon.</p>
+        <div className="glass-panel p-4">
+          {logsLoading ? (
+            <TableSkeleton rows={8} />
+          ) : (logData?.events.length ?? 0) === 0 ? (
+            <p className="text-surface-400 p-2">No recent activity.</p>
+          ) : (
+            <div className="space-y-1 font-mono text-xs">
+              {logData!.events.map((e, i) => {
+                const Icon =
+                  e.level === "success" ? CheckCircle2 : e.level === "warning" ? AlertTriangle : Info;
+                const color =
+                  e.level === "success"
+                    ? "text-emerald-400"
+                    : e.level === "warning"
+                      ? "text-amber-400"
+                      : "text-brand-300";
+                return (
+                  <div
+                    key={i}
+                    className="flex items-start gap-3 px-2 py-1.5 rounded hover:bg-surface-800/40"
+                  >
+                    <Icon className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${color}`} />
+                    <span className="text-surface-500 shrink-0 w-28">{relativeTime(e.timestamp)}</span>
+                    <span className="text-surface-500 shrink-0 w-24">[{e.category}]</span>
+                    <span className="text-surface-200">{e.message}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>
