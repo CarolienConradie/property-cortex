@@ -10,6 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import { apiFetch } from "@/lib/utils";
+import { tooltipContentStyle, tooltipItemStyle, tooltipLabelStyle } from "@/lib/chartTheme";
 import type {
   WeatherOverview,
   SuburbWeatherDetail,
@@ -173,13 +174,9 @@ export default function WeatherWidget({ suburbCode }: { suburbCode?: string }) {
                 <YAxis yAxisId="temp" stroke="#64748b" fontSize={10} tickLine={false} />
                 <YAxis yAxisId="wind" orientation="right" stroke="#64748b" fontSize={10} tickLine={false} />
                 <Tooltip
-                  contentStyle={{
-                    background: "#0f172a",
-                    border: "1px solid #334155",
-                    borderRadius: 8,
-                    fontSize: 12,
-                  }}
-                  labelStyle={{ color: "#94a3b8" }}
+                  contentStyle={tooltipContentStyle}
+                  itemStyle={tooltipItemStyle}
+                  labelStyle={tooltipLabelStyle}
                 />
                 <Line yAxisId="temp" type="monotone" dataKey="temp" stroke="#0ea5e9" strokeWidth={2} dot={false} name="Temp °C" />
                 <Line yAxisId="wind" type="monotone" dataKey="wind" stroke="#f59e0b" strokeWidth={2} dot={false} name="Wind km/h" />

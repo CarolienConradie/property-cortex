@@ -13,6 +13,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { StatsGridSkeleton, ChartSkeleton } from "@/components/ui/Skeleton";
+import { tooltipContentStyle, tooltipItemStyle, tooltipLabelStyle, tooltipCursor } from "@/lib/chartTheme";
 
 interface MLModel {
   name: string;
@@ -198,13 +199,10 @@ export default function Predictions() {
                   tick={{ fill: "#cbd5e1", fontSize: 12 }}
                 />
                 <Tooltip
-                  cursor={{ fill: "rgba(148,163,184,0.08)" }}
-                  contentStyle={{
-                    background: "#0f172a",
-                    border: "1px solid rgba(148,163,184,0.25)",
-                    borderRadius: 10,
-                    color: "#e2e8f0",
-                  }}
+                  cursor={tooltipCursor}
+                  contentStyle={tooltipContentStyle}
+                  itemStyle={tooltipItemStyle}
+                  labelStyle={tooltipLabelStyle}
                   formatter={(v: number) => [`${v}%`, "Importance"]}
                 />
                 <Bar dataKey="importance" radius={[0, 4, 4, 0]}>

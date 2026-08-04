@@ -10,8 +10,10 @@ import {
   PolarAngleAxis,
   PolarRadiusAxis,
   Radar,
+  Tooltip,
   ResponsiveContainer,
 } from "recharts";
+import { tooltipContentStyle, tooltipItemStyle, tooltipLabelStyle } from "@/lib/chartTheme";
 
 interface SuburbExplore {
   suburb: {
@@ -150,6 +152,12 @@ export default function SuburbExplorer() {
                     <PolarAngleAxis dataKey="metric" stroke="#94a3b8" fontSize={12} />
                     <PolarRadiusAxis angle={30} domain={[0, 100]} stroke="#334155" />
                     <Radar name="Score" dataKey="score" stroke="#0ea5e9" fill="#0ea5e9" fillOpacity={0.2} strokeWidth={2} />
+                    <Tooltip
+                      contentStyle={tooltipContentStyle}
+                      itemStyle={tooltipItemStyle}
+                      labelStyle={tooltipLabelStyle}
+                      formatter={(v: number) => [`${v}/100`, "Score"]}
+                    />
                   </RadarChart>
                 </ResponsiveContainer>
               ) : (

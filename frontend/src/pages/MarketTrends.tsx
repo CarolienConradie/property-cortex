@@ -4,6 +4,7 @@ import { TrendingUp, Calendar } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, formatCurrency } from "@/lib/utils";
 import { StatsGridSkeleton, ChartSkeleton } from "@/components/ui/Skeleton";
+import { tooltipContentStyle, tooltipItemStyle, tooltipLabelStyle } from "@/lib/chartTheme";
 import {
   XAxis,
   YAxis,
@@ -152,14 +153,12 @@ export default function MarketTrends() {
                   <XAxis dataKey="year" stroke="#64748b" fontSize={12} />
                   <YAxis stroke="#64748b" fontSize={12} tickFormatter={(v) => `R${(v / 1000000).toFixed(1)}M`} />
                   <Tooltip
-                    contentStyle={{
-                      background: "#1e293b",
-                      border: "1px solid #334155",
-                      borderRadius: "8px",
-                      color: "#f1f5f9",
-                    }}
+                    contentStyle={tooltipContentStyle}
+                    itemStyle={tooltipItemStyle}
+                    labelStyle={tooltipLabelStyle}
+                    formatter={(v: number) => [formatCurrency(v), "Median price"]}
                   />
-                  <Area type="monotone" dataKey="median_price" stroke="#0ea5e9" fill="url(#priceGradient)" strokeWidth={2} />
+                  <Area type="monotone" dataKey="median_price" name="Median price" stroke="#0ea5e9" fill="url(#priceGradient)" strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             </motion.div>
@@ -186,14 +185,12 @@ export default function MarketTrends() {
                   <XAxis dataKey="year" stroke="#64748b" fontSize={12} />
                   <YAxis stroke="#64748b" fontSize={12} />
                   <Tooltip
-                    contentStyle={{
-                      background: "#1e293b",
-                      border: "1px solid #334155",
-                      borderRadius: "8px",
-                      color: "#f1f5f9",
-                    }}
+                    contentStyle={tooltipContentStyle}
+                    itemStyle={tooltipItemStyle}
+                    labelStyle={tooltipLabelStyle}
+                    formatter={(v: number) => [v.toLocaleString("en-ZA"), "Sales"]}
                   />
-                  <Area type="monotone" dataKey="sales_count" stroke="#10b981" fill="url(#salesGradient)" strokeWidth={2} />
+                  <Area type="monotone" dataKey="sales_count" name="Sales" stroke="#10b981" fill="url(#salesGradient)" strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             </motion.div>

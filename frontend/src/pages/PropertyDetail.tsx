@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { apiFetch, formatCurrency } from "@/lib/utils";
 import { ChartSkeleton } from "@/components/ui/Skeleton";
+import { tooltipContentStyle, tooltipItemStyle, tooltipLabelStyle, tooltipCursor } from "@/lib/chartTheme";
 
 interface Property {
   id: string;
@@ -247,13 +248,10 @@ export default function PropertyDetail() {
                 tick={{ fill: "#cbd5e1", fontSize: 12 }}
               />
               <Tooltip
-                cursor={{ fill: "rgba(148,163,184,0.08)" }}
-                contentStyle={{
-                  background: "#0f172a",
-                  border: "1px solid rgba(148,163,184,0.25)",
-                  borderRadius: 10,
-                  color: "#e2e8f0",
-                }}
+                cursor={tooltipCursor}
+                contentStyle={tooltipContentStyle}
+                itemStyle={tooltipItemStyle}
+                labelStyle={tooltipLabelStyle}
                 formatter={(_v, _n, item) => {
                   const s = item.payload as Step;
                   const sign = s.kind === "pos" ? "+" : s.kind === "neg" ? "−" : "";
