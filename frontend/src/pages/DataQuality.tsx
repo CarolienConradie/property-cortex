@@ -207,7 +207,7 @@ export default function DataQuality() {
                 <ShieldCheck className="w-5 h-5 text-emerald-400" />
               </div>
               <div>
-                <p className="text-xs text-surface-400 font-medium">Passed</p>
+                <p className="text-xs text-surface-400 font-medium">Suites Passed</p>
                 <p className="text-2xl font-bold text-emerald-400">{summary.passed_runs}</p>
               </div>
             </div>
@@ -218,19 +218,19 @@ export default function DataQuality() {
                 <ShieldX className="w-5 h-5 text-red-400" />
               </div>
               <div>
-                <p className="text-xs text-surface-400 font-medium">Failed</p>
+                <p className="text-xs text-surface-400 font-medium">Suites With Issues</p>
                 <p className="text-2xl font-bold text-red-400">{summary.failed_runs}</p>
               </div>
             </div>
           </div>
           <div className="bg-surface-800/50 border border-surface-700/50 rounded-xl p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-amber-500/10">
-                <Percent className="w-5 h-5 text-amber-400" />
+              <div className="p-2 rounded-lg bg-emerald-500/10">
+                <Percent className="w-5 h-5 text-emerald-400" />
               </div>
               <div>
-                <p className="text-xs text-surface-400 font-medium">Success Rate</p>
-                <p className="text-2xl font-bold text-amber-400">{summary.overall_success_rate}%</p>
+                <p className="text-xs text-surface-400 font-medium">Expectations Passed</p>
+                <p className="text-2xl font-bold text-emerald-400">{summary.overall_success_rate}%</p>
               </div>
             </div>
           </div>

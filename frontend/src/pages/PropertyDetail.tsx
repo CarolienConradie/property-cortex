@@ -1,6 +1,7 @@
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Home as HomeIcon, TrendingUp, Sparkles, Loader2 } from "lucide-react";
+import { ArrowLeft, Home as HomeIcon, TrendingUp, Sparkles, Loader2, Plus, Check } from "lucide-react";
+import { usePortfolioStore } from "@/stores/usePortfolioStore";
 import {
   BarChart,
   Bar,
@@ -114,6 +115,9 @@ function buildWaterfall(shap: ShapResponse): Step[] {
 
 export default function PropertyDetail() {
   const { id } = useParams<{ id: string }>();
+  const portfolioIds = usePortfolioStore((s) => s.propertyIds);
+  const togglePortfolio = usePortfolioStore((s) => s.toggle);
+  const inPortfolio = id ? portfolioIds.includes(id) : false;
 
   const { data: property } = useQuery<Property>({
     queryKey: ["property", id],
@@ -172,7 +176,20 @@ export default function PropertyDetail() {
           <h1 className="text-2xl font-bold text-white capitalize">
             {property?.property_type ?? "Property"}
           </h1>
-          <p className="text-surface-400 text-sm mt-1 font-mono">#{id?.slice(0, 8)}</p>
+          <div className="flex items-center gap-3 mt-1">
+            <p className="text-surface-400 text-sm font-mono">#{id?.slice(0, 8)}</p>
+            <button
+              onClick={() => id && togglePortfolio(id)}
+              className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition-all ${
+                inPortfolio
+                  ? "bg-brand-600/20 border-brand-600/40 text-brand-300"
+                  : "border-surface-700 text-surface-300 hover:bg-surface-800"
+              }`}
+            >
+              {inPortfolio ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              {inPortfolio ? "In portfolio" : "Add to portfolio"}
+            </button>
+          </div>
         </div>
         {shap?.available && shap.prediction_value != null && (
           <div className="glass-panel px-5 py-3 text-right">

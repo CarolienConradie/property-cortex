@@ -103,6 +103,16 @@ async def get_quality_summary(
         db.query(func.count(DataQualityRun.id)).filter(DataQualityRun.status == "failed").scalar()
     )
 
+    # Expectation-level quality: share of all individual expectations that passed
+    # (a run is marked "failed" if ANY expectation fails, so the run pass-rate
+    # understates data quality; this reflects it faithfully).
+    exp_totals = db.query(
+        func.sum(DataQualityRun.successful_expectations),
+        func.sum(DataQualityRun.total_expectations),
+    ).first()
+    passed_expectations = exp_totals[0] or 0
+    total_expectations = exp_totals[1] or 0
+
     latest_runs = db.query(DataQualityRun).order_by(desc(DataQualityRun.created_at)).limit(5).all()
 
     suite_stats = (
@@ -121,7 +131,13 @@ async def get_quality_summary(
         "total_runs": total_runs or 0,
         "passed_runs": passed_runs or 0,
         "failed_runs": failed_runs or 0,
-        "overall_success_rate": round((passed_runs / total_runs * 100) if total_runs else 100, 2),
+        "overall_success_rate": (
+            round(100 * passed_expectations / total_expectations, 2)
+            if total_expectations
+            else 100.0
+        ),
+        "passed_expectations": passed_expectations,
+        "total_expectations": total_expectations,
         "recent_runs": [
             {
                 "id": str(r.id),

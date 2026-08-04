@@ -57,7 +57,7 @@ const SUGGESTIONS = [
   "What is the current repo rate and how does it affect property prices?",
   "Which suburbs have the lowest crime rates?",
   "Compare properties with solar vs without solar",
-  "What are the best investment suburbs in Gauteng?",
+  "Which Cape Town suburbs have the highest average income?",
 ];
 
 export default function Assistant() {
@@ -66,7 +66,7 @@ export default function Assistant() {
       id: "welcome",
       role: "assistant",
       content:
-        "Hi! I'm your Property Intelligence Assistant. Ask me anything about properties, suburbs, market trends, or crime statistics across South Africa.",
+        "Hi! I'm your Property Intelligence Assistant. Ask me about Cape Town properties, suburbs, market trends, or crime statistics — I answer only from the platform's own data.",
     },
   ]);
   const [input, setInput] = useState("");
