@@ -29,6 +29,17 @@ class PipelineOrchestrator:
         finally:
             db.close()
         self.history.append(result)
+
+        from app.core.events import log_event
+
+        records = getattr(result, "records_processed", None)
+        if result.success:
+            detail = f" ({records:,} records)" if records else ""
+            log_event("success", "etl", f"Pipeline '{name}' completed{detail}")
+        else:
+            log_event(
+                "error", "etl", f"Pipeline '{name}' failed: {result.error or 'unknown error'}"
+            )
         return result
 
     def run_all(self) -> dict[str, PipelineResult]:

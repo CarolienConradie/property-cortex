@@ -61,6 +61,10 @@ async def lifespan(app: FastAPI):
     orchestrator.register("sarb_economics", SARBEconomicPipeline)
     _ = analytics.conn
     logger.info("DuckDB analytics engine initialized")
+
+    from app.core.logging import install_db_log_handler
+
+    install_db_log_handler()
     logger.info("Registered all pipelines with orchestrator")
     yield
 

@@ -200,6 +200,15 @@ class PredictionService:
         self.db.add(prediction_record)
         self.db.commit()
 
+        from app.core.events import log_event
+
+        log_event(
+            "info",
+            "ml",
+            f"{model_name} predicted R{predicted_value:,.0f} for a property",
+            context={"property_id": str(property_id), "confidence": confidence},
+        )
+
         return {
             "property_id": str(property_id),
             "model_name": model_name,

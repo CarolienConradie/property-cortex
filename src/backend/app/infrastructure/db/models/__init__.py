@@ -31,3 +31,4 @@ from app.infrastructure.db.models.property import (  # noqa: F401
     RentalListing,
 )
 from app.infrastructure.db.models.rag import DocumentEmbedding  # noqa: F401
+from app.infrastructure.db.models.system_log import SystemLog  # noqa: F401

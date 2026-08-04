@@ -160,4 +160,12 @@ class DataQualityChecker:
             f"Stored quality run '{suite_name}': "
             f"{successful_expectations}/{total_expectations} passed ({success_percent:.1f}%)"
         )
+
+        from app.core.events import log_event
+
+        log_event(
+            "success" if status == "passed" else "warning",
+            "data-quality",
+            f"Suite '{suite_name}' {status} ({success_percent:.0f}% of expectations)",
+        )
         return run

@@ -254,42 +254,22 @@ async def get_system_logs(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
-    """A recent-activity feed synthesised from timestamped events in the DB."""
-    from app.infrastructure.db.models.analytics import MLPrediction
-    from app.infrastructure.db.models.data_quality import DataQualityRun
+    """Recent application activity from the persistent system_logs table."""
+    from app.infrastructure.db.models.system_log import SystemLog
     from sqlalchemy import desc
 
-    events: list[dict] = []
-
-    for r in db.query(DataQualityRun).order_by(desc(DataQualityRun.created_at)).limit(limit).all():
-        passed = r.status == "passed"
-        events.append(
+    rows = db.query(SystemLog).order_by(desc(SystemLog.created_at)).limit(limit).all()
+    return {
+        "events": [
             {
                 "timestamp": r.created_at.isoformat(),
-                "level": "success" if passed else "warning",
-                "category": "data-quality",
-                "message": (
-                    f"Suite '{r.suite_name}' {r.status} "
-                    f"({r.success_percent:.0f}% of expectations)"
-                ),
+                "level": r.level,
+                "category": r.category,
+                "message": r.message,
             }
-        )
-
-    for r in db.query(MLPrediction).order_by(desc(MLPrediction.created_at)).limit(limit).all():
-        events.append(
-            {
-                "timestamp": r.created_at.isoformat(),
-                "level": "info",
-                "category": "ml",
-                "message": (
-                    f"{r.model_name} predicted "
-                    f"R{float(r.prediction_value):,.0f} ({r.prediction_type})"
-                ),
-            }
-        )
-
-    events.sort(key=lambda e: e["timestamp"], reverse=True)
-    return {"events": events[:limit]}
+            for r in rows
+        ]
+    }
 
 
 @router.post("/etl/trigger/{pipeline_name}")

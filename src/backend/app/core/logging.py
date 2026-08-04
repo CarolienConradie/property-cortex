@@ -1,10 +1,57 @@
 import json
 import logging
+import threading
 import time
 import uuid
 from contextvars import ContextVar
 
 request_id: ContextVar[str] = ContextVar("request_id", default="")
+
+# Loggers whose output is too noisy (or would recurse through the DB) to persist.
+_SKIP_LOG_PREFIXES = (
+    "sqlalchemy",
+    "httpx",
+    "httpcore",
+    "urllib3",
+    "uvicorn.access",
+    "api",  # per-request "request completed" info logs
+    "app.core.events",
+)
+_reentry = threading.local()
+
+
+class SystemLogHandler(logging.Handler):
+    """Persist WARNING+ log records to the ``system_logs`` table.
+
+    Guards against re-entrancy (a DB error while writing a log must not loop)
+    and never raises out of ``emit``.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if getattr(_reentry, "active", False):
+            return
+        if any(record.name == p or record.name.startswith(p + ".") for p in _SKIP_LOG_PREFIXES):
+            return
+        _reentry.active = True
+        try:
+            from app.core.events import log_event
+
+            level = "error" if record.levelno >= logging.ERROR else "warning"
+            log_event(level, record.name, record.getMessage())
+        except Exception:  # noqa: BLE001 - logging must never break the app
+            pass
+        finally:
+            _reentry.active = False
+
+
+def install_db_log_handler(level: int = logging.WARNING) -> None:
+    """Attach the DB log handler to the root logger (idempotent)."""
+    root = logging.getLogger()
+    if any(isinstance(h, SystemLogHandler) for h in root.handlers):
+        return
+    handler = SystemLogHandler()
+    handler.setLevel(level)
+    root.addHandler(handler)
 
 
 class JSONFormatter(logging.Formatter):
