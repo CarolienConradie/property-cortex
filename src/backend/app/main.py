@@ -19,6 +19,10 @@ from app.infrastructure.pipelines.rag_indexing import RAGIndexingPipeline
 from app.infrastructure.pipelines.rawson import RawsonPipeline
 from app.infrastructure.pipelines.saps_crime import SAPSCrimePipeline
 from app.infrastructure.pipelines.sarb_economics import SARBEconomicPipeline
+from app.infrastructure.pipelines.valuation_roll import (
+    OudtshoornValuationRollPipeline,
+    TheewaterskloofValuationRollPipeline,
+)
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from geoalchemy2 import WKBElement
@@ -57,6 +61,8 @@ async def lifespan(app: FastAPI):
     orchestrator.register("private_property", PrivatePropertyPipeline)
     orchestrator.register("rawson", RawsonPipeline)
 
+    orchestrator.register("valuation_roll_oudtshoorn", OudtshoornValuationRollPipeline)
+    orchestrator.register("valuation_roll_theewaterskloof", TheewaterskloofValuationRollPipeline)
     orchestrator.register("saps_crime", SAPSCrimePipeline)
     orchestrator.register("sarb_economics", SARBEconomicPipeline)
     _ = analytics.conn

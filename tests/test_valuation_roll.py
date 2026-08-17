@@ -1,148 +1,313 @@
 from decimal import Decimal
-from unittest.mock import patch
 
-from app.infrastructure.pipelines.valuation_roll import ValuationRollPipeline
+import polars as pl
+import pytest
+from app.infrastructure.pipelines.valuation_roll import (
+    DENIED_FIELD_TOKENS,
+    MUNICIPALITIES,
+    ValuationRollPipeline,
+    _assert_fields_permitted,
+)
 
 
-def _make_pipeline():
-    with patch.object(ValuationRollPipeline, "__abstractmethods__", frozenset()):
-        pipeline = object.__new__(ValuationRollPipeline)
-    return pipeline
+def make_pipeline(municipality="oudtshoorn"):
+    return ValuationRollPipeline(db=None, municipality=municipality)
 
 
 def test_infer_property_type():
-    pipeline = _make_pipeline()
-    pipeline.municipality = "cape_town"
+    p = make_pipeline()
+    assert p._infer_property_type("RESIDENTIAL") == "house"
+    assert p._infer_property_type("SECTIONAL TITLE") == "apartment"
+    assert p._infer_property_type("BUSINESS & COMMERCIAL") == "commercial"
+    assert p._infer_property_type("INDUSTRIAL") == "industrial"
+    assert p._infer_property_type("AGRICULTURAL") == "farm"
+    assert p._infer_property_type("VACANT LAND") == "vacant_land"
+    assert p._infer_property_type("") == "other"
 
-    assert pipeline._infer_property_type("RESIDENTIAL HOUSE") == "house"
-    assert pipeline._infer_property_type("HOUSE") == "house"
-    assert pipeline._infer_property_type("SECTIONAL TITLE") == "apartment"
-    assert pipeline._infer_property_type("APARTMENT") == "apartment"
-    assert pipeline._infer_property_type("FLAT") == "apartment"
-    assert pipeline._infer_property_type("COMMERCIAL RETAIL") == "commercial"
-    assert pipeline._infer_property_type("INDUSTRIAL WAREHOUSE") == "industrial"
-    assert pipeline._infer_property_type("FACTORY") == "industrial"
-    assert pipeline._infer_property_type("AGRICULTURAL HOLDING") == "farm"
-    assert pipeline._infer_property_type("VACANT LAND") == "vacant_land"
-    assert pipeline._infer_property_type("UNKNOWN CATEGORY") == "other"
+
+def test_infer_property_type_handles_afrikaans_use_categories():
+    """Theewaterskloof's use_category column is in Afrikaans."""
+    p = make_pipeline("theewaterskloof")
+    assert p._infer_property_type("Agriculture LANDBOU") == "farm"
+    assert p._infer_property_type("Residential WOONHUIS") == "house"
 
 
 def test_safe_decimal():
-    pipeline = _make_pipeline()
-    assert pipeline._safe_decimal("500000") == Decimal("500000")
-    assert pipeline._safe_decimal("1,500,000") == Decimal("1500000")
-    assert pipeline._safe_decimal("R 2,000,000") is None
-    assert pipeline._safe_decimal(750000) == Decimal("750000")
-    assert pipeline._safe_decimal(0) == Decimal("0")
-    assert pipeline._safe_decimal(None) is None
-    assert pipeline._safe_decimal("") is None
+    p = make_pipeline()
+    assert p._safe_decimal("1 500 000") == Decimal("1500000")
+    assert p._safe_decimal("1,250.50") == Decimal("1250.50")
+    assert p._safe_decimal(None) is None
+    assert p._safe_decimal("not a number") is None
 
 
-def test_get_coord():
-    pipeline = _make_pipeline()
-    geo = {"x": 18.4241, "y": -33.9249}
-    assert pipeline._get_coord(geo, "x") == Decimal("18.4241")
-    assert pipeline._get_coord(geo, "y") == Decimal("-33.9249")
-    assert pipeline._get_coord({}, "x") is None
-    assert pipeline._get_coord(None, "x") is None
-    assert pipeline._get_coord({"x": None}, "x") is None
+def test_unknown_municipality_rejected():
+    with pytest.raises(KeyError, match="Unknown municipality"):
+        ValuationRollPipeline(db=None, municipality="atlantis")
 
 
-def test_extract_year():
-    pipeline = _make_pipeline()
-    assert pipeline._extract_year("GV2025") == 2025
-    assert pipeline._extract_year("Consolidated Roll 2024") == 2024
-    assert pipeline._extract_year("Valuation Roll 2023-2024") == 2023
-    assert pipeline._extract_year("No Year") is not None
+# --------------------------------------------------------------- privacy guard
 
 
-def test_transform_cape_town_feature():
-    pipeline = _make_pipeline()
-    pipeline.municipality = "cape_town"
-    pipeline.config = {
-        "name": "City of Cape Town",
-        "province": "WC",
-        "roll_name": "GV2025",
+def test_denylist_rejects_personal_fields():
+    for field in ("OWNER_NAME", "Full_Names_of_Owner_s_", "balance_90_days", "indigent"):
+        with pytest.raises(ValueError, match="Refusing to request field"):
+            _assert_fields_permitted([field])
+
+
+def test_every_configured_allowlist_is_permitted():
+    """
+    Guards against a future edit quietly adding owner or account data to a
+    municipality's field map.
+    """
+    for name, config in MUNICIPALITIES.items():
+        requested = sorted(set(config["fields"].values()))
+        _assert_fields_permitted(requested), name
+        if config.get("geometry_layer"):
+            _assert_fields_permitted([config["geometry_key"]])
+
+
+def test_denylist_is_case_insensitive():
+    with pytest.raises(ValueError):
+        _assert_fields_permitted(["OwNeR_Of_ReCoRd"])
+
+
+def test_denied_tokens_cover_the_known_sensitive_columns():
+    assert {"owner", "indigent", "balance", "consumption"} <= set(DENIED_FIELD_TOKENS)
+
+
+# ------------------------------------------------- sectional-title unit coding
+
+
+def test_unit_code_rebuilds_distinct_sg_codes():
+    p = make_pipeline("theewaterskloof")
+    base = "C01300030000209700000"
+    assert p._unit_code(base, 1) == "C01300030000209700001"
+    assert p._unit_code(base, 24) == "C01300030000209700024"
+    assert p._unit_code(base, 1) != p._unit_code(base, 2)
+    assert len(p._unit_code(base, 24)) == 21
+    assert p._unit_code(base, 24).startswith(base[:16])
+
+
+def test_unit_code_ignores_rows_that_are_not_units():
+    p = make_pipeline("theewaterskloof")
+    base = "C01300030000209700000"
+    assert p._unit_code(base, None) is None
+    assert p._unit_code(base, 0) is None
+    assert p._unit_code(base, "not a number") is None
+    # A code that already carries a unit suffix must not be rewritten.
+    assert p._unit_code("C01300000000007200098", 5) is None
+
+
+def test_parent_parcel_zeroes_the_unit_segment():
+    p = make_pipeline("theewaterskloof")
+    assert p._parent_parcel("C01300000000007200098") == "C01300000000007200000"
+    assert p._parent_parcel("SHORT") is None
+
+
+# ----------------------------------------------------------------- deduplication
+
+
+def _dedup_frame(rows):
+    return pl.DataFrame(
+        rows,
+        orient="row",
+        schema={
+            "sg_code_21": pl.Utf8,
+            "scheme_base": pl.Utf8,
+            "is_unit": pl.Boolean,
+            "latitude": pl.Float64,
+            "longitude": pl.Float64,
+            "market_value": pl.Int64,
+        },
+    )
+
+
+def test_dedup_drops_scheme_parent_when_units_exist():
+    """
+    A sectional-title scheme is published both as the whole building and as its
+    individual units. Keeping both would count the same structure twice.
+    """
+    p = make_pipeline("theewaterskloof")
+    base = "C01300030000209700000"
+    df = _dedup_frame(
+        [
+            (base, base, False, -34.2, 19.1, 6813500),  # the scheme itself
+            (base[:16] + "00001", base, True, -34.2, 19.1, 491500),
+            (base[:16] + "00002", base, True, -34.2, 19.1, 491500),
+        ]
+    )
+    out = p._deduplicate(df)
+    assert out.height == 2
+    assert base not in out["sg_code_21"].to_list()
+    assert p.stats["scheme_parents_dropped"] == 1
+
+
+def test_dedup_keeps_standalone_property_with_no_units():
+    p = make_pipeline("theewaterskloof")
+    code = "C01300030000111100000"
+    df = _dedup_frame([(code, code, False, -34.2, 19.1, 900000)])
+    out = p._deduplicate(df)
+    assert out.height == 1
+    assert out["sg_code_21"].to_list() == [code]
+
+
+def test_dedup_merges_multipolygon_parcels_to_their_mean_position():
+    """
+    Oudtshoorn returns one identical row per polygon for a multi-part parcel.
+    These are one property, not several.
+    """
+    p = make_pipeline()
+    code = "C05400010000220200000"
+    df = _dedup_frame(
+        [
+            (code, code, False, -33.68, 22.20, 500000),
+            (code, code, False, -33.70, 22.22, 500000),
+        ]
+    )
+    out = p._deduplicate(df)
+    assert out.height == 1
+    assert out["latitude"][0] == pytest.approx(-33.69)
+    assert out["longitude"][0] == pytest.approx(22.21)
+    assert out["market_value"][0] == 500000
+    assert p.stats["multipolygon_rows_merged"] == 1
+
+
+def test_dedup_output_has_unique_keys():
+    """The properties table has a UNIQUE constraint on sg_code_21."""
+    p = make_pipeline()
+    code = "C05400010000220200000"
+    df = _dedup_frame([(code, code, False, -33.68, 22.20, 500000)] * 5)
+    out = p._deduplicate(df)
+    assert out.height == out["sg_code_21"].n_unique() == 1
+
+
+# --------------------------------------------------------------------- transform
+
+
+def _oudtshoorn_feature(**overrides):
+    attrs = {
+        "SG_CODE": "C02700000000008400000",
+        "Market_Value": 1800000,
+        "Extent__M2_": 650.0,
+        "Category_of_Property": "RESIDENTIAL",
+        "Physical_Address_of_the_Property": "12 Main Rd",
+        "Township_Name": "OUDTSHOORN",
+        "ERF_No": 84,
+        "DATE_STAMP": 1319673600000,
     }
+    attrs.update(overrides)
+    return {"attributes": attrs, "centroid": {"x": 22.2014, "y": -33.8081}}
 
-    raw = [
-        {
-            "attributes": {
-                "SG21_26_CODE": "123456789012345678901",
-                "MARKET_VALUE": 2500000,
-                "ERF_SIZE": 500,
-                "CATEGORY": "RESIDENTIAL HOUSE",
-                "OWNER_NAME": "John Doe",
-                "PHYSICAL_ADDRESS": "123 Main St",
-            },
-            "geometry": {"x": 18.4241, "y": -33.9249},
-        }
-    ]
 
-    df = pipeline.transform(raw)
+def test_transform_builds_a_loadable_row():
+    p = make_pipeline()
+    df = p.transform({"rows": [_oudtshoorn_feature()], "centroids": {}})
     assert df.height == 1
     row = df.row(0, named=True)
-    assert row["sg_code_21"] == "123456789012345678901"
-    assert row["market_value"] == Decimal("2500000")
-    assert row["erf_size_sq_m"] == Decimal("500")
+    assert row["sg_code_21"] == "C02700000000008400000"
+    assert row["market_value"] == Decimal("1800000")
     assert row["property_type"] == "house"
-    assert row["municipality"] == "City of Cape Town"
-    assert row["province_code"] == "WC"
+    assert row["location_accuracy"] == "parcel_centroid"
+    assert float(row["latitude"]) == pytest.approx(-33.8081)
+    assert row["valuation_date"].year == 2011  # from DATE_STAMP epoch ms
 
 
-def test_transform_missing_sg_code():
-    pipeline = _make_pipeline()
-    pipeline.municipality = "cape_town"
-    pipeline.config = {
-        "name": "City of Cape Town",
-        "province": "WC",
-        "roll_name": "GV2025",
+def test_transform_skips_rows_without_value_or_sg_code():
+    p = make_pipeline()
+    df = p.transform(
+        {
+            "rows": [
+                _oudtshoorn_feature(SG_CODE=None),
+                _oudtshoorn_feature(Market_Value=0),
+                _oudtshoorn_feature(Market_Value=None),
+            ],
+            "centroids": {},
+        }
+    )
+    assert df.height == 0
+    assert p.stats["no_sg_code"] == 1
+    assert p.stats["no_value"] == 2
+
+
+def test_transform_nulls_implausible_erf_sizes():
+    """Oudtshoorn's extent column mixes units; absurd values must not reach the model."""
+    p = make_pipeline()
+    df = p.transform({"rows": [_oudtshoorn_feature(Extent__M2_=-5)], "centroids": {}})
+    assert df["erf_size_sq_m"][0] is None
+    assert p.stats["bad_erf_size"] == 1
+
+
+def _twk_row(sg_code, **overrides):
+    attrs = {
+        "sgnumberonly21digits": sg_code,
+        "market_value": 491500,
+        "deeds_extent": 46,
+        "rates_category": "Residential",
+        "use_category": "WOONHUIS",
+        "surburb": "GREYTON",
+        "erf_number": 2097,
+        "effective_date": 1530403200000,
+        "scheme_unit_no": None,
     }
+    attrs.update(overrides)
+    return {"attributes": attrs}
 
-    raw = [
+
+def test_transform_geocodes_directly_when_the_code_is_in_the_cadastre():
+    p = make_pipeline("theewaterskloof")
+    base = "C01300030000209700000"
+    df = p.transform({"rows": [_twk_row(base)], "centroids": {base: (19.1, -34.2)}})
+    assert df["location_accuracy"][0] == "parcel_centroid"
+    assert p.stats["geocoded_parent"] == 0
+
+
+def test_transform_falls_back_to_parent_parcel_geometry():
+    """
+    Portions and units carry a non-zero suffix that the cadastre layer does not
+    hold individually, so they inherit the parent parcel's position.
+    """
+    p = make_pipeline("theewaterskloof")
+    portion = "C01300000000007200098"
+    parent = "C01300000000007200000"
+    df = p.transform({"rows": [_twk_row(portion)], "centroids": {parent: (19.1, -34.2)}})
+    assert df.height == 1
+    assert df["location_accuracy"][0] == "parent_parcel"
+    assert float(df["longitude"][0]) == pytest.approx(19.1)
+    assert p.stats["geocoded_parent"] == 1
+
+
+def test_transform_drops_rows_that_cannot_be_geocoded():
+    p = make_pipeline("theewaterskloof")
+    rows = [
         {
             "attributes": {
-                "PROPERTY_REFERENCE": "REF001",
-                "MARKET_VALUE": 1000000,
-            },
-            "geometry": {"x": 18.0, "y": -33.0},
+                "sgnumberonly21digits": "C01399990000999900000",
+                "market_value": 100000,
+                "deeds_extent": 100,
+                "rates_category": "Residential",
+                "use_category": "WOONHUIS",
+                "surburb": "NOWHERE",
+                "erf_number": 9999,
+                "effective_date": 1530403200000,
+                "scheme_unit_no": None,
+            }
         }
     ]
-
-    df = pipeline.transform(raw)
-    row = df.row(0, named=True)
-    assert row["sg_code_21"] == "CA-REF001"
+    df = p.transform({"rows": rows, "centroids": {}})
+    assert df.height == 0
+    assert p.stats["no_geometry"] == 1
 
 
 def test_transform_empty():
-    pipeline = _make_pipeline()
-    pipeline.municipality = "cape_town"
-    pipeline.config = {"name": "Test", "province": "WC", "roll_name": "Test"}
-    df = pipeline.transform([])
-    assert df.height == 0
+    p = make_pipeline()
+    assert p.transform({"rows": [], "centroids": {}}).height == 0
 
 
-def test_transform_handles_geojson_properties():
-    pipeline = _make_pipeline()
-    pipeline.municipality = "george"
-    pipeline.config = {
-        "name": "George Local Municipality",
-        "province": "WC",
-        "roll_name": "Consolidated",
-    }
+def test_source_tag_matches_training_provenance_gate():
+    """ensemble.py only trains on sources starting with this prefix."""
+    from app.infrastructure.ml.training.ensemble import REAL_VALUATION_SOURCE_PREFIX
 
-    raw = [
-        {
-            "properties": {
-                "sg_code_21": "GEO12345",
-                "market_value": 1800000,
-                "category": "RESIDENTIAL",
-            },
-            "geometry": {"x": 22.0, "y": -34.0},
-        }
-    ]
-
-    df = pipeline.transform(raw)
-    row = df.row(0, named=True)
-    assert row["sg_code_21"] == "GEO12345"
-    assert row["market_value"] == Decimal("1800000")
+    for municipality in MUNICIPALITIES:
+        tag = ValuationRollPipeline(db=None, municipality=municipality).source_tag
+        assert tag.startswith(REAL_VALUATION_SOURCE_PREFIX)
+        assert len(tag) <= 50  # PropertyValuation.source is String(50)
