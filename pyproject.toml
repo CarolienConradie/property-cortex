@@ -81,6 +81,11 @@ ignore = ["B008"]
 "**/ml/evaluation/features.py" = ["N803"]
 "**/ml/evaluation/harness.py" = ["N806"]
 "**/ml/serving/valuation_model.py" = ["N806"]
+# research/*.py are jupytext percent-format notebooks: imports appear beside the
+# cell that uses them, and a bare expression on the last line of a cell IS the
+# cell's output. Prose in markdown cells is not wrapped at 100 columns.
+"research/*.py" = ["E402", "B018", "E501", "N806", "N816"]
+"research/*.ipynb" = ["E402", "B018", "E501", "N806", "N816"]
 "**/quality/suites.py" = ["E501"]
 "**/data_quality.py" = ["E501"]
 "**/admin.py" = ["E501"]

@@ -1,0 +1,138 @@
+"""
+Produce the evaluation artifact served by /api/v1/ml/evaluation.
+
+The harness takes several minutes, so the API reads a precomputed JSON file
+rather than running cross-validation inside a request. Regenerate after any
+change to the model, features, or ingested data:
+
+    PYTHONPATH=src/backend python scripts/generate_evaluation_report.py
+"""
+
+import json
+import logging
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from app.infrastructure.db.base import SessionLocal
+from app.infrastructure.ml.evaluation import harness
+from app.infrastructure.ml.evaluation.harness import (
+    load_evaluation_frame,
+    out_of_fold_predictions,
+    quantile_intervals,
+    run_evaluation,
+)
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+logger = logging.getLogger(__name__)
+
+OUTPUT_PATH = Path("data/models/evaluation_report.json")
+N_SPLITS = 5
+
+
+def _records(frame: pd.DataFrame) -> list[dict]:
+    return json.loads(frame.reset_index().to_json(orient="records"))
+
+
+def main() -> None:
+    db = SessionLocal()
+    df = load_evaluation_frame(db)
+
+    logger.info("1/5 cross-validation comparison")
+    report, _ = run_evaluation(db, n_splits=N_SPLITS, df=df)
+    results = report.to_frame()
+
+    logger.info("2/5 coordinate ablation")
+    original = list(harness.NUMERIC_FEATURES)
+    try:
+        harness.NUMERIC_FEATURES = ["log_erf_size"]
+        ablated, _ = run_evaluation(db, n_splits=N_SPLITS, df=df)
+    finally:
+        harness.NUMERIC_FEATURES = original
+    ablated_r2 = ablated.to_frame().set_index(["model", "strategy"])["r2"].loc["lightgbm"]
+
+    logger.info("3/5 out-of-fold residuals")
+    df["pred_log"] = out_of_fold_predictions(df, n_splits=N_SPLITS)
+    df["residual"] = df["pred_log"] - df["log_value"]
+    df["abs_pct_error"] = np.abs(np.expm1(df["residual"]))
+    df["value_decile"] = pd.qcut(df["market_value"], 10, labels=False, duplicates="drop")
+
+    by_type = (
+        df.groupby("property_type", observed=True)
+        .agg(
+            n=("market_value", "size"),
+            median_value=("market_value", "median"),
+            median_pct_error=("abs_pct_error", "median"),
+            median_residual=("residual", "median"),
+        )
+        .sort_values("n", ascending=False)
+        .round(4)
+    )
+    by_decile = (
+        df.groupby("value_decile")
+        .agg(
+            n=("market_value", "size"),
+            lowest=("market_value", "min"),
+            highest=("market_value", "max"),
+            median_pct_error=("abs_pct_error", "median"),
+            median_residual=("residual", "median"),
+        )
+        .round(4)
+    )
+    by_accuracy = (
+        df.groupby("location_accuracy", observed=True)
+        .agg(n=("market_value", "size"), median_pct_error=("abs_pct_error", "median"))
+        .round(4)
+    )
+
+    logger.info("4/5 quantile prediction intervals")
+    intervals = quantile_intervals(df, n_splits=N_SPLITS)
+    coverage = {
+        "nominal": 0.80,
+        "empirical": round(float(intervals["covered"].mean()), 4),
+        "median_width_ratio": round(float(intervals["width_ratio"].median()), 3),
+    }
+
+    logger.info("5/5 writing artifact")
+    payload = {
+        "generated_at": datetime.now(UTC).isoformat(),
+        "dataset": {
+            "valuations": int(len(df)),
+            "municipalities": sorted(df["municipality"].astype(str).unique().tolist()),
+            "h3_cells": int(df["h3_8"].nunique()),
+            "median_value": float(df["market_value"].median()),
+            "min_value": float(df["market_value"].min()),
+            "max_value": float(df["market_value"].max()),
+        },
+        "cross_validation": _records(results.round(4)),
+        "coordinate_ablation": [
+            {
+                "strategy": strategy,
+                "with_coordinates": round(
+                    float(
+                        results.set_index(["model", "strategy"]).loc[("lightgbm", strategy), "r2"]
+                    ),
+                    4,
+                ),
+                "without_coordinates": round(float(ablated_r2.loc[strategy]), 4),
+            }
+            for strategy in ["random_kfold", "spatial_block", "cross_town"]
+        ],
+        "residuals": {
+            "overall_median_pct_error": round(float(df["abs_pct_error"].median()), 4),
+            "by_property_type": _records(by_type),
+            "by_value_decile": _records(by_decile),
+            "by_geocode_accuracy": _records(by_accuracy),
+        },
+        "prediction_intervals": coverage,
+    }
+
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT_PATH.write_text(json.dumps(payload, indent=2))
+    logger.info("wrote %s", OUTPUT_PATH)
+    print(json.dumps(payload["prediction_intervals"], indent=2))
+
+
+if __name__ == "__main__":
+    main()

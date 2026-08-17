@@ -40,6 +40,11 @@ data/web/*
 !data/gold/.gitkeep
 !data/feature_store/.gitkeep
 !data/models/.gitkeep
+# The evaluation report is a published result, not a build artifact: the
+# /model-evaluation page 503s without it and it is only ~8KB. The fitted model
+# (valuation_serving.joblib, ~3.4MB) stays ignored — rebuild it with
+# scripts/train_valuation_model.py.
+!data/models/evaluation_report.json
 
 # MLflow
 mlruns/
