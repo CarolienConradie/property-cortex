@@ -1,0 +1,279 @@
+"""
+Evaluation harness: the same model scored under progressively honest splits.
+
+Running this produces the table at the centre of the project's argument — one
+model, one feature set, four numbers that differ only in how the data was
+divided and how the neighbourhood feature was built.
+"""
+
+import logging
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from sklearn.metrics import mean_absolute_error, r2_score
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from .features import NeighbourhoodPriceEncoder, leaky_neighbourhood_feature
+from .splits import cross_town_splits, random_kfold, spatial_block_kfold
+
+logger = logging.getLogger(__name__)
+
+# Only real municipal roll data is eligible; see ensemble.REAL_VALUATION_SOURCE_PREFIX.
+TRAINING_QUERY = text(
+    """
+    SELECT
+        p.id AS property_id,
+        p.property_type,
+        p.erf_size_sq_m,
+        p.latitude,
+        p.longitude,
+        p.h3_8,
+        p.location_accuracy,
+        v.category,
+        v.market_value,
+        replace(v.source, 'valuation_roll_', '') AS municipality
+    FROM properties p
+    INNER JOIN property_valuations v ON v.property_id = p.id
+    WHERE v.source LIKE 'valuation_roll_%'
+      AND v.market_value > 0
+      AND p.h3_8 IS NOT NULL
+    ORDER BY p.id
+    """
+)
+
+NUMERIC_FEATURES = ["log_erf_size", "latitude", "longitude"]
+CATEGORICAL_FEATURES = ["property_type", "category", "municipality"]
+
+
+@dataclass
+class FoldResult:
+    strategy: str
+    model: str
+    r2: float
+    mae_log: float
+    median_ape: float
+    n_test: int
+
+
+@dataclass
+class EvaluationReport:
+    folds: list[FoldResult] = field(default_factory=list)
+
+    def add(self, **kwargs: Any) -> None:
+        self.folds.append(FoldResult(**kwargs))
+
+    def to_frame(self) -> pd.DataFrame:
+        raw = pd.DataFrame([f.__dict__ for f in self.folds])
+        return (
+            raw.groupby(["model", "strategy"])
+            .agg(
+                r2=("r2", "mean"),
+                r2_sd=("r2", "std"),
+                mae_log=("mae_log", "mean"),
+                median_ape=("median_ape", "mean"),
+                n_test=("n_test", "sum"),
+                folds=("r2", "size"),
+            )
+            .reset_index()
+            .sort_values(["model", "strategy"])
+        )
+
+
+def load_evaluation_frame(db: Session) -> pd.DataFrame:
+    df = pd.read_sql(TRAINING_QUERY, db.bind)
+    if df.empty:
+        raise ValueError("No real valuations found. Run the valuation_roll_* pipelines first.")
+    df["market_value"] = df["market_value"].astype(float)
+    df["erf_size_sq_m"] = df["erf_size_sq_m"].astype(float)
+    # Values span R500 to R209m, so the model is fitted in log space; a 10%
+    # error on a shack and on a wine farm then cost the same.
+    df["log_value"] = np.log(df["market_value"])
+    df["log_erf_size"] = np.log(df["erf_size_sq_m"].clip(lower=1)).fillna(0)
+    df["property_type"] = df["property_type"].fillna("unknown").astype("category")
+    df["category"] = df["category"].fillna("unknown").astype("category")
+    df["municipality"] = df["municipality"].astype("category")
+    logger.info("Loaded %d real valuations across %d towns", len(df), df["municipality"].nunique())
+    return df.reset_index(drop=True)
+
+
+def _design_matrix(df: pd.DataFrame, neighbourhood: pd.DataFrame | None) -> pd.DataFrame:
+    parts = [df[NUMERIC_FEATURES].reset_index(drop=True)]
+    if neighbourhood is not None:
+        parts.append(neighbourhood.reset_index(drop=True))
+    cats = df[CATEGORICAL_FEATURES].reset_index(drop=True)
+    for col in CATEGORICAL_FEATURES:
+        cats[col] = cats[col].astype("category")
+    parts.append(cats)
+    return pd.concat(parts, axis=1)
+
+
+def _score(y_true: np.ndarray, y_pred: np.ndarray, **meta: Any) -> dict:
+    # Errors are reported in log space and as a percentage in rand, because an
+    # R² on log values is easy to over-read.
+    ape = np.abs(np.expm1(y_pred - y_true))
+    return {
+        "r2": float(r2_score(y_true, y_pred)),
+        "mae_log": float(mean_absolute_error(y_true, y_pred)),
+        "median_ape": float(np.median(ape)),
+        "n_test": int(len(y_true)),
+        **meta,
+    }
+
+
+def _fit_predict(train: pd.DataFrame, test: pd.DataFrame, leaky: bool, seed: int):
+    import lightgbm as lgb
+
+    y_train = train["log_value"].to_numpy()
+    y_test = test["log_value"].to_numpy()
+
+    if leaky:
+        # The wrong way: neighbourhood means computed across train and test
+        # together, each property included in its own average.
+        combined = pd.concat([train, test], ignore_index=True)
+        all_y = np.concatenate([y_train, y_test])
+        feature = leaky_neighbourhood_feature(combined, all_y)
+        n_train = len(train)
+        train_nb = pd.DataFrame({"neighbourhood_log_value": feature.iloc[:n_train].to_numpy()})
+        test_nb = pd.DataFrame({"neighbourhood_log_value": feature.iloc[n_train:].to_numpy()})
+        train_nb["neighbourhood_level"] = 8
+        test_nb["neighbourhood_level"] = 8
+    else:
+        encoder = NeighbourhoodPriceEncoder().fit(train, y_train)
+        train_nb = encoder.transform(train, y_train)  # leave-one-out
+        test_nb = encoder.transform(test)  # no target passed
+
+    X_train = _design_matrix(train, train_nb)
+    X_test = _design_matrix(test, test_nb)
+    X_test = X_test[X_train.columns]
+
+    model = lgb.LGBMRegressor(
+        n_estimators=400,
+        learning_rate=0.05,
+        num_leaves=31,
+        min_child_samples=20,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        random_state=seed,
+        verbosity=-1,
+    )
+    model.fit(X_train, y_train)
+    return y_test, model.predict(X_test)
+
+
+def _baseline_predict(train: pd.DataFrame, test: pd.DataFrame) -> np.ndarray:
+    """Cell median log value, falling back to the town then the global median."""
+    cell = train.groupby("h3_8", observed=True)["log_value"].median()
+    town = train.groupby(train["municipality"].astype(str), observed=True)["log_value"].median()
+    overall = float(train["log_value"].median())
+    # Cast away the categorical dtypes first: mapping a Categorical returns a
+    # Categorical, which cannot then absorb the numeric fallbacks.
+    pred = test["h3_8"].astype(str).map(cell).astype(float)
+    fallback = test["municipality"].astype(str).map(town).astype(float)
+    return pred.fillna(fallback).fillna(overall).to_numpy()
+
+
+def out_of_fold_predictions(
+    df: pd.DataFrame, n_splits: int = 5, seed: int = 42, leaky: bool = False
+) -> pd.Series:
+    """
+    Predict every row from a model that never saw its neighbourhood.
+
+    Each row is predicted by the fold in which it was held out, so the result is
+    an honest, dataset-wide prediction suitable for residual analysis.
+    """
+    preds = np.full(len(df), np.nan)
+    for train_idx, test_idx in spatial_block_kfold(df, n_splits=n_splits):
+        _, y_pred = _fit_predict(df.iloc[train_idx], df.iloc[test_idx], leaky=leaky, seed=seed)
+        preds[test_idx] = y_pred
+    return pd.Series(preds, index=df.index, name="pred_log_value")
+
+
+def quantile_intervals(
+    df: pd.DataFrame, n_splits: int = 5, seed: int = 42, lower: float = 0.1, upper: float = 0.9
+) -> pd.DataFrame:
+    """
+    Out-of-fold prediction intervals from quantile regression.
+
+    A point estimate with a 71% median error is false precision. Fitting the 10th
+    and 90th percentiles directly gives an interval the application can show, and
+    holding it out spatially means the reported coverage is honest rather than
+    the coverage on rows the model has already seen.
+    """
+    import lightgbm as lgb
+
+    out = pd.DataFrame(index=df.index, columns=["lower", "median", "upper"], dtype=float)
+
+    for train_idx, test_idx in spatial_block_kfold(df, n_splits=n_splits):
+        train, test = df.iloc[train_idx], df.iloc[test_idx]
+        y_train = train["log_value"].to_numpy()
+
+        encoder = NeighbourhoodPriceEncoder().fit(train, y_train)
+        X_train = _design_matrix(train, encoder.transform(train, y_train))
+        X_test = _design_matrix(test, encoder.transform(test))[X_train.columns]
+
+        for name, alpha in (("lower", lower), ("median", 0.5), ("upper", upper)):
+            model = lgb.LGBMRegressor(
+                objective="quantile",
+                alpha=alpha,
+                n_estimators=400,
+                learning_rate=0.05,
+                random_state=seed,
+                verbosity=-1,
+            )
+            model.fit(X_train, y_train)
+            out.iloc[test_idx, out.columns.get_loc(name)] = model.predict(X_test)
+
+    out["actual"] = df["log_value"].to_numpy()
+    out["covered"] = (out["actual"] >= out["lower"]) & (out["actual"] <= out["upper"])
+    # Interval width as a multiplicative factor in rand, which is how a reader
+    # will actually interpret it ("between R400k and R1.2m" is 3x wide).
+    out["width_ratio"] = np.exp(out["upper"] - out["lower"])
+    return out
+
+
+def run_evaluation(
+    db: Session, n_splits: int = 5, seed: int = 42, df: pd.DataFrame | None = None
+) -> tuple[EvaluationReport, pd.DataFrame]:
+    """
+    Score the same model under each split strategy.
+
+    Returns the report and the frame it was computed from, so callers can reuse
+    the loaded data for residual analysis without a second query.
+    """
+    if df is None:
+        df = load_evaluation_frame(db)
+
+    report = EvaluationReport()
+    strategies = {
+        "random_kfold": lambda: random_kfold(df, n_splits=n_splits, seed=seed),
+        "spatial_block": lambda: spatial_block_kfold(df, n_splits=n_splits),
+        "cross_town": lambda: cross_town_splits(df),
+    }
+
+    for strategy_name, make_splits in strategies.items():
+        for train_idx, test_idx in make_splits():
+            train, test = df.iloc[train_idx], df.iloc[test_idx]
+
+            y_true, y_pred = _fit_predict(train, test, leaky=False, seed=seed)
+            report.add(strategy=strategy_name, model="lightgbm", **_score(y_true, y_pred))
+
+            report.add(
+                strategy=strategy_name,
+                model="baseline_cell_median",
+                **_score(test["log_value"].to_numpy(), _baseline_predict(train, test)),
+            )
+
+        logger.info("%s complete", strategy_name)
+
+    # The headline comparison: identical model and split, leaky features only.
+    for train_idx, test_idx in random_kfold(df, n_splits=n_splits, seed=seed):
+        train, test = df.iloc[train_idx], df.iloc[test_idx]
+        y_true, y_pred = _fit_predict(train, test, leaky=True, seed=seed)
+        report.add(
+            strategy="random_kfold", model="lightgbm_leaky_features", **_score(y_true, y_pred)
+        )
+
+    return report, df

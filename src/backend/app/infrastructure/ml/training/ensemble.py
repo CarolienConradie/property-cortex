@@ -9,6 +9,7 @@ import mlflow
 import numpy as np
 import optuna
 import pandas as pd
+from app.infrastructure.ml.evaluation.splits import spatial_holdout
 from optuna.samplers import TPESampler
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -39,6 +40,11 @@ except ImportError:
     train_test_split = None
     LabelEncoder = None
 
+
+# Only valuations carrying this provenance prefix are real municipal roll data.
+# scripts/seed.py writes synthetic rows for local demos; training must never pick
+# them up, because a model fitted to a random generator reports meaningless scores.
+REAL_VALUATION_SOURCE_PREFIX = "valuation_roll_"
 
 FEATURE_COLUMNS = [
     "erf_size_sq_m",
@@ -133,31 +139,61 @@ class EnsembleTrainer:
             INNER JOIN property_valuations pv ON pv.property_id = p.id
             INNER JOIN feature_store fs ON fs.property_id = p.id
             WHERE pv.market_value IS NOT NULL AND pv.market_value > 0
+              AND pv.source LIKE :real_source_prefix
+            ORDER BY p.id
         """
         )
-        df = pd.read_sql(sql, self.db.bind)
+        df = pd.read_sql(
+            sql, self.db.bind, params={"real_source_prefix": f"{REAL_VALUATION_SOURCE_PREFIX}%"}
+        )
         logger.info(f"Loaded {len(df)} records with {len(df.columns)} columns")
 
         if len(df) < min_target_count:
             raise ValueError(
-                f"Insufficient training data: {len(df)} records (need >= {min_target_count}). "
-                "Run feature engineering and valuation roll pipelines first."
+                f"Insufficient real training data: {len(df)} records "
+                f"(need >= {min_target_count}). Only valuations whose source starts with "
+                f"'{REAL_VALUATION_SOURCE_PREFIX}' are eligible, so the synthetic rows "
+                "written by scripts/seed.py are deliberately excluded. Run the "
+                "valuation_roll_* pipelines, then feature engineering, before training."
             )
 
         y = df["market_value"].astype(float)
         feature_df = df[FEATURE_COLUMNS].copy()
 
-        for col in CATEGORICAL_COLUMNS:
-            if col in feature_df.columns:
-                le = LabelEncoder()
-                feature_df[col] = feature_df[col].fillna("unknown").astype(str)
-                feature_df[col] = le.fit_transform(feature_df[col])
-                self.label_encoders[col] = le
-
-        feature_df = feature_df.fillna(feature_df.median(numeric_only=True))
+        # Categorical encoding and median imputation deliberately do NOT happen
+        # here. Fitting them on the full frame lets test-set statistics reach the
+        # training data; they are fitted on the training split instead, in
+        # fit_preprocessor(). The spatial key rides along so the split can hold
+        # out whole neighbourhoods rather than scattered rows.
         self.feature_names = list(feature_df.columns)
+        self.spatial_keys_ = df["h3_8"]
         logger.info(f"Feature matrix: {feature_df.shape}")
         return feature_df, y
+
+    def fit_preprocessor(self, X_train: pd.DataFrame) -> None:
+        """Learn encodings and imputation values from the training split only."""
+        self.label_encoders = {}
+        for col in CATEGORICAL_COLUMNS:
+            if col in X_train.columns:
+                le = LabelEncoder()
+                le.fit(X_train[col].fillna("unknown").astype(str))
+                self.label_encoders[col] = le
+        self.impute_values_ = X_train.drop(columns=CATEGORICAL_COLUMNS, errors="ignore").median(
+            numeric_only=True
+        )
+
+    def apply_preprocessor(self, X: pd.DataFrame) -> pd.DataFrame:
+        """Apply the training-fitted encodings to any split."""
+        out = X.copy()
+        for col, le in self.label_encoders.items():
+            if col in out.columns:
+                values = out[col].fillna("unknown").astype(str)
+                # Categories absent from training map to a reserved bucket rather
+                # than raising, which is what happens in production too.
+                known = set(le.classes_)
+                values = values.where(values.isin(known), le.classes_[0])
+                out[col] = le.transform(values)
+        return out.fillna(self.impute_values_)
 
     def tune_xgboost(self, X_train, y_train, X_val, y_val, n_trials: int = 50) -> dict:
         if xgb is None:
@@ -270,13 +306,24 @@ class EnsembleTrainer:
     ) -> dict[str, Any]:
         X, y = self.load_training_data()
 
-        split_idx = int(len(X) * (1 - test_size))
-        X_train, X_test = X.iloc[:split_idx], X.iloc[split_idx:]
-        y_train, y_test = y.iloc[:split_idx], y.iloc[split_idx:]
+        # Property values are spatially autocorrelated, so a random or positional
+        # split scatters near-identical neighbours across train and test and
+        # reports a score the model cannot reproduce on a new neighbourhood.
+        # Whole H3 blocks are held out instead. See ml/evaluation/splits.py for
+        # the measured size of the difference.
+        train_idx, test_idx = spatial_holdout(self.spatial_keys_, test_size=test_size)
+        X_train, X_test = X.iloc[train_idx], X.iloc[test_idx]
+        y_train, y_test = y.iloc[train_idx], y.iloc[test_idx]
 
-        val_split = int(len(X_train) * (1 - val_size))
-        X_train_final, X_val = X_train.iloc[:val_split], X_train.iloc[val_split:]
-        y_train_final, y_val = y_train.iloc[:val_split], y_train.iloc[val_split:]
+        inner_idx, val_idx = spatial_holdout(self.spatial_keys_.iloc[train_idx], test_size=val_size)
+        X_train_final, X_val = X_train.iloc[inner_idx], X_train.iloc[val_idx]
+        y_train_final, y_val = y_train.iloc[inner_idx], y_train.iloc[val_idx]
+
+        # Fitted on the innermost training split only, then applied outward.
+        self.fit_preprocessor(X_train_final)
+        X_train_final = self.apply_preprocessor(X_train_final)
+        X_val = self.apply_preprocessor(X_val)
+        X_test = self.apply_preprocessor(X_test)
 
         logger.info(f"Data split: train={len(X_train_final)}, val={len(X_val)}, test={len(X_test)}")
 

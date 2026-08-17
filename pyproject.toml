@@ -57,6 +57,16 @@ dev = [
     "responses>=0.25.0",
     "factory-boy>=3.3.0",
 ]
+# Research notebooks in research/ are stored as .py (percent format) and paired to
+# .ipynb with jupytext, so diffs stay readable.
+notebooks = [
+    "jupytext>=1.16",
+    "nbformat>=5.10",
+    "nbclient>=0.10",
+    "ipykernel>=6.29",
+    "matplotlib>=3.8",
+    "shap>=0.45",
+]
 
 [tool.ruff]
 target-version = "py312"
@@ -67,6 +77,10 @@ select = ["E", "F", "I", "N", "W", "UP", "B", "SIM"]
 ignore = ["B008"]
 
 [tool.ruff.lint.per-file-ignores]
+# scikit-learn's transformer API names the design matrix `X`.
+"**/ml/evaluation/features.py" = ["N803"]
+"**/ml/evaluation/harness.py" = ["N806"]
+"**/ml/serving/valuation_model.py" = ["N806"]
 "**/quality/suites.py" = ["E501"]
 "**/data_quality.py" = ["E501"]
 "**/admin.py" = ["E501"]
@@ -91,3 +105,6 @@ target-version = ["py312"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+markers = [
+    "integration: needs a populated database (deselect with '-m \"not integration\"')",
+]
