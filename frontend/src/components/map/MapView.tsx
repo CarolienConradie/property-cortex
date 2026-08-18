@@ -8,7 +8,7 @@ import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { amenityRgb } from "@/lib/amenities";
 
-const MAP_STYLE: StyleSpecification = {
+export const MAP_STYLE: StyleSpecification = {
   version: 8,
   sources: {
     carto: {

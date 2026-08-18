@@ -12,7 +12,7 @@ from app.infrastructure.db.models.geography import (
 from app.infrastructure.db.models.property import Property, PropertyValuation
 from fastapi import APIRouter, Depends, Query
 from geoalchemy2 import functions as geo_func
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 router = APIRouter()
@@ -317,5 +317,70 @@ async def get_suburb_boundaries(
                 "geometry": json.loads(s.geojson) if s.geojson else None,
             }
             for s in suburbs
+        ],
+    }
+
+
+@router.get("/coverage")
+async def get_municipality_coverage(db: Session = Depends(get_db)):
+    """
+    The data footprint of each municipality, with its value distribution.
+
+    The polygon is a concave hull of the properties we actually hold — it is the
+    area this project covers, NOT an official municipal boundary, and the two are
+    not the same thing. Median values differ roughly sevenfold across these four
+    towns, which is why municipality is one of the model's strongest features.
+    """
+    rows = (
+        db.execute(
+            text(
+                """
+            SELECT
+                replace(v.source, 'valuation_roll_', '') AS municipality,
+                count(*) AS properties,
+                round(min(v.market_value)) AS min_value,
+                round(percentile_cont(0.5) WITHIN GROUP (ORDER BY v.market_value)) AS median_value,
+                round(max(v.market_value)) AS max_value,
+                max(v.roll_year) AS roll_year,
+                round((st_area(st_convexhull(st_collect(p.location))::geography) / 1e6)::numeric)
+                    AS area_km2,
+                st_y(st_centroid(st_collect(p.location))) AS centre_lat,
+                st_x(st_centroid(st_collect(p.location))) AS centre_lng,
+                st_asgeojson(
+                    st_simplify(
+                        st_concavehull(st_collect(p.location), 0.85),
+                        0.002
+                    )
+                ) AS hull
+            FROM properties p
+            JOIN property_valuations v ON v.property_id = p.id
+            WHERE v.source LIKE 'valuation_roll_%'
+            GROUP BY 1
+            ORDER BY 2 DESC
+            """
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": json.loads(r["hull"]) if r["hull"] else None,
+                "properties": {
+                    "municipality": r["municipality"],
+                    "properties_count": r["properties"],
+                    "min_value": float(r["min_value"]),
+                    "median_value": float(r["median_value"]),
+                    "max_value": float(r["max_value"]),
+                    "roll_year": r["roll_year"],
+                    "area_km2": float(r["area_km2"]) if r["area_km2"] else None,
+                    "centre": [float(r["centre_lng"]), float(r["centre_lat"])],
+                },
+            }
+            for r in rows
         ],
     }

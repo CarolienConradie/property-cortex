@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { apiFetch } from "@/lib/utils";
+import CoverageMap from "@/components/map/CoverageMap";
 import { ChartSkeleton, StatCardSkeleton } from "@/components/ui/Skeleton";
 
 interface CrossValidationRow {
@@ -243,6 +244,8 @@ export default function ModelEvaluation() {
           </p>
         </div>
       </section>
+
+      <CoverageMap />
 
       {/* Comparison table */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">

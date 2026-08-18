@@ -42,20 +42,34 @@ export default function PropertySearch() {
   const [propertyType, setPropertyType] = useState("");
   const [minBedrooms, setMinBedrooms] = useState(0);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 24;
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const params = new URLSearchParams({ page: "1", page_size: "20", min_bedrooms: String(minBedrooms) });
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(PAGE_SIZE),
+    min_bedrooms: String(minBedrooms),
+  });
   if (debouncedQuery) params.set("q", debouncedQuery);
   if (propertyType) params.set("property_type", propertyType);
 
   const { data, isLoading } = useQuery<SearchResponse>({
-    queryKey: ["property-search", debouncedQuery, propertyType, minBedrooms],
+    queryKey: ["property-search", debouncedQuery, propertyType, minBedrooms, page],
     queryFn: () => apiFetch(`/properties/search?${params}`),
+    placeholderData: (previous) => previous,
   });
+
+  // Any filter change invalidates the current page number.
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedQuery, propertyType, minBedrooms]);
+
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -63,7 +77,8 @@ export default function PropertySearch() {
         <div>
           <h1 className="text-2xl font-bold text-white">Property Search</h1>
           <p className="text-surface-400 text-sm mt-1">
-            Search across {data?.total ?? 0} properties in our database
+            Search across {(data?.total ?? 0).toLocaleString()} properties — every one a real
+            municipal valuation
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -202,6 +217,35 @@ export default function PropertySearch() {
           ))
         )}
       </div>
+
+      {data && data.total > PAGE_SIZE && (
+        <div className="flex items-center justify-between gap-4 pt-2">
+          <p className="text-xs text-surface-500">
+            Showing {((page - 1) * PAGE_SIZE + 1).toLocaleString()}–
+            {Math.min(page * PAGE_SIZE, data.total).toLocaleString()} of{" "}
+            {data.total.toLocaleString()}
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page === 1}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-surface-700 text-surface-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-800 transition-colors"
+            >
+              Previous
+            </button>
+            <span className="text-xs text-surface-400 font-mono">
+              {page} / {totalPages.toLocaleString()}
+            </span>
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-surface-700 text-surface-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-800 transition-colors"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
