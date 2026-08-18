@@ -30,6 +30,7 @@ from ..evaluation.features import NeighbourhoodPriceEncoder
 from ..evaluation.harness import (
     AMENITY_FEATURES,
     CATEGORICAL_FEATURES,
+    ENVIRONMENT_FEATURES,
     NUMERIC_FEATURES,
     _design_matrix,
     add_derived_features,
@@ -70,10 +71,14 @@ SINGLE_PROPERTY_QUERY = text(
         af.dist_community_m,
         af.nearest_amenity_m,
         af.amenity_count_1km,
-        af.amenity_count_2km
+        af.amenity_count_2km,
+        ef.dist_coast_m,
+        ef.elevation_m,
+        ef.terrain_roughness_m
     FROM properties p
     INNER JOIN property_valuations v ON v.property_id = p.id
     LEFT JOIN property_amenity_features af ON af.property_id = p.id
+    LEFT JOIN property_environment_features ef ON ef.property_id = p.id
     WHERE p.id = :property_id
       AND v.source LIKE 'valuation_roll_%'
     ORDER BY v.valuation_date DESC
@@ -130,7 +135,9 @@ class ValuationModel:
         upper_model = _fit("quantile", UPPER_QUANTILE)
 
         return cls(
-            amenity_medians={c: float(df[c].median()) for c in AMENITY_FEATURES if c in df},
+            amenity_medians={
+                c: float(df[c].median()) for c in AMENITY_FEATURES + ENVIRONMENT_FEATURES if c in df
+            },
             median_model=median_model,
             lower_model=lower_model,
             upper_model=upper_model,
@@ -166,7 +173,7 @@ class ValuationModel:
         df = add_derived_features(df)
         # A property with no amenity features yet (the table is built by a script)
         # falls back to the medians the model was fitted on.
-        for column in AMENITY_FEATURES:
+        for column in AMENITY_FEATURES + ENVIRONMENT_FEATURES:
             if df[column].isna().all():
                 df[column] = self.amenity_medians.get(column, 0.0)
         return df

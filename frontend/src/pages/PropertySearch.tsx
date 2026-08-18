@@ -40,7 +40,6 @@ export default function PropertySearch() {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [propertyType, setPropertyType] = useState("");
-  const [minBedrooms, setMinBedrooms] = useState(0);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 24;
@@ -53,13 +52,12 @@ export default function PropertySearch() {
   const params = new URLSearchParams({
     page: String(page),
     page_size: String(PAGE_SIZE),
-    min_bedrooms: String(minBedrooms),
   });
   if (debouncedQuery) params.set("q", debouncedQuery);
   if (propertyType) params.set("property_type", propertyType);
 
   const { data, isLoading } = useQuery<SearchResponse>({
-    queryKey: ["property-search", debouncedQuery, propertyType, minBedrooms, page],
+    queryKey: ["property-search", debouncedQuery, propertyType, page],
     queryFn: () => apiFetch(`/properties/search?${params}`),
     placeholderData: (previous) => previous,
   });
@@ -67,7 +65,7 @@ export default function PropertySearch() {
   // Any filter change invalidates the current page number.
   useEffect(() => {
     setPage(1);
-  }, [debouncedQuery, propertyType, minBedrooms]);
+  }, [debouncedQuery, propertyType]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
@@ -119,18 +117,6 @@ export default function PropertySearch() {
             <option value="apartment">Apartment</option>
             <option value="townhouse">Townhouse</option>
             <option value="vacant_land">Vacant Land</option>
-          </select>
-          <select
-            value={minBedrooms}
-            onChange={(e) => setMinBedrooms(Number(e.target.value))}
-            className="input-field w-36"
-          >
-            <option value={0}>Any Bedrooms</option>
-            <option value={1}>1+ Bed</option>
-            <option value={2}>2+ Beds</option>
-            <option value={3}>3+ Beds</option>
-            <option value={4}>4+ Beds</option>
-            <option value={5}>5+ Beds</option>
           </select>
           <button className="btn-secondary">
             <SlidersHorizontal className="w-4 h-4" />

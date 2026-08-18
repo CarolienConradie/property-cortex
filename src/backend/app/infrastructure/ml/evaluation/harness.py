@@ -46,11 +46,15 @@ TRAINING_QUERY = text(
         af.dist_community_m,
         af.nearest_amenity_m,
         af.amenity_count_1km,
-        af.amenity_count_2km
+        af.amenity_count_2km,
+        ef.dist_coast_m,
+        ef.elevation_m,
+        ef.terrain_roughness_m
     FROM properties p
     INNER JOIN property_valuations v ON v.property_id = p.id
     -- LEFT so the model still trains if amenity features have not been built.
     LEFT JOIN property_amenity_features af ON af.property_id = p.id
+    LEFT JOIN property_environment_features ef ON ef.property_id = p.id
     WHERE v.source LIKE 'valuation_roll_%'
       AND v.market_value > 0
       AND p.h3_8 IS NOT NULL
@@ -83,7 +87,18 @@ AMENITY_FEATURES = [
 # in-town score unchanged within fold noise. Amenity distances carry the same
 # "where is this" information in a form that transfers — 500m from a school
 # means the same thing in Oudtshoorn and in Caledon.
-NUMERIC_FEATURES = ["log_erf_size", *AMENITY_FEATURES]
+# Physical geography. Distance to coast is the one the coverage map argued for:
+# average distance to the sea ranks the four municipalities in exactly reverse
+# order of their median value, from 2.5 km (Mossel Bay, R885k) to 65 km
+# (Theewaterskloof, R125k). Unlike the `municipality` categorical, a distance can
+# transfer to a fifth town.
+ENVIRONMENT_FEATURES = [
+    "log_dist_coast_m",
+    "elevation_m",
+    "terrain_roughness_m",
+]
+
+NUMERIC_FEATURES = ["log_erf_size", *AMENITY_FEATURES, *ENVIRONMENT_FEATURES]
 CATEGORICAL_FEATURES = ["property_type", "category", "municipality"]
 
 
@@ -130,7 +145,7 @@ def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
     their effect is multiplicative — 100m vs 200m from a school matters far more
     than 8km vs 8.1km — so they are log-scaled.
     """
-    for column in AMENITY_FEATURES:
+    for column in AMENITY_FEATURES + ENVIRONMENT_FEATURES:
         if column.startswith("log_"):
             raw = column[4:]
             df[column] = np.log1p(df[raw].astype(float)) if raw in df else np.nan
@@ -156,7 +171,8 @@ def load_evaluation_frame(db: Session) -> pd.DataFrame:
     df["municipality"] = df["municipality"].astype("category")
 
     df = add_derived_features(df)
-    df[AMENITY_FEATURES] = df[AMENITY_FEATURES].fillna(df[AMENITY_FEATURES].median())
+    derived = AMENITY_FEATURES + ENVIRONMENT_FEATURES
+    df[derived] = df[derived].fillna(df[derived].median())
 
     logger.info("Loaded %d real valuations across %d towns", len(df), df["municipality"].nunique())
     return df.reset_index(drop=True)

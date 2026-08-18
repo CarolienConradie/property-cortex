@@ -22,7 +22,15 @@ class Property(Base):
     __tablename__ = "properties"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    sg_code_21: Mapped[str] = mapped_column(String(21), unique=True, nullable=False)
+    # The source's unique identifier for the property. Named for the South
+    # African Surveyor General code it originally held; other countries key
+    # differently (a UK Land Registry transaction is a GUID), so it is sized for
+    # any source-scoped id rather than for SG codes alone.
+    sg_code_21: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    # ISO-3166 alpha-2. The platform is multi-country: South African properties
+    # are keyed by SG code, UK ones by a Land Registry transaction id, and every
+    # market-scoped query filters on this column.
+    country_code: Mapped[str] = mapped_column(String(2), nullable=False, default="ZA")
     street_code: Mapped[str | None] = mapped_column(ForeignKey("streets.code"))
     suburb_code: Mapped[str | None] = mapped_column(ForeignKey("suburbs.code"), index=True)
     property_type: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -68,6 +76,7 @@ class Property(Base):
         Index("idx_properties_sg_code", "sg_code_21", unique=True),
         Index("idx_properties_location", "location", postgresql_using="gist"),
         Index("idx_properties_h3_8", "h3_8"),
+        Index("idx_properties_country", "country_code"),
         Index("idx_properties_type", "property_type"),
         Index("idx_properties_bedrooms", "bedrooms"),
     )
