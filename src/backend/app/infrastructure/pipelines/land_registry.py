@@ -1,0 +1,301 @@
+"""
+UK ingest: HM Land Registry Price Paid Data.
+
+South Africa's valuation rolls hit a hard ceiling — they publish land extent and
+use category and nothing else, so the model has no floor area, no room count and
+no build year to work with, and no free source of transaction prices exists. The
+UK publishes both halves openly:
+
+  Price Paid   every residential sale in England & Wales since 1995, free bulk
+               CSV under the Open Government Licence
+  EPC register floor area, rooms, build year (a separate ingest, not this one)
+
+Two things differ from the South African pipeline and matter for interpretation:
+
+1. The target is a **sale price**, not a municipal valuation. These are different
+   quantities and their accuracy numbers are not comparable like for like.
+2. Price Paid carries no coordinates, only postcodes, so positions come from
+   postcodes.io rather than from the source itself.
+
+    PYTHONPATH=src/backend python scripts/load_land_registry.py
+"""
+
+import csv
+import logging
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any
+
+import h3
+import httpx
+import polars as pl
+from app.infrastructure.db.models.property import Property, PropertyValuation
+from app.infrastructure.pipelines.base import BasePipeline
+from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
+
+COUNTRY_CODE = "GB"
+
+PRICE_PAID_URL = (
+    "http://prod.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com/pp-2024.csv"
+)
+DEFAULT_CSV = Path("data/raw/uk/pp-2024.csv")
+
+POSTCODES_IO_BULK = "https://api.postcodes.io/postcodes"
+POSTCODE_BATCH = 100
+
+# Six districts chosen for spread rather than convenience. Coastal appears at
+# BOTH ends of the price range — Brighton is the dearest and Blackpool the
+# cheapest — so distance to coast cannot trivially work here the way it does in
+# the Western Cape, where the ranking was monotonic. That is the point: a feature
+# that only works because of one region's geography is not a feature.
+DISTRICTS = {
+    "BRIGHTON AND HOVE": "coastal",
+    "BOURNEMOUTH, CHRISTCHURCH AND POOLE": "coastal",
+    "YORK": "inland",
+    "CORNWALL": "coastal",
+    "CITY OF KINGSTON UPON HULL": "estuary",
+    "BLACKPOOL": "coastal",
+}
+
+# Price Paid is published without a header row; these are its columns in order.
+COLUMNS = [
+    "transaction_id",
+    "price",
+    "date_of_transfer",
+    "postcode",
+    "property_type",
+    "old_new",
+    "duration",
+    "paon",
+    "saon",
+    "street",
+    "locality",
+    "town_city",
+    "district",
+    "county",
+    "ppd_category",
+    "record_status",
+]
+
+PROPERTY_TYPES = {
+    "D": "house",  # detached
+    "S": "house",  # semi-detached
+    "T": "house",  # terraced
+    "F": "apartment",  # flat / maisonette
+    "O": "other",
+}
+
+H3_RESOLUTIONS = (8, 9, 10)
+
+# Price Paid includes some non-market transfers; category B covers repossessions,
+# buy-to-lets and transfers not at full market value, which would teach the model
+# the wrong relationship.
+MARKET_CATEGORY = "A"
+
+
+class LandRegistryPipeline(BasePipeline):
+    quality_suites = ["valuation"]
+
+    """Load UK residential sale prices, geocoded by postcode."""
+
+    def __init__(self, db: Session, csv_path: Path | None = None, year: int = 2024):
+        super().__init__(db)
+        self.csv_path = Path(csv_path) if csv_path else DEFAULT_CSV
+        self.year = year
+        self.stats: dict[str, int] = {}
+        self.http_client = httpx.Client(timeout=60.0)
+
+    @property
+    def source_tag(self) -> str:
+        return f"land_registry_{self.year}"
+
+    # ------------------------------------------------------------------ extract
+
+    def extract(self) -> list[dict]:
+        if not self.csv_path.exists():
+            raise FileNotFoundError(
+                f"{self.csv_path} not found. Download it first:\n  curl -L -o {self.csv_path} "
+                f"{PRICE_PAID_URL}"
+            )
+
+        logger.info("reading %s...", self.csv_path)
+        rows: list[dict] = []
+        skipped_district = skipped_category = 0
+        with self.csv_path.open(newline="", encoding="utf-8", errors="replace") as handle:
+            for raw in csv.reader(handle):
+                if len(raw) < len(COLUMNS):
+                    continue
+                record = dict(zip(COLUMNS, raw, strict=False))
+                if record["district"] not in DISTRICTS:
+                    skipped_district += 1
+                    continue
+                if record["ppd_category"] != MARKET_CATEGORY:
+                    skipped_category += 1
+                    continue
+                rows.append(record)
+
+        logger.info(
+            "  %d sales in scope (%d outside chosen districts, %d non-market transfers)",
+            len(rows),
+            skipped_district,
+            skipped_category,
+        )
+        return rows
+
+    # ---------------------------------------------------------------- geocoding
+
+    def geocode(self, postcodes: list[str]) -> dict[str, tuple[float, float]]:
+        """
+        Resolve postcodes to coordinates via postcodes.io.
+
+        Price Paid ships no coordinates. Postcodes are resolved once each rather
+        than once per sale — a postcode covers a handful of addresses, so this
+        turns ~31,000 lookups into a few thousand.
+        """
+        located: dict[str, tuple[float, float]] = {}
+        unique = sorted({p for p in postcodes if p})
+        logger.info("geocoding %d distinct postcodes...", len(unique))
+
+        for start in range(0, len(unique), POSTCODE_BATCH):
+            chunk = unique[start : start + POSTCODE_BATCH]
+            try:
+                response = self.http_client.post(POSTCODES_IO_BULK, json={"postcodes": chunk})
+                response.raise_for_status()
+                for item in response.json().get("result", []):
+                    result = item.get("result")
+                    if result and result.get("latitude") is not None:
+                        located[item["query"]] = (result["longitude"], result["latitude"])
+            except Exception as exc:
+                logger.warning("  batch at %d failed: %s", start, str(exc)[:80])
+            if start and start % 2000 == 0:
+                logger.info("  %d / %d", start, len(unique))
+
+        logger.info("  resolved %d / %d postcodes", len(located), len(unique))
+        return located
+
+    # ---------------------------------------------------------------- transform
+
+    def transform(self, raw: list[dict]) -> pl.DataFrame:
+        located = self.geocode([r["postcode"] for r in raw])
+
+        stats = dict.fromkeys(("no_postcode", "not_geocoded", "no_price"), 0)
+        rows: list[dict[str, Any]] = []
+
+        for record in raw:
+            postcode = record["postcode"].strip()
+            if not postcode:
+                stats["no_postcode"] += 1
+                continue
+            point = located.get(postcode)
+            if not point:
+                stats["not_geocoded"] += 1
+                continue
+
+            price = self._safe_decimal(record["price"])
+            if not price or price <= 0:
+                stats["no_price"] += 1
+                continue
+
+            lon, lat = point
+            rows.append(
+                {
+                    # Land Registry transaction ids are GUIDs, which is why
+                    # properties.sg_code_21 was widened to 64 characters.
+                    "sg_code_21": record["transaction_id"].strip("{}")[:64],
+                    "property_type": PROPERTY_TYPES.get(record["property_type"], "other"),
+                    "latitude": Decimal(str(round(lat, 7))),
+                    "longitude": Decimal(str(round(lon, 7))),
+                    "location_accuracy": "postcode_centroid",
+                    "erf_size_sq_m": None,  # Price Paid carries no land extent
+                    "market_value": price,
+                    "category": record["district"][:50],
+                    "erf_number": (record["paon"] or "")[:50] or None,
+                    "valuation_date": self._parse_date(record["date_of_transfer"]),
+                    **{f"h3_{r}": h3.latlng_to_cell(lat, lon, r) for r in H3_RESOLUTIONS},
+                }
+            )
+
+        self.stats = stats
+        df = pl.DataFrame(rows)
+        if df.height:
+            # One postcode covers several addresses, so two sales can share a
+            # position; the transaction id still makes each row unique.
+            df = df.unique(subset=["sg_code_21"], keep="first")
+
+        logger.info(
+            "transformed %d sales (dropped: %d no postcode, %d not geocoded, %d no price)",
+            df.height,
+            stats["no_postcode"],
+            stats["not_geocoded"],
+            stats["no_price"],
+        )
+        return df
+
+    def _parse_date(self, value: str) -> date:
+        try:
+            return datetime.strptime(value.split(" ")[0], "%Y-%m-%d").date()
+        except (ValueError, AttributeError):
+            return date(self.year, 7, 1)
+
+    def _safe_decimal(self, value: Any) -> Decimal | None:
+        try:
+            return Decimal(str(value).replace(",", "").strip())
+        except (ValueError, TypeError, InvalidOperation):
+            return None
+
+    # --------------------------------------------------------------------- load
+
+    def load(self, df: pl.DataFrame) -> int:
+        if df.height == 0:
+            logger.warning("no UK sales to load")
+            return 0
+
+        existing = {
+            code
+            for (code,) in self.db.query(Property.sg_code_21)
+            .filter(Property.country_code == COUNTRY_CODE)
+            .all()
+        }
+
+        count = 0
+        for row in df.iter_rows(named=True):
+            if row["sg_code_21"] in existing:
+                continue
+            prop = Property(
+                sg_code_21=row["sg_code_21"],
+                country_code=COUNTRY_CODE,
+                property_type=row["property_type"],
+                erf_number=row["erf_number"],
+                latitude=row["latitude"],
+                longitude=row["longitude"],
+                location=f"SRID=4326;POINT({row['longitude']} {row['latitude']})",
+                location_accuracy=row["location_accuracy"],
+                h3_8=row["h3_8"],
+                h3_9=row["h3_9"],
+                h3_10=row["h3_10"],
+                erf_size_sq_m=row["erf_size_sq_m"],
+            )
+            self.db.add(prop)
+            self.db.flush()
+            self.db.add(
+                PropertyValuation(
+                    property_id=prop.id,
+                    valuation_date=row["valuation_date"],
+                    market_value=row["market_value"],
+                    source=self.source_tag,
+                    roll_year=self.year,
+                    category=row["category"],
+                )
+            )
+            existing.add(row["sg_code_21"])
+            count += 1
+            if count % 5000 == 0:
+                self.db.commit()
+                logger.info("  loaded %d...", count)
+
+        self.db.commit()
+        logger.info("loaded %d UK sales", count)
+        return count

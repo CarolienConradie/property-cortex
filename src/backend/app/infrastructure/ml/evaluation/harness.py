@@ -21,9 +21,30 @@ from .splits import cross_town_splits, random_kfold, spatial_block_kfold
 
 logger = logging.getLogger(__name__)
 
-# Only real municipal roll data is eligible; see ensemble.REAL_VALUATION_SOURCE_PREFIX.
-TRAINING_QUERY = text(
-    """
+# Eligible target sources, per country. Anything not listed here — notably the
+# synthetic rows written by scripts/seed.py — can never reach the model.
+#
+# The two countries' targets are DIFFERENT QUANTITIES: South Africa's is a
+# municipal valuation (a mass-appraisal estimate for rating), the UK's is an
+# actual sale price. Their accuracy numbers are not comparable like for like,
+# which is why evaluation is always scoped to one country at a time.
+COUNTRY_SOURCES = {
+    "ZA": "valuation_roll_%",
+    "GB": "land_registry_%",
+}
+
+# Which column identifies the region that cross-region CV holds out. South
+# African rows carry one source per municipality, so the source names the region;
+# UK rows all share one source (a Price Paid vintage) and carry the district in
+# `category` instead. Getting this wrong collapses every UK row into a single
+# region and silently makes cross-region CV impossible.
+COUNTRY_REGION_SQL = {
+    "ZA": "replace(v.source, 'valuation_roll_', '')",
+    "GB": "lower(v.category)",
+}
+DEFAULT_COUNTRY = "ZA"
+
+TRAINING_QUERY_TEMPLATE = """
     SELECT
         p.id AS property_id,
         p.property_type,
@@ -34,7 +55,7 @@ TRAINING_QUERY = text(
         p.location_accuracy,
         v.category,
         v.market_value,
-        replace(v.source, 'valuation_roll_', '') AS municipality,
+        {region_sql} AS municipality,
         af.dist_education_m,
         af.dist_health_m,
         af.dist_retail_m,
@@ -55,12 +76,12 @@ TRAINING_QUERY = text(
     -- LEFT so the model still trains if amenity features have not been built.
     LEFT JOIN property_amenity_features af ON af.property_id = p.id
     LEFT JOIN property_environment_features ef ON ef.property_id = p.id
-    WHERE v.source LIKE 'valuation_roll_%'
+    WHERE p.country_code = :country
+      AND v.source LIKE :source_pattern
       AND v.market_value > 0
       AND p.h3_8 IS NOT NULL
     ORDER BY p.id
-    """
-)
+"""
 
 # Distances to OpenStreetMap amenities. These carry no leakage risk: they are
 # derived from geography rather than from the target, so a property's values are
@@ -156,10 +177,19 @@ def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def load_evaluation_frame(db: Session) -> pd.DataFrame:
-    df = pd.read_sql(TRAINING_QUERY, db.bind)
+def load_evaluation_frame(db: Session, country: str = DEFAULT_COUNTRY) -> pd.DataFrame:
+    if country not in COUNTRY_SOURCES:
+        raise ValueError(f"Unknown country '{country}'. Known: {sorted(COUNTRY_SOURCES)}")
+    query = text(TRAINING_QUERY_TEMPLATE.format(region_sql=COUNTRY_REGION_SQL[country]))
+    df = pd.read_sql(
+        query,
+        db.bind,
+        params={"country": country, "source_pattern": COUNTRY_SOURCES[country]},
+    )
     if df.empty:
-        raise ValueError("No real valuations found. Run the valuation_roll_* pipelines first.")
+        raise ValueError(
+            f"No eligible rows for country '{country}'. Run that country's ingest first."
+        )
     df["market_value"] = df["market_value"].astype(float)
     df["erf_size_sq_m"] = df["erf_size_sq_m"].astype(float)
     # Values span R500 to R209m, so the model is fitted in log space; a 10%
@@ -174,7 +204,9 @@ def load_evaluation_frame(db: Session) -> pd.DataFrame:
     derived = AMENITY_FEATURES + ENVIRONMENT_FEATURES
     df[derived] = df[derived].fillna(df[derived].median())
 
-    logger.info("Loaded %d real valuations across %d towns", len(df), df["municipality"].nunique())
+    logger.info(
+        "Loaded %d %s rows across %d regions", len(df), country, df["municipality"].nunique()
+    )
     return df.reset_index(drop=True)
 
 
@@ -314,7 +346,11 @@ def quantile_intervals(
 
 
 def run_evaluation(
-    db: Session, n_splits: int = 5, seed: int = 42, df: pd.DataFrame | None = None
+    db: Session,
+    n_splits: int = 5,
+    seed: int = 42,
+    df: pd.DataFrame | None = None,
+    country: str = DEFAULT_COUNTRY,
 ) -> tuple[EvaluationReport, pd.DataFrame]:
     """
     Score the same model under each split strategy.
@@ -323,7 +359,7 @@ def run_evaluation(
     the loaded data for residual analysis without a second query.
     """
     if df is None:
-        df = load_evaluation_frame(db)
+        df = load_evaluation_frame(db, country=country)
 
     report = EvaluationReport()
     strategies = {
