@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-08-17T13:48:31.266878+00:00",
+  "generated_at": "2026-08-18T06:57:10.804951+00:00",
   "dataset": {
     "valuations": 34948,
     "municipalities": [
@@ -49,10 +49,10 @@
       "index": 3,
       "model": "lightgbm",
       "strategy": "cross_town",
-      "r2": -2.1941,
-      "r2_sd": 1.0606,
-      "mae_log": 2.1672,
-      "median_ape": 4.2517,
+      "r2": -0.4839,
+      "r2_sd": 0.3668,
+      "mae_log": 1.3939,
+      "median_ape": 1.6231,
       "n_test": 34948,
       "folds": 2
     },
@@ -60,10 +60,10 @@
       "index": 4,
       "model": "lightgbm",
       "strategy": "random_kfold",
-      "r2": 0.8531,
-      "r2_sd": 0.0088,
-      "mae_log": 0.3236,
-      "median_ape": 0.1927,
+      "r2": 0.8604,
+      "r2_sd": 0.0089,
+      "mae_log": 0.3042,
+      "median_ape": 0.1736,
       "n_test": 34948,
       "folds": 5
     },
@@ -71,10 +71,10 @@
       "index": 5,
       "model": "lightgbm",
       "strategy": "spatial_block",
-      "r2": 0.4504,
-      "r2_sd": 0.1492,
-      "mae_log": 0.8072,
-      "median_ape": 0.7003,
+      "r2": 0.4694,
+      "r2_sd": 0.2447,
+      "mae_log": 0.8231,
+      "median_ape": 0.6777,
       "n_test": 34948,
       "folds": 5
     },
@@ -82,75 +82,78 @@
       "index": 6,
       "model": "lightgbm_leaky_features",
       "strategy": "random_kfold",
-      "r2": 0.8855,
-      "r2_sd": 0.0071,
-      "mae_log": 0.2765,
-      "median_ape": 0.1614,
+      "r2": 0.8869,
+      "r2_sd": 0.0087,
+      "mae_log": 0.2692,
+      "median_ape": 0.1519,
       "n_test": 34948,
       "folds": 5
     }
   ],
-  "coordinate_ablation": [
+  "feature_ablation": [
     {
       "strategy": "random_kfold",
-      "with_coordinates": 0.8531,
-      "without_coordinates": 0.8217
+      "current": 0.8604,
+      "without_amenities": 0.8531,
+      "with_raw_coordinates": 0.8641
     },
     {
       "strategy": "spatial_block",
-      "with_coordinates": 0.4504,
-      "without_coordinates": 0.4388
+      "current": 0.4694,
+      "without_amenities": 0.4504,
+      "with_raw_coordinates": 0.4301
     },
     {
       "strategy": "cross_town",
-      "with_coordinates": -2.1941,
-      "without_coordinates": -0.7568
+      "current": -0.4839,
+      "without_amenities": -2.1941,
+      "with_raw_coordinates": -0.81
     }
   ],
   "residuals": {
-    "overall_median_pct_error": 0.711,
+    "overall_median_pct_error": 0.6329,
     "by_property_type": [
       {
         "property_type": "house",
         "n": 30252,
         "median_value": 225000.0,
-        "median_pct_error": 0.7051,
-        "median_residual": 0.3342
+        "median_pct_error": 0.6249,
+        "median_residual": 0.2718
       },
       {
         "property_type": "vacant_land",
         "n": 1725,
         "median_value": 40000.0,
-        "median_pct_error": 0.8876,
-        "median_residual": 0.4909
+        "median_pct_error": 0.6986,
+        "median_residual": 0.1541
       },
       {
         "property_type": "commercial",
         "n": 1033,
         "median_value": 1166000.0,
-        "median_pct_error": 0.5327,
-        "median_residual": -0.0689
+        "median_pct_error": 0.524,
+        "median_residual": -0.2579
       },
       {
         "property_type": "farm",
         "n": 947,
         "median_value": 2229500.0,
-        "median_pct_error": 0.8976,
-        "median_residual": -0.9673
+        "median_pct_error": 0.9004,
+        "median_residual": -0.7602
       },
       {
         "property_type": "other",
         "n": 769,
         "median_value": 908000.0,
-        "median_pct_error": 0.7084,
-        "median_residual": 0.1237
+        "median_pct_error": 0.6314,
+        "median_residual": -0.1617
       },
       {
         "property_type": "industrial",
         "n": 222,
         "median_value": 1201000.0,
-        "median_pct_error": 0.5301,
-        "median_residual": -0.1886
+        "median_pct_error": 0.4754,
+        "median_residual": -0.1913
       }
     ],
     "by_value_decile": [
@@ -159,98 +162,98 @@
         "n": 3519,
         "lowest": 500.0,
         "highest": 37500.0,
-        "median_pct_error": 1.0636,
-        "median_residual": 0.7245
+        "median_pct_error": 2.1185,
+        "median_residual": 1.1374
       },
       {
         "value_decile": 1,
         "n": 3500,
         "lowest": 38000.0,
         "highest": 69000.0,
-        "median_pct_error": 1.0485,
-        "median_residual": 0.7171
+        "median_pct_error": 1.5111,
+        "median_residual": 0.9207
       },
       {
         "value_decile": 2,
         "n": 3467,
         "lowest": 69500.0,
         "highest": 131000.0,
-        "median_pct_error": 0.6556,
-        "median_residual": 0.3832
+        "median_pct_error": 0.7207,
+        "median_residual": 0.531
       },
       {
         "value_decile": 3,
         "n": 4179,
         "lowest": 131500.0,
         "highest": 170000.0,
-        "median_pct_error": 1.8456,
-        "median_residual": 1.0458
+        "median_pct_error": 0.902,
+        "median_residual": 0.6429
       },
       {
         "value_decile": 4,
         "n": 2849,
         "lowest": 170500.0,
         "highest": 230000.0,
-        "median_pct_error": 1.0974,
-        "median_residual": 0.7407
+        "median_pct_error": 1.1879,
+        "median_residual": 0.7829
       },
       {
         "value_decile": 5,
         "n": 3517,
         "lowest": 230500.0,
         "highest": 324000.0,
-        "median_pct_error": 0.6715,
-        "median_residual": 0.4834
+        "median_pct_error": 0.3628,
+        "median_residual": 0.2806
       },
       {
         "value_decile": 6,
         "n": 3434,
         "lowest": 324500.0,
         "highest": 510500.0,
-        "median_pct_error": 0.4101,
-        "median_residual": 0.2285
+        "median_pct_error": 0.2475,
+        "median_residual": -0.0006
       },
       {
         "value_decile": 7,
         "n": 3498,
         "lowest": 511000.0,
         "highest": 853000.0,
-        "median_pct_error": 0.2988,
-        "median_residual": -0.1215
+        "median_pct_error": 0.3774,
+        "median_residual": -0.2999
       },
       {
         "value_decile": 8,
         "n": 3490,
         "lowest": 853500.0,
         "highest": 1421500.0,
-        "median_pct_error": 0.3173,
-        "median_residual": -0.322
+        "median_pct_error": 0.4948,
+        "median_residual": -0.6357
       },
       {
         "value_decile": 9,
         "n": 3495,
         "lowest": 1422000.0,
         "highest": 208855500.0,
-        "median_pct_error": 0.7164,
-        "median_residual": -1.1534
+        "median_pct_error": 0.7363,
+        "median_residual": -1.3038
       }
     ],
     "by_geocode_accuracy": [
       {
         "location_accuracy": "parcel_centroid",
         "n": 34612,
-        "median_pct_error": 0.707
+        "median_pct_error": 0.6286
       },
       {
         "location_accuracy": "parent_parcel",
         "n": 336,
-        "median_pct_error": 0.9277
+        "median_pct_error": 0.9329
       }
     ]
   },
   "prediction_intervals": {
     "nominal": 0.8,
-    "empirical": 0.5513,
-    "median_width_ratio": 4.257
+    "empirical": 0.5222,
+    "median_width_ratio": 3.944
   }
 }

@@ -43,14 +43,24 @@ def main() -> None:
     report, _ = run_evaluation(db, n_splits=N_SPLITS, df=df)
     results = report.to_frame()
 
-    logger.info("2/5 coordinate ablation")
+    logger.info("2/5 feature-set ablation")
     original = list(harness.NUMERIC_FEATURES)
+    ablations = {}
     try:
-        harness.NUMERIC_FEATURES = ["log_erf_size"]
-        ablated, _ = run_evaluation(db, n_splits=N_SPLITS, df=df)
+        for label, feats in (
+            ("without_amenities", ["log_erf_size", "latitude", "longitude"]),
+            (
+                "with_raw_coordinates",
+                ["log_erf_size", "latitude", "longitude", *harness.AMENITY_FEATURES],
+            ),
+        ):
+            harness.NUMERIC_FEATURES = feats
+            report_ab, _ = run_evaluation(db, n_splits=N_SPLITS, df=df)
+            ablations[label] = (
+                report_ab.to_frame().set_index(["model", "strategy"])["r2"].loc["lightgbm"]
+            )
     finally:
         harness.NUMERIC_FEATURES = original
-    ablated_r2 = ablated.to_frame().set_index(["model", "strategy"])["r2"].loc["lightgbm"]
 
     logger.info("3/5 out-of-fold residuals")
     df["pred_log"] = out_of_fold_predictions(df, n_splits=N_SPLITS)
@@ -106,16 +116,19 @@ def main() -> None:
             "max_value": float(df["market_value"].max()),
         },
         "cross_validation": _records(results.round(4)),
-        "coordinate_ablation": [
+        "feature_ablation": [
             {
                 "strategy": strategy,
-                "with_coordinates": round(
+                "current": round(
                     float(
                         results.set_index(["model", "strategy"]).loc[("lightgbm", strategy), "r2"]
                     ),
                     4,
                 ),
-                "without_coordinates": round(float(ablated_r2.loc[strategy]), 4),
+                **{
+                    label: round(float(series.loc[strategy]), 4)
+                    for label, series in ablations.items()
+                },
             }
             for strategy in ["random_kfold", "spatial_block", "cross_town"]
         ],

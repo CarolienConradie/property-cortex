@@ -13,7 +13,7 @@
 # %% [markdown]
 # # 3 — Where the model fails
 #
-# Notebook 02 established that the honest score is R² ≈ 0.45. This one asks the more
+# Notebook 02 established that the honest score is R² ≈ 0.47. This one asks the more
 # useful question: **which properties does it get wrong, and in which direction?**
 #
 # Every prediction here is out-of-fold under spatial blocking — each row is predicted by
@@ -40,7 +40,7 @@ df["abs_pct_error"] = np.abs(np.expm1(df["residual"]))
 print(f"median absolute percentage error: {df['abs_pct_error'].median():.1%}")
 
 # %% [markdown]
-# **A median error of 71% is poor.** Stating that plainly is the point of this notebook.
+# **A median error of ~63% is poor.** Stating that plainly is the point of this notebook.
 # The model is not fit for valuing an individual property; at best it indicates the
 # broad level of a neighbourhood. The sections below explain where the error concentrates.
 
@@ -121,7 +121,7 @@ df.groupby("location_accuracy", observed=True).agg(
 ).round(3)
 
 # %% [markdown]
-# 93% versus 71%. A small, self-consistent check that the geocoding fallback is genuinely
+# The gap is a small, self-consistent check that the geocoding fallback is genuinely
 # lower quality, and an argument for surfacing location confidence in any application
 # built on this.
 
@@ -194,7 +194,7 @@ importance.round(4)
 #
 # **Not suitable for:** valuing an individual property, supporting a rates objection,
 # lending decisions, or any purpose where a specific number attaches to a specific
-# address. A median error of 71% makes that indefensible.
+# address. A median error of ~63% makes that indefensible.
 #
 # **Defensible for:** comparing broad price levels between neighbourhoods, flagging
 # properties whose roll value sits far from what comparable land would suggest, and
@@ -203,13 +203,12 @@ importance.round(4)
 # **The clearest routes to improvement**, in order of expected value:
 #
 # 1. **More municipalities.** Two towns cannot support cross-town generalisation; the
-#    −2.19 result is as much about n=2 as about the model.
+#    −0.48 result is as much about n=2 as about the model.
 # 2. **Building attributes.** The roll has no floor area, age or condition. Extent alone
 #    cannot separate a cottage from a mansion on the same erf.
-# 3. **Amenity and terrain features** from the OSM pipeline already in this repository.
-# 4. **Drop raw coordinates** in favour of relative geography, so the model has a chance
-#    of transferring (measured in notebook 02).
-# 5. **Quantile regression** for genuine prediction intervals, so the application can
+# 3. **Terrain and travel-time features** — the amenity distances added in this
+#    revision use straight-line distance, not road network travel time.
+# 4. **Quantile regression** for genuine prediction intervals, so the application can
 #    show uncertainty instead of false precision.
 #
 # See [`docs/ml/model-card.md`](../docs/ml/model-card.md) for the formal statement of

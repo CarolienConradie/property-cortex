@@ -15,10 +15,10 @@ valuations — the only thing that changes is how the data is divided:
 
 | Evaluation | R² |
 |---|---|
-| Leaky features + random k-fold | 0.886 |
-| Correct features + random k-fold | 0.853 |
-| **Correct features + spatial blocks** | **0.450** |
-| Correct features + cross-town | −2.194 |
+| Leaky features + random k-fold | 0.887 |
+| Correct features + random k-fold | 0.860 |
+| **Correct features + spatial blocks** | **0.469** |
+| Correct features + cross-town | −0.484 |
 
 ## Running them
 

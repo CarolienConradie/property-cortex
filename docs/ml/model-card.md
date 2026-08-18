@@ -15,8 +15,8 @@ use category, location, and the price level of surrounding properties.
 The headline finding of this work is methodological rather than predictive: **the
 model's apparent accuracy depends almost entirely on how it is evaluated.** Scored
 the way most portfolio projects score models, it looks strong (R² 0.89). Scored
-honestly — holding out whole neighbourhoods — it is mediocre (R² 0.45). Scored
-across towns it is worse than useless (R² −2.19).
+honestly — holding out whole neighbourhoods — it is mediocre (R² 0.47). Scored
+across towns it is worse than useless (R² −0.48).
 
 The honest numbers are the ones reported here.
 
@@ -35,9 +35,9 @@ The honest numbers are the ones reported here.
 - Supporting or contesting a municipal rates objection
 - Lending, insurance, or investment decisions
 - Any municipality other than Oudtshoorn or Theewaterskloof
-- Any use where a 71% median error would cause harm
+- Any use where a 63% median error would cause harm
 
-A median absolute error of **71%** makes individual valuation indefensible. This is
+A median absolute error of **63%** makes individual valuation indefensible. This is
 stated first rather than buried, because it is the single most important fact about
 the model.
 
@@ -59,9 +59,27 @@ Full provenance, including known data defects, is in
 
 ### Features
 
-`log(erf size)`, latitude, longitude, property type, rates category, municipality,
-and a leave-one-out neighbourhood price level (mean log value of the surrounding
-H3 cell, computed from training rows only).
+`log(erf size)`, property type, rates category, municipality, a leave-one-out
+neighbourhood price level (mean log value of the surrounding H3 cell, computed
+from training rows only), and twelve OpenStreetMap amenity features: log distance
+to the nearest education, health, retail, food, recreation, transport, finance,
+safety and community amenity, distance to the nearest of any kind, and counts
+within 1 km and 2 km.
+
+**Raw latitude and longitude are deliberately excluded.** A tree that splits on
+latitude learns nothing transferable when the test town sits at different
+coordinates. Amenity distances carry the same "where is this" information in a
+form that transfers — 500 m from a school means the same thing in both towns.
+
+| Feature set | random k-fold | spatial block | cross-town |
+|---|---:|---:|---:|
+| erf + lat/lon | 0.853 | 0.450 | −2.194 |
+| erf + lat/lon + amenities | 0.864 | 0.430 | −0.810 |
+| **erf + amenities, no lat/lon** | **0.860** | **0.469** | **−0.484** |
+
+The in-town differences are within fold noise (spatial-block SD is 0.15–0.40), so
+the amenity features should **not** be claimed as an accuracy win in-town. The
+cross-town improvement, from −2.194 to −0.484, is large and is the real result.
 
 ### Personal data
 
@@ -79,13 +97,13 @@ neighbourhood encoder change.
 
 | Evaluation | R² | Median abs. error | Interpretation |
 |---|---|---|---|
-| Leaky features + random k-fold | 0.886 | 16% | The number a careless analysis publishes |
-| Correct features + random k-fold | 0.853 | 19% | Still wrong — the split is the larger leak |
-| **Correct features + spatial blocks** | **0.450** | **70%** | **Honest: an unseen neighbourhood** |
-| Correct features + cross-town | −2.194 | 425% | An unseen town |
+| Leaky features + random k-fold | 0.887 | 15% | The number a careless analysis publishes |
+| Correct features + random k-fold | 0.860 | 17% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.469** | **68%** | **Honest: an unseen neighbourhood** |
+| Correct features + cross-town | −0.484 | 162% | An unseen town |
 
 Error figures in this table are averaged across folds. Pooled across all
-out-of-fold predictions, the spatial-block median error is **71%**; that pooled
+out-of-fold predictions, the spatial-block median error is **63%**; that pooled
 figure is the one used in the failure-mode analysis below.
 
 Baselines (cell-median): 0.391 under random k-fold, −0.097 under spatial blocking.
@@ -110,8 +128,8 @@ Measured out-of-fold under spatial blocking. Detail in
 |---|---|
 | **Regression to the mean** — the dominant error | Over-predicts the cheapest decile by ~2×, under-predicts the most expensive by ~3× |
 | **Farms and vacant land** | Median error ~90%; farms systematically under-valued (value depends on water rights and improvements the roll does not publish) |
-| **Approximate geocoding** | The 336 properties placed at a parent parcel's centroid have 93% median error vs 71% overall |
-| **No cross-town transfer** | R² −2.19. Partly genuine distribution shift, partly raw coordinates: dropping lat/lon lifts cross-town R² to −0.757 at a cost of only 0.011 on spatial-block R² |
+| **Approximate geocoding** | The 336 properties placed at a parent parcel's centroid are measurably worse than the ~63% overall median error |
+| **Weak cross-town transfer** | R² −0.484, still worse than predicting the mean. Down from −2.194 once raw coordinates were replaced by amenity distances; the remainder is genuine distribution shift between a 2023 Karoo roll and a 2018 Overberg one |
 | **Spatially clustered residuals** | Whole pockets biased in one direction — the signature of the autocorrelation that makes random k-fold dishonest |
 
 ---
@@ -119,16 +137,19 @@ Measured out-of-fold under spatial blocking. Detail in
 ## Limitations
 
 1. **Two municipalities.** Cross-town results are as much about n=2 as about the model.
-2. **One roll year per town.** No temporal holdout is possible, so nothing here
+2. **Amenity coverage is OpenStreetMap's.** Rural and township areas are
+   systematically under-mapped in OSM, so a large "distance to nearest school"
+   can mean no school nearby or simply no mapped school. This is not measured.
+3. **One roll year per town.** No temporal holdout is possible, so nothing here
    measures how the model ages. This was a planned part of the analysis that the
    data could not support.
-3. **No building attributes.** The rolls carry land extent and use category only —
+4. **No building attributes.** The rolls carry land extent and use category only —
    no floor area, age, or condition. Extent alone cannot separate a cottage from a
    mansion on the same erf.
-4. **Municipal values are not market prices.** A roll value is an administrative
+5. **Municipal values are not market prices.** A roll value is an administrative
    estimate for rating, produced on a mass-valuation basis. It correlates with
    market price but is not the same quantity.
-5. **Valuation dates differ** between the two towns (2023 vs 2018/19), which
+6. **Valuation dates differ** between the two towns (2023 vs 2018/19), which
    confounds part of the cross-town comparison with five years of price movement.
 
 ---
@@ -173,7 +194,7 @@ and this card cannot drift apart.
 Three properties of the serving path are deliberate:
 
 1. **Honest metrics travel with every prediction.** The response embeds the
-   spatial-CV R² and the 71% median error, and the UI renders them as a warning
+   spatial-CV R² and the 63% median error, and the UI renders them as a warning
    beside the estimate. A point estimate of this quality must never be shown bare.
 2. **Leave-one-out is preserved at serve time.** A property that was in training has
    its own value excluded from the neighbourhood feature used to explain it —

@@ -19,7 +19,7 @@
 # thing that changes between the rows of the final table is **how the data is divided**
 # and **how the neighbourhood feature is built**.
 #
-# The answer moves from an R² of 0.89 to 0.45, and then to −2.19.
+# The answer moves from an R² of 0.89 to 0.47, and then to −0.48.
 
 # %%
 import warnings
@@ -135,14 +135,14 @@ headline
 # %% [markdown]
 # | What was measured | R² | What it actually means |
 # |---|---|---|
-# | Leaky features + random k-fold | **0.886** | The number a careless analysis publishes |
-# | Correct features + random k-fold | **0.853** | Still wrong — the split is the bigger leak |
-# | Correct features + spatial blocking | **0.450** | Honest: performance in an unseen neighbourhood |
-# | Correct features + cross-town | **−2.194** | Worse than predicting the mean, in an unseen town |
+# | Leaky features + random k-fold | **0.887** | The number a careless analysis publishes |
+# | Correct features + random k-fold | **0.860** | Still wrong — the split is the bigger leak |
+# | Correct features + spatial blocking | **0.469** | Honest: performance in an unseen neighbourhood |
+# | Correct features + cross-town | **−0.484** | Worse than predicting the mean, in an unseen town |
 #
 # **The naive number is roughly double the honest one.** Both leaks matter, but the
-# split dominates: fixing only the feature moves R² from 0.886 to 0.853, while holding
-# out whole neighbourhoods moves it to 0.450.
+# split dominates: fixing only the feature moves R² from 0.887 to 0.860, while holding
+# out whole neighbourhoods moves it to 0.469.
 
 # %%
 fig, ax = plt.subplots(figsize=(9, 4.5))
@@ -181,24 +181,27 @@ comparison = results.pivot_table(index="strategy", columns="model", values="r2")
 comparison
 
 # %% [markdown]
-# LightGBM beats the cell-median baseline under both random k-fold (0.853 vs 0.391) and
-# spatial blocking (0.450 vs −0.097), so the model is doing real work. Note that the
+# LightGBM beats the cell-median baseline under both random k-fold (0.860 vs 0.391) and
+# spatial blocking (0.469 vs −0.097), so the model is doing real work. Note that the
 # baseline itself goes *negative* under spatial blocking — when you have never seen a
 # neighbourhood, its median is not available to you either.
 
 # %% [markdown]
-# ## Why cross-town is so catastrophic
+# ## Why cross-town is still negative
 #
-# −2.19 means a model trained on Oudtshoorn does worse than guessing the mean when
-# applied to Theewaterskloof. Two causes, and they are worth separating:
+# −0.48 means a model trained on Oudtshoorn still does worse than guessing the mean
+# when applied to Theewaterskloof — though far less badly than the −2.19 an earlier
+# feature set produced. Two causes, worth separating:
 #
 # 1. **Genuine distribution shift.** The towns have different value distributions and
-#    different housing stock.
-# 2. **A modelling choice.** Raw latitude and longitude are in the feature set. A tree
-#    that splits on latitude has learned nothing transferable when the test town sits at
-#    entirely different coordinates — every test row falls off the end of every split.
+#    different housing stock, and their rolls are five years apart.
+# 2. **A modelling choice, now fixed.** Raw latitude and longitude used to be in the
+#    feature set. A tree that splits on latitude learns nothing transferable when the
+#    test town sits at entirely different coordinates. Replacing them with distances to
+#    OpenStreetMap amenities — which mean the same thing in both towns — is what closed
+#    most of the gap.
 #
-# The second is fixable, and worth measuring rather than assuming.
+# The ablation below measures that rather than assuming it.
 
 # %%
 from app.infrastructure.ml.evaluation import harness
@@ -221,8 +224,13 @@ pd.DataFrame(
 # %% [markdown]
 # ## Conclusion
 #
-# The honest number for this model, on unseen neighbourhoods, is **R² ≈ 0.45**, and it
-# does not transfer across towns. That is a much less impressive claim than 0.886, and
+# The honest number for this model, on unseen neighbourhoods, is **R² ≈ 0.47**, and it
+# still does not transfer across towns.
+#
+# Note what the ablation does *not* show: the amenity features do not measurably improve
+# the in-town score. Spatial-block fold standard deviation is 0.15–0.40, so the move from
+# 0.450 to 0.469 is inside the noise and should not be claimed as a win. What they do
+# change, unambiguously, is transfer: −2.19 to −0.48. That is a much less impressive claim than 0.886, and
 # it is the only one that is true.
 #
 # The practical lesson generalises well beyond property data: **if your rows have

@@ -28,15 +28,15 @@ is divided**.
 
 | Evaluation | R² | Median error | What it means |
 |---|---:|---:|---|
-| Leaky features + random k-fold | **0.886** | 16% | The number a careless analysis publishes |
-| Correct features + random k-fold | **0.853** | 19% | Still wrong — the split is the larger leak |
-| **Correct features + spatial blocks** | **0.450** | **70%** | **Honest: performance in an unseen neighbourhood** |
-| Correct features + cross-town | **−2.194** | 425% | Worse than predicting the mean, in an unseen town |
+| Leaky features + random k-fold | **0.887** | 15% | The number a careless analysis publishes |
+| Correct features + random k-fold | **0.860** | 17% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.469** | **68%** | **Honest: performance in an unseen neighbourhood** |
+| Correct features + cross-town | **−0.484** | 162% | Worse than predicting the mean, in an unseen town |
 
 **The naive number is roughly double the honest one.** Under random k-fold, 100% of test
 neighbourhoods also appear in training; under spatial blocking, none do.
 
-A median error of 70% means **this model must not be used to value an individual
+A median error of 68% means **this model must not be used to value an individual
 property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
 in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
 back towards the random-split score.
@@ -451,14 +451,14 @@ the [model card](docs/ml/model-card.md).
 
 | Model | Algorithm | Target | Honest R² | Median error |
 |---|---|---|---:|---:|
-| Valuation | LightGBM on `log(value)` | Municipal market value | **0.450** | **70%** |
+| Valuation | LightGBM on `log(value)` | Municipal market value | **0.469** | **68%** |
 | Baseline | H3 cell median | Municipal market value | −0.097 | 76% |
 
 Scored under **spatial block cross-validation** on 34,948 real valuations — the model
 beats its baseline, and both numbers are far below what a random split would report.
 
 Prediction intervals come from quantile regression and are **honestly miscalibrated**:
-built for 80% coverage, they achieve 55% while already being 4.3× wide. Reported rather
+built for 80% coverage, they achieve 52% while already being 3.9× wide. Reported rather
 than hidden, because an over-confident interval is more dangerous than a wide one.
 
 ### Other models — not independently validated

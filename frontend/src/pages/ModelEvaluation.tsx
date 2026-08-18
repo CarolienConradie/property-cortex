@@ -34,10 +34,11 @@ interface EvaluationReport {
     max_value: number;
   };
   cross_validation: CrossValidationRow[];
-  coordinate_ablation: {
+  feature_ablation: {
     strategy: string;
-    with_coordinates: number;
-    without_coordinates: number;
+    current: number;
+    without_amenities: number;
+    with_raw_coordinates: number;
   }[];
   residuals: {
     overall_median_pct_error: number;
@@ -463,22 +464,23 @@ export default function ModelEvaluation() {
       <section className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Do raw coordinates help or hurt?
+            Which features actually transfer?
           </h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            A tree that splits on latitude has learned nothing transferable when the test town sits
-            at different coordinates entirely.
+            A tree that splits on latitude learns nothing transferable when the test town sits at
+            different coordinates. Distance to a school means the same thing in both towns.
           </p>
           <table className="mt-3 w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs uppercase text-slate-400 dark:border-slate-800">
                 <th className="pb-2">Split</th>
-                <th className="pb-2 text-right">With lat/lon</th>
-                <th className="pb-2 text-right">Without</th>
+                <th className="pb-2 text-right">Erf + lat/lon</th>
+                <th className="pb-2 text-right">+ amenities</th>
+                <th className="pb-2 text-right">Amenities, no lat/lon</th>
               </tr>
             </thead>
             <tbody>
-              {data.coordinate_ablation.map((row) => (
+              {data.feature_ablation.map((row) => (
                 <tr
                   key={row.strategy}
                   className="border-b border-slate-50 last:border-0 dark:border-slate-800"
@@ -487,10 +489,13 @@ export default function ModelEvaluation() {
                     {STRATEGY_META[row.strategy]?.label ?? row.strategy}
                   </td>
                   <td className="py-2 text-right font-mono text-slate-500">
-                    {row.with_coordinates.toFixed(3)}
+                    {row.without_amenities.toFixed(3)}
                   </td>
-                  <td className="py-2 text-right font-mono font-semibold text-slate-900 dark:text-slate-100">
-                    {row.without_coordinates.toFixed(3)}
+                  <td className="py-2 text-right font-mono text-slate-500">
+                    {row.with_raw_coordinates.toFixed(3)}
+                  </td>
+                  <td className="py-2 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                    {row.current.toFixed(3)}
                   </td>
                 </tr>
               ))}
