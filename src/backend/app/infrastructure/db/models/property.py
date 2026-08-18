@@ -40,6 +40,9 @@ class Property(Base):
     longitude: Mapped[Decimal] = mapped_column(Numeric(10, 7))
     location: Mapped[str] = mapped_column(Geometry("POINT", srid=4326, spatial_index=False))
     location_accuracy: Mapped[str | None] = mapped_column(String(20))
+    # UK properties join to EPC certificates on postcode + house number, and it
+    # is the natural search key for users. South African rows leave it null.
+    postcode: Mapped[str | None] = mapped_column(String(12))
     h3_8: Mapped[str | None] = mapped_column(String(20))
     h3_9: Mapped[str | None] = mapped_column(String(20))
     h3_10: Mapped[str | None] = mapped_column(String(20))

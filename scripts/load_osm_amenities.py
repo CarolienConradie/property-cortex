@@ -40,6 +40,13 @@ MUNICIPALITY_BBOX = {
     "theewaterskloof": (-34.50, 18.90, -33.85, 20.05),
     "mosselbay": (-34.40, 21.55, -33.80, 22.40),
     "hessequa": (-34.45, 20.70, -33.80, 21.85),
+    # United Kingdom — the six Price Paid districts
+    "brighton": (50.79, -0.28, 50.92, 0.00),
+    "bournemouth": (50.68, -2.05, 50.83, -1.72),
+    "york": (53.88, -1.20, 54.05, -0.95),
+    "cornwall": (49.90, -5.80, 50.95, -4.15),
+    "hull": (53.68, -0.45, 53.82, -0.22),
+    "blackpool": (53.76, -3.10, 53.90, -2.95),
 }
 
 # OSM tag -> the category the feature store and UI group by. Only amenities a
@@ -80,6 +87,34 @@ SHOP_CATEGORIES = {
     "doityourself": "retail",
 }
 
+# Rail and tram access is one of the strongest price drivers in UK markets and a
+# meaningful one in SA towns. Kept separate from `transport` (fuel, bus station)
+# because "walk to a train" and "drive to a filling station" are different goods.
+# Natural features people actually shortlist on. These may never improve the
+# model — a beach premium is largely already priced into surrounding sales, so
+# the neighbourhood feature absorbs it — but "I want to be near a beach" is a
+# preference the product must be able to rank on, and it cannot rank on a
+# feature that was never collected.
+NATURAL_CATEGORIES = {
+    "beach": "beach",
+    "peak": "viewpoint",
+}
+
+LEISURE_PREFERENCE_CATEGORIES = {
+    "marina": "waterfront",
+    "nature_reserve": "nature",
+}
+
+RAILWAY_CATEGORIES = {
+    "station": "rail",
+    "halt": "rail",
+    "tram_stop": "rail",
+}
+
+PUBLIC_TRANSPORT_CATEGORIES = {
+    "station": "rail",
+}
+
 LEISURE_CATEGORIES = {
     "park": "recreation",
     "playground": "recreation",
@@ -96,6 +131,9 @@ def build_query(bbox: tuple[float, float, float, float]) -> str:
     amenity_values = "|".join(CATEGORY_BY_TAG)
     shop_values = "|".join(SHOP_CATEGORIES)
     leisure_values = "|".join(LEISURE_CATEGORIES)
+    railway_values = "|".join(RAILWAY_CATEGORIES)
+    natural_values = "|".join(NATURAL_CATEGORIES)
+    leisure_pref_values = "|".join(LEISURE_PREFERENCE_CATEGORIES)
     # `nwr` covers nodes, ways and relations; `out center` gives one point per
     # feature regardless of geometry type.
     return f"""
@@ -104,6 +142,9 @@ def build_query(bbox: tuple[float, float, float, float]) -> str:
       nwr["amenity"~"^({amenity_values})$"]({b});
       nwr["shop"~"^({shop_values})$"]({b});
       nwr["leisure"~"^({leisure_values})$"]({b});
+      nwr["railway"~"^({railway_values})$"]({b});
+      nwr["natural"~"^({natural_values})$"]({b});
+      nwr["leisure"~"^({leisure_pref_values})$"]({b});
     );
     out center tags;
     """
@@ -131,6 +172,12 @@ def classify(tags: dict) -> tuple[str, str] | None:
         return value, SHOP_CATEGORIES[value]
     if (value := tags.get("leisure")) in LEISURE_CATEGORIES:
         return value, LEISURE_CATEGORIES[value]
+    if (value := tags.get("railway")) in RAILWAY_CATEGORIES:
+        return value, RAILWAY_CATEGORIES[value]
+    if (value := tags.get("natural")) in NATURAL_CATEGORIES:
+        return value, NATURAL_CATEGORIES[value]
+    if (value := tags.get("leisure")) in LEISURE_PREFERENCE_CATEGORIES:
+        return value, LEISURE_PREFERENCE_CATEGORIES[value]
     return None
 
 

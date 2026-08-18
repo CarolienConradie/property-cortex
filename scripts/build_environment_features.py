@@ -40,7 +40,11 @@ ELEVATION_BATCH = 100
 
 # Generous box around all four municipalities, extended south to be sure the
 # whole coastline between them is captured.
-COAST_BBOX = (-35.2, 18.5, -33.3, 23.0)
+# One box per country. Coastline is fetched in longitude strips within each.
+COAST_BBOXES = {
+    "ZA": (-35.2, 18.5, -33.3, 23.0),
+    "GB": (49.8, -6.0, 54.2, 0.3),
+}
 
 
 def _fetch_chunk(south: float, west: float, north: float, east: float) -> list[list[tuple]]:
@@ -72,17 +76,17 @@ def fetch_coastline() -> list[list[tuple[float, float]]]:
     boundary simply appear in both strips, which costs nothing — the geometry is
     only ever used as a distance target.
     """
-    south, west, north, east = COAST_BBOX
     lines: list[list[tuple[float, float]]] = []
-    step = 1.0
-    lon = west
-    while lon < east:
-        upper = min(lon + step, east)
-        chunk = _fetch_chunk(south, lon, north, upper)
-        logger.info("  %.1f-%.1f E: %d ways", lon, upper, len(chunk))
-        lines.extend(chunk)
-        lon = upper
-        time.sleep(1)
+    for country, (south, west, north, east) in COAST_BBOXES.items():
+        step = 1.0
+        lon = west
+        while lon < east:
+            upper = min(lon + step, east)
+            chunk = _fetch_chunk(south, lon, north, upper)
+            logger.info("  %s %.1f-%.1f E: %d ways", country, lon, upper, len(chunk))
+            lines.extend(chunk)
+            lon = upper
+            time.sleep(1)
     if not lines:
         raise RuntimeError("could not fetch coastline from any Overpass mirror")
     return lines

@@ -21,6 +21,7 @@ Two things differ from the South African pipeline and matter for interpretation:
 """
 
 import csv
+import hashlib
 import logging
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -42,6 +43,7 @@ PRICE_PAID_URL = (
     "http://prod.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com/pp-2024.csv"
 )
 DEFAULT_CSV = Path("data/raw/uk/pp-2024.csv")
+HISTORY_CSV = Path("data/raw/uk/pp-history-districts.csv")
 
 POSTCODES_IO_BULK = "https://api.postcodes.io/postcodes"
 POSTCODE_BATCH = 100
@@ -128,6 +130,10 @@ class LandRegistryPipeline(BasePipeline):
             for raw in csv.reader(handle):
                 if len(raw) < len(COLUMNS):
                     continue
+                # The multi-year extract is written with a header row; the raw
+                # yearly files from Land Registry are not.
+                if raw[0] == COLUMNS[0]:
+                    continue
                 record = dict(zip(COLUMNS, raw, strict=False))
                 if record["district"] not in DISTRICTS:
                     skipped_district += 1
@@ -202,13 +208,17 @@ class LandRegistryPipeline(BasePipeline):
             lon, lat = point
             rows.append(
                 {
-                    # Land Registry transaction ids are GUIDs, which is why
-                    # properties.sg_code_21 was widened to 64 characters.
-                    "sg_code_21": record["transaction_id"].strip("{}")[:64],
+                    # Keyed by ADDRESS, not by transaction. One address sells
+                    # repeatedly, and those repeat sales are the only honest
+                    # measure of how a property's value actually changed — a
+                    # transaction-keyed row set cannot express that.
+                    "sg_code_21": self._address_key(record),
+                    "transaction_id": record["transaction_id"].strip("{}"),
                     "property_type": PROPERTY_TYPES.get(record["property_type"], "other"),
                     "latitude": Decimal(str(round(lat, 7))),
                     "longitude": Decimal(str(round(lon, 7))),
                     "location_accuracy": "postcode_centroid",
+                    "postcode": postcode,
                     "erf_size_sq_m": None,  # Price Paid carries no land extent
                     "market_value": price,
                     "category": record["district"][:50],
@@ -221,9 +231,9 @@ class LandRegistryPipeline(BasePipeline):
         self.stats = stats
         df = pl.DataFrame(rows)
         if df.height:
-            # One postcode covers several addresses, so two sales can share a
-            # position; the transaction id still makes each row unique.
-            df = df.unique(subset=["sg_code_21"], keep="first")
+            # Every SALE is kept — repeat sales at one address are the point.
+            # Only exact duplicate transactions are dropped.
+            df = df.unique(subset=["transaction_id"], keep="first")
 
         logger.info(
             "transformed %d sales (dropped: %d no postcode, %d not geocoded, %d no price)",
@@ -233,6 +243,20 @@ class LandRegistryPipeline(BasePipeline):
             stats["no_price"],
         )
         return df
+
+    @staticmethod
+    def _address_key(record: dict) -> str:
+        """
+        Stable identifier for a physical address.
+
+        Price Paid identifies an address by postcode plus PAON (house number or
+        name) and SAON (flat/unit). Hashed because the concatenation regularly
+        exceeds the column width, and prefixed so a UK key is recognisable.
+        """
+        parts = "|".join(
+            (record.get(field) or "").strip().upper() for field in ("postcode", "paon", "saon")
+        )
+        return "GB-" + hashlib.sha1(parts.encode()).hexdigest()
 
     def _parse_date(self, value: str) -> date:
         try:
@@ -253,49 +277,70 @@ class LandRegistryPipeline(BasePipeline):
             logger.warning("no UK sales to load")
             return 0
 
-        existing = {
-            code
-            for (code,) in self.db.query(Property.sg_code_21)
+        # One Property per address; one PropertyValuation per sale at it.
+        properties = {
+            code: pid
+            for code, pid in self.db.query(Property.sg_code_21, Property.id)
             .filter(Property.country_code == COUNTRY_CODE)
             .all()
         }
-
-        count = 0
-        for row in df.iter_rows(named=True):
-            if row["sg_code_21"] in existing:
-                continue
-            prop = Property(
-                sg_code_21=row["sg_code_21"],
-                country_code=COUNTRY_CODE,
-                property_type=row["property_type"],
-                erf_number=row["erf_number"],
-                latitude=row["latitude"],
-                longitude=row["longitude"],
-                location=f"SRID=4326;POINT({row['longitude']} {row['latitude']})",
-                location_accuracy=row["location_accuracy"],
-                h3_8=row["h3_8"],
-                h3_9=row["h3_9"],
-                h3_10=row["h3_10"],
-                erf_size_sq_m=row["erf_size_sq_m"],
+        existing_sales = {
+            (pid, d, v)
+            for pid, d, v in self.db.query(
+                PropertyValuation.property_id,
+                PropertyValuation.valuation_date,
+                PropertyValuation.market_value,
             )
-            self.db.add(prop)
-            self.db.flush()
+            .filter(PropertyValuation.source.like("land_registry_%"))
+            .all()
+        }
+
+        new_properties = new_sales = 0
+        # Newest first, so an address's stored attributes reflect its latest sale.
+        for row in df.sort("valuation_date", descending=True).iter_rows(named=True):
+            prop_id = properties.get(row["sg_code_21"])
+            if prop_id is None:
+                prop = Property(
+                    sg_code_21=row["sg_code_21"],
+                    country_code=COUNTRY_CODE,
+                    property_type=row["property_type"],
+                    erf_number=row["erf_number"],
+                    latitude=row["latitude"],
+                    longitude=row["longitude"],
+                    location=f"SRID=4326;POINT({row['longitude']} {row['latitude']})",
+                    location_accuracy=row["location_accuracy"],
+                    postcode=row["postcode"],
+                    h3_8=row["h3_8"],
+                    h3_9=row["h3_9"],
+                    h3_10=row["h3_10"],
+                    erf_size_sq_m=row["erf_size_sq_m"],
+                )
+                self.db.add(prop)
+                self.db.flush()
+                prop_id = prop.id
+                properties[row["sg_code_21"]] = prop_id
+                new_properties += 1
+
+            key = (prop_id, row["valuation_date"], row["market_value"])
+            if key in existing_sales:
+                continue
             self.db.add(
                 PropertyValuation(
-                    property_id=prop.id,
+                    property_id=prop_id,
                     valuation_date=row["valuation_date"],
                     market_value=row["market_value"],
-                    source=self.source_tag,
-                    roll_year=self.year,
+                    source=f"land_registry_{row['valuation_date'].year}",
+                    roll_year=row["valuation_date"].year,
                     category=row["category"],
                 )
             )
-            existing.add(row["sg_code_21"])
-            count += 1
-            if count % 5000 == 0:
+            existing_sales.add(key)
+            new_sales += 1
+
+            if new_sales % 20000 == 0:
                 self.db.commit()
-                logger.info("  loaded %d...", count)
+                logger.info("  %d sales at %d addresses...", new_sales, new_properties)
 
         self.db.commit()
-        logger.info("loaded %d UK sales", count)
-        return count
+        logger.info("loaded %d sales at %d new addresses", new_sales, new_properties)
+        return new_sales

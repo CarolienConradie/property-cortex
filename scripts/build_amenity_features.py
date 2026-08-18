@@ -31,10 +31,15 @@ CATEGORIES = [
     "finance",
     "safety",
     "community",
+    "rail",
+    "beach",
+    "viewpoint",
+    "waterfront",
+    "nature",
 ]
 
 CREATE_TABLE = """
-CREATE TABLE IF NOT EXISTS property_amenity_features (
+CREATE TABLE property_amenity_features (
     property_id UUID PRIMARY KEY REFERENCES properties(id) ON DELETE CASCADE,
     {distance_columns},
     amenity_count_1km INTEGER,
@@ -49,11 +54,14 @@ def main() -> None:
     db = SessionLocal()
 
     distance_columns = ",\n    ".join(f"dist_{c}_m DOUBLE PRECISION" for c in CATEGORIES)
+    # Dropped rather than IF NOT EXISTS: adding an amenity category adds a
+    # column, and a pre-existing table from an earlier category list would be
+    # missing it. The table is derived data and is rebuilt in full each run.
+    db.execute(text("DROP TABLE IF EXISTS property_amenity_features"))
     db.execute(text(CREATE_TABLE.format(distance_columns=distance_columns)))
     db.execute(
         text("CREATE INDEX IF NOT EXISTS idx_amenities_loc_gist ON amenities USING gist(location)")
     )
-    db.execute(text("TRUNCATE property_amenity_features"))
     db.commit()
 
     n_amenities = db.execute(text("SELECT count(*) FROM amenities")).scalar()

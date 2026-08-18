@@ -69,6 +69,7 @@ SINGLE_PROPERTY_QUERY = text(
         af.dist_finance_m,
         af.dist_safety_m,
         af.dist_community_m,
+        af.dist_rail_m,
         af.nearest_amenity_m,
         af.amenity_count_1km,
         af.amenity_count_2km,

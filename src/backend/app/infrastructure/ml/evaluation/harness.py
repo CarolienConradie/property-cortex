@@ -65,6 +65,7 @@ TRAINING_QUERY_TEMPLATE = """
         af.dist_finance_m,
         af.dist_safety_m,
         af.dist_community_m,
+        af.dist_rail_m,
         af.nearest_amenity_m,
         af.amenity_count_1km,
         af.amenity_count_2km,
@@ -96,6 +97,7 @@ AMENITY_FEATURES = [
     "log_dist_finance_m",
     "log_dist_safety_m",
     "log_dist_community_m",
+    "log_dist_rail_m",
     "log_nearest_amenity_m",
     "amenity_count_1km",
     "amenity_count_2km",
@@ -121,6 +123,34 @@ ENVIRONMENT_FEATURES = [
 
 NUMERIC_FEATURES = ["log_erf_size", *AMENITY_FEATURES, *ENVIRONMENT_FEATURES]
 CATEGORICAL_FEATURES = ["property_type", "category", "municipality"]
+
+
+# Value drivers differ sharply by class. A farm's worth turns on water rights and
+# arable land, a flat's on floor area and location; the residual analysis measured
+# ~90% median error on farms against ~53% on commercial. One model spanning all of
+# them is fitting an average of unrelated relationships, so each class is scored
+# on its own.
+PROPERTY_CLASSES = {
+    "residential": ("house", "apartment"),
+    "farm": ("farm",),
+    "commercial": ("commercial",),
+    "industrial": ("industrial",),
+    "vacant_land": ("vacant_land",),
+}
+
+# Below this a spatial-block fold cannot be formed reliably, so the class is
+# reported as unmodellable rather than given a meaningless score.
+MIN_ROWS_PER_CLASS = 1500
+
+
+def split_by_property_class(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Partition an evaluation frame into modellable property classes."""
+    out: dict[str, pd.DataFrame] = {}
+    for name, types in PROPERTY_CLASSES.items():
+        subset = df[df["property_type"].astype(str).isin(types)]
+        if len(subset) >= MIN_ROWS_PER_CLASS:
+            out[name] = subset.reset_index(drop=True)
+    return out
 
 
 @dataclass
