@@ -41,5 +41,14 @@ Oudtshoorn and Theewaterskloof surfaced. Worth repeating periodically — more
 municipalities publish over time, and each new one is a `MUNICIPALITIES` entry with
 no new code.
 
-Candidates worth re-checking: Knysna (`KnysnaGIS` publishes a public viewer),
-Drakenstein, Stellenbosch, Overstrand, Mossel Bay, Saldanha Bay.
+Repeating that search later found **Mossel Bay** (41,572 valuations), now the
+largest source in the project. Candidates still worth re-checking:
+
+- **Hessequa** (`hessequa_admin`) publishes a "Valuation Roll" table with
+  `Market_Value` and 21,525 rows, but **no geometry** — it would need a cadastral
+  layer to join against, and none is published alongside it.
+- **Drakenstein** (`Drakgis`) publishes only a *supplementary* valuation layer of
+  491 points, too small to matter and carrying valuer comments.
+- **Knysna** (`KnysnaGIS`) publishes a rich property viewer, but its valuation
+  layers expose no market-value column.
+- Stellenbosch, Overstrand and Saldanha Bay: no valuation service found.

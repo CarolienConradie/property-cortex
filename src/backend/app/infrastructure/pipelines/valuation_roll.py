@@ -22,8 +22,10 @@ logger = logging.getLogger(__name__)
 #     "Service ... not started" and no valuation layer remains in its catalogue. The
 #     surviving Property_Printing_Labels/1 layer is cadastre only (SG code, erf, area).
 #
-# The two sources below were found by searching the ArcGIS Online catalogue and were
-# confirmed to carry real market values with usable geometry.
+# The four sources below were found by searching the ArcGIS Online catalogue and were
+# confirmed to carry real market values with usable geometry. Re-run that search
+# periodically — more municipalities publish over time, and each new one is a
+# MUNICIPALITIES entry rather than new code.
 
 # Fields that must never be requested. These services expose owner names and, on some
 # layers, account arrears, indigent status and metered consumption. None of that is
@@ -64,6 +66,61 @@ MUNICIPALITIES: dict[str, dict[str, Any]] = {
             "suburb_name": "Township_Name",
             "erf_number": "ERF_No",
             "valuation_date": "DATE_STAMP",
+        },
+    },
+    "hessequa": {
+        "name": "Hessequa Municipality",
+        "province": "WC",
+        "roll_name": "Valuation Roll",
+        "roll_year": 2022,
+        "service": (
+            "https://services2.arcgis.com/jKsK39SSOMoVrJ6W/arcgis/rest/services"
+            "/HLM_Property_Valuation/FeatureServer"
+        ),
+        "value_layer": "0",
+        # Values and geometry share a layer. The org also publishes a non-spatial
+        # Valuation_Roll table with the same values plus owner and account
+        # columns; this spatial layer is preferred precisely because it is the
+        # narrower one.
+        "geometry_layer": None,
+        "where": "MarketValue>0",
+        "fields": {
+            "sg_code_21": "SG_Code",
+            "market_value": "MarketValue",
+            "erf_size": "Size",
+            "category": "Prop_Category",
+            "address": "Physical_Addr",
+            "suburb_name": "Township",
+            "erf_number": "Stand_No",
+            "valuation_date": "DATE_STAMP",
+        },
+    },
+    "mosselbay": {
+        "name": "Mossel Bay Municipality",
+        "province": "WC",
+        "roll_name": "GV2022",
+        "roll_year": 2022,
+        "service": (
+            "https://services2.arcgis.com/zuY4Mhfks1BWx36t/arcgis/rest/services"
+            "/MB-Valuations/FeatureServer"
+        ),
+        "value_layer": "0",
+        # Values and geometry share a layer, and this service publishes no owner
+        # column at all — the only one of the four that does not.
+        "geometry_layer": None,
+        "where": "Market_Value>0",
+        "fields": {
+            "sg_code_21": "SG21CDE",
+            "market_value": "Market_Value",
+            "erf_size": "Effective_Extents",
+            "category": "Category",
+            "use_category": "Land_Use_Name",
+            "address": "Full_Street_Address",
+            "suburb_name": "Township_Name",
+            "erf_number": "ERFNO",
+            "valuation_date": "Valuation_Effect_Date",
+            # '0' for ordinary erven; a unit number for sectional-title schemes.
+            "scheme_unit_no": "Unit",
         },
     },
     "theewaterskloof": {
@@ -123,9 +180,23 @@ OUTPUT_COLUMNS = (
 # provide the blocks that spatial cross-validation holds out.
 H3_RESOLUTIONS = (8, 9, 10)
 
-# Oudtshoorn's extent column mixes units — agricultural parcels appear at both
-# 221 m² and 23,357,213 m². Anything outside this range is treated as unusable
-# rather than silently fed to the model.
+# Hessequa codes its categories as a three-letter use prefix plus a three-letter
+# state suffix (RESIMP = residential improved, RESVAC = residential vacant,
+# FARAGR = agricultural farm). Word matching alone cannot read these.
+CATEGORY_CODE_PREFIXES = {
+    "RES": "house",
+    "FAR": "farm",
+    "BUS": "commercial",
+    "IND": "industrial",
+    "MUN": "other",
+    "PSP": "other",
+    "PSI": "other",
+    "PUB": "other",
+}
+
+# Oudtshoorn's and Hessequa's extent columns mix units — agricultural parcels
+# appear at both 221 m² and 50,386,836 m². Anything outside this range is treated
+# as unusable rather than silently fed to the model.
 MIN_ERF_SIZE_SQ_M = Decimal("1")
 MAX_ERF_SIZE_SQ_M = Decimal("99999999")
 
@@ -464,6 +535,14 @@ class ValuationRollPipeline(BasePipeline):
     def _infer_property_type(self, category: str) -> str:
         cat = category.upper()
         words = set(cat.split())
+
+        # Coded categories are unambiguous, so read them before falling back to
+        # word matching on free text.
+        for token in words:
+            if len(token) == 6 and token[:3] in CATEGORY_CODE_PREFIXES:
+                if token.endswith("VAC"):
+                    return "vacant_land"
+                return CATEGORY_CODE_PREFIXES[token[:3]]
         if "SECTIONAL" in cat or "APARTMENT" in cat or "FLAT" in words:
             return "apartment"
         if "RESIDENTIAL" in cat or "HOUSE" in words or "WOON" in cat:
@@ -547,3 +626,13 @@ class OudtshoornValuationRollPipeline(ValuationRollPipeline):
 class TheewaterskloofValuationRollPipeline(ValuationRollPipeline):
     def __init__(self, db: Session):
         super().__init__(db, municipality="theewaterskloof")
+
+
+class MosselBayValuationRollPipeline(ValuationRollPipeline):
+    def __init__(self, db: Session):
+        super().__init__(db, municipality="mosselbay")
+
+
+class HessequaValuationRollPipeline(ValuationRollPipeline):
+    def __init__(self, db: Session):
+        super().__init__(db, municipality="hessequa")

@@ -2,7 +2,7 @@ import uuid
 
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.geography import Street, Suburb
-from app.infrastructure.db.models.property import Property
+from app.infrastructure.db.models.property import Property, PropertyValuation
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import String, or_, text
 from sqlalchemy.orm import Session
@@ -100,9 +100,18 @@ async def search_properties(
     db: Session = Depends(get_db),
 ):
     query = (
-        db.query(Property, Street.name.label("street_name"), Suburb.name.label("suburb_name"))
+        db.query(
+            Property,
+            Street.name.label("street_name"),
+            Suburb.name.label("suburb_name"),
+            # Without the roll value and its municipality a search result is just
+            # an erf size and a UUID, which tells the reader nothing.
+            PropertyValuation.market_value.label("market_value"),
+            PropertyValuation.source.label("valuation_source"),
+        )
         .outerjoin(Street, Property.street_code == Street.code)
         .outerjoin(Suburb, Property.suburb_code == Suburb.code)
+        .outerjoin(PropertyValuation, PropertyValuation.property_id == Property.id)
     )
     if q:
         pattern = f"%{q}%"
@@ -136,10 +145,12 @@ async def search_properties(
     total = query.count()
     rows = query.offset((page - 1) * page_size).limit(page_size).all()
     results = []
-    for prop, street_name, suburb_name in rows:
+    for prop, street_name, suburb_name, market_value, valuation_source in rows:
         item = {c.name: getattr(prop, c.name) for c in prop.__table__.columns}
         item["street_name"] = street_name
         item["suburb_name"] = suburb_name
+        item["market_value"] = float(market_value) if market_value is not None else None
+        item["municipality"] = (valuation_source or "").replace("valuation_roll_", "") or None
         results.append(item)
     return {
         "total": total,

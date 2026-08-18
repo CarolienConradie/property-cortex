@@ -20,6 +20,8 @@ from app.infrastructure.pipelines.rawson import RawsonPipeline
 from app.infrastructure.pipelines.saps_crime import SAPSCrimePipeline
 from app.infrastructure.pipelines.sarb_economics import SARBEconomicPipeline
 from app.infrastructure.pipelines.valuation_roll import (
+    HessequaValuationRollPipeline,
+    MosselBayValuationRollPipeline,
     OudtshoornValuationRollPipeline,
     TheewaterskloofValuationRollPipeline,
 )
@@ -62,6 +64,8 @@ async def lifespan(app: FastAPI):
     orchestrator.register("rawson", RawsonPipeline)
 
     orchestrator.register("valuation_roll_oudtshoorn", OudtshoornValuationRollPipeline)
+    orchestrator.register("valuation_roll_mosselbay", MosselBayValuationRollPipeline)
+    orchestrator.register("valuation_roll_hessequa", HessequaValuationRollPipeline)
     orchestrator.register("valuation_roll_theewaterskloof", TheewaterskloofValuationRollPipeline)
     orchestrator.register("saps_crime", SAPSCrimePipeline)
     orchestrator.register("sarb_economics", SARBEconomicPipeline)

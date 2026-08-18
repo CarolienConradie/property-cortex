@@ -22,21 +22,21 @@ Property values are spatially autocorrelated: two erven on the same street are
 near-duplicates. Random k-fold puts one in training and its neighbour in the test set,
 so the model is scored on rows it has effectively already seen.
 
-Below is one LightGBM model, one feature set, and 34,948 **real** municipal valuations
-from two Western Cape towns. The only thing that changes between rows is **how the data
+Below is one LightGBM model, one feature set, and 76,520 **real** municipal valuations
+from three Western Cape towns. The only thing that changes between rows is **how the data
 is divided**.
 
 | Evaluation | R² | Median error | What it means |
 |---|---:|---:|---|
-| Leaky features + random k-fold | **0.887** | 15% | The number a careless analysis publishes |
-| Correct features + random k-fold | **0.860** | 17% | Still wrong — the split is the larger leak |
-| **Correct features + spatial blocks** | **0.469** | **68%** | **Honest: performance in an unseen neighbourhood** |
-| Correct features + cross-town | **−0.484** | 162% | Worse than predicting the mean, in an unseen town |
+| Leaky features + random k-fold | **0.822** | 21% | The number a careless analysis publishes |
+| Correct features + random k-fold | **0.801** | 22% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.484** | **63%** | **Honest: performance in an unseen neighbourhood** |
+| Correct features + cross-town | **−0.143** | 178% | Still worse than predicting the mean, in an unseen town |
 
 **The naive number is roughly double the honest one.** Under random k-fold, 100% of test
 neighbourhoods also appear in training; under spatial blocking, none do.
 
-A median error of 68% means **this model must not be used to value an individual
+A median error of 63% means **this model must not be used to value an individual
 property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
 in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
 back towards the random-split score.
@@ -50,8 +50,8 @@ back towards the random-split score.
 The valuation model in this repository was previously trained on properties invented by
 `scripts/seed.py` with `random.uniform`. Its synthetic median was **16× the real one**.
 
-It now trains only on published municipal valuation rolls — Oudtshoorn and
-Theewaterskloof, ingested from open ArcGIS services — enforced by a provenance filter
+It now trains only on published municipal valuation rolls — Mossel Bay,
+Oudtshoorn and Theewaterskloof, ingested from open ArcGIS services — enforced by a provenance filter
 (`source LIKE 'valuation_roll_%'`) so synthetic rows cannot be trained on by accident.
 Owner names and account arrears are exposed by both services and are **deliberately never
 requested**. See [docs/datasets/](docs/datasets/README.md).
@@ -60,13 +60,20 @@ requested**. See [docs/datasets/](docs/datasets/README.md).
 
 ## Overview
 
-Property Cortex combines geospatial analysis, machine learning, economic indicators and
-visualisation for South African property. Beyond the evaluation work above it includes
-PostGIS-backed suburb analytics, an interactive deck.gl map, OSM amenity and crime
-pipelines, SARB economic indicators, and a RAG assistant grounded by a local LLM.
+Property Cortex combines geospatial analysis, machine learning and visualisation for
+South African property. Beyond the evaluation work above it includes an interactive
+deck.gl map, PostGIS spatial queries, H3 aggregation, the OSM amenity pipeline, and a
+RAG assistant grounded by a local LLM.
 
-**Data coverage**: Oudtshoorn + Theewaterskloof (real valuations) · Cape Town (amenities,
-crime, suburbs) · **Architected for**: the entire country
+The app deliberately ships **five pages, not ten**. Five earlier pages — Market Trends,
+For Sale Listings, Suburb Explorer, Compare Suburbs and the Investment Calculator —
+were removed because they were backed by synthetic seed data or nothing at all; one of
+them reported average prices of R6.6m–R8.0m against a real median of R230,000. A page
+that looks like a feature but is powered by invented data is worse than no page.
+
+**Data coverage**: Mossel Bay, Oudtshoorn and Theewaterskloof — 76,520 municipal
+valuations and 1,481 OpenStreetMap amenities, all real. **Architected for**: the
+entire country, as soon as more municipalities publish.
 
 ---
 
@@ -88,18 +95,10 @@ crime, suburbs) · **Architected for**: the entire country
     <td align="center"><em>Wildfire risk — vegetated wildland zones (Table Mountain chain, nature reserves) graded high / medium / low</em></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/assets/screenshots/ai-assistant.png" alt="AI assistant answering with a grounded, cited response from a free local LLM"/></td>
-    <td width="50%"><img src="docs/assets/screenshots/suburb-explorer.png" alt="Suburb explorer with a data-driven scorecard radar"/></td>
+    <td colspan="2"><img src="docs/assets/screenshots/ai-assistant.png" alt="AI assistant answering with a grounded, cited response from a free local LLM"/></td>
   </tr>
   <tr>
-    <td align="center"><em>AI assistant — RAG over the platform's own data, grounded by a <strong>free local LLM</strong> (Ollama)</em></td>
-    <td align="center"><em>Suburb explorer — value, growth, safety, schools, transport &amp; amenities scored from real data</em></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/assets/screenshots/market-trends.png" alt="Market trends — suburb-level price and sales-volume history"/></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><em>Market trends — suburb-level median/average price and sales-volume history</em></td>
+    <td colspan="2" align="center"><em>AI assistant — RAG over the platform's own data, grounded by a <strong>free local LLM</strong> (Ollama)</em></td>
   </tr>
 </table>
 
@@ -108,42 +107,32 @@ crime, suburbs) · **Architected for**: the entire country
 ## Features
 
 ### Intelligence
-- Automated Property Valuation (ensemble ML models)
-- Rental Income Prediction
-- Long-term Appreciation Forecasting
-- Investment Scoring (0–100 with transparent weighting)
-- Buy / Hold / Wait Recommendations
-- Undervalued Property Detection
-- Similar Property Engine
-- Neighbourhood Clustering
+- Automated property valuation, evaluated under spatial cross-validation and served
+  with its honest metrics and a prediction interval attached
+- Per-property SHAP explanation ("why this valuation")
+- Neighbourhood clustering
+- Similar property engine
 - AI Assistant — RAG over the platform's own data, grounded by a **free local LLM** (Ollama), with graceful fallback to deterministic retrieval when no model is running
 
 ### Geospatial
 - Interactive map with Deck.gl + MapLibre (free, open-source basemaps — no API token required)
 - PostGIS spatial queries
 - H3 hexagonal spatial aggregation
-- Drive-time and walkability analysis
-- Amenity density heatmaps
-- Flood zone and environmental overlays
-- Suburb boundary visualisations
+- Amenity distance features (nine categories) feeding the model
+- Flood zone and wildfire risk overlays
 
 ### Data
-- Municipal valuation roll integration
-- OpenStreetMap (roads, amenities, buildings)
-- SAPS crime statistics
+- Municipal valuation roll integration (three municipalities, 76,520 valuations)
+- OpenStreetMap amenities via the Overpass API
 - SARB economic indicators (repo rate, CPI, prime)
-- Census 2022 demographics
 - Medallion architecture (Bronze → Silver → Gold → Feature Store)
 
-### Dashboard
-- National overview
-- Province and City explorers
-- Suburb deep-dive with scorecards
+### Application
+- Dashboard overview
 - Interactive map with layer control
-- Market trend charts
-- Investment calculator
-- Portfolio tracker
-- Prediction and SHAP explainability views
+- Property search across all 76,520 properties
+- **Model evaluation page** — the honest metrics, shown rather than hidden
+- Documentation index linking to the model card, datasets and notebooks
 
 ---
 
@@ -271,6 +260,7 @@ Per-source detail, including every known data defect, is in
 
 | Dataset | Source | License | Update | Status |
 |---------|--------|---------|--------|--------|
+| Valuation roll — Mossel Bay | Mossel Bay Municipality (ArcGIS) | Public | Roll cycle | ✅ 41,572 |
 | Valuation roll — Oudtshoorn | Oudtshoorn Municipality (ArcGIS) | Public | Roll cycle | ✅ 17,843 |
 | Valuation roll — Theewaterskloof | Theewaterskloof Municipality (ArcGIS) | Public | Roll cycle | ✅ 17,105 |
 | Valuation roll — Cape Town | City of Cape Town | Paid licence only | — | ❌ no public value layer |
@@ -451,14 +441,14 @@ the [model card](docs/ml/model-card.md).
 
 | Model | Algorithm | Target | Honest R² | Median error |
 |---|---|---|---:|---:|
-| Valuation | LightGBM on `log(value)` | Municipal market value | **0.469** | **68%** |
+| Valuation | LightGBM on `log(value)` | Municipal market value | **0.484** | **63%** |
 | Baseline | H3 cell median | Municipal market value | −0.097 | 76% |
 
-Scored under **spatial block cross-validation** on 34,948 real valuations — the model
+Scored under **spatial block cross-validation** on 76,520 real valuations — the model
 beats its baseline, and both numbers are far below what a random split would report.
 
 Prediction intervals come from quantile regression and are **honestly miscalibrated**:
-built for 80% coverage, they achieve 52% while already being 3.9× wide. Reported rather
+built for 80% coverage, they achieve 55% while already being 4.4× wide. Reported rather
 than hidden, because an over-confident interval is more dangerous than a wide one.
 
 ### Other models — not independently validated

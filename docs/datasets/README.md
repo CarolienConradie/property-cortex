@@ -5,10 +5,14 @@ and what is wrong with it.
 
 | Dataset | Status | Records | Page |
 |---|---|---|---|
+| Mossel Bay valuation roll | Live | 41,572 | [mosselbay-valuation-roll.md](mosselbay-valuation-roll.md) |
 | Oudtshoorn valuation roll | Live | 17,843 | [oudtshoorn-valuation-roll.md](oudtshoorn-valuation-roll.md) |
 | Theewaterskloof valuation roll | Live | 17,105 | [theewaterskloof-valuation-roll.md](theewaterskloof-valuation-roll.md) |
 | Cape Town / George valuation rolls | **Unavailable** | — | [unavailable-sources.md](unavailable-sources.md) |
-| Synthetic seed data | Dev only, excluded from training | 234 | [synthetic-seed-data.md](synthetic-seed-data.md) |
+| Synthetic seed data | **Purged from this database** | 0 | [synthetic-seed-data.md](synthetic-seed-data.md) |
+
+**76,520 properties, 76,520 valuations, all from published municipal rolls.** No
+synthetic row survives; `scripts/purge_synthetic_data.py` asserts as much.
 
 ## Provenance rule
 

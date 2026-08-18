@@ -3,7 +3,15 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Search, SlidersHorizontal, Grid3X3, List } from "lucide-react";
-import { apiFetch } from "@/lib/utils";
+import { apiFetch, formatCurrency } from "@/lib/utils";
+
+// Roll sources are stored as slugs; these are what a reader recognises.
+const MUNICIPALITY_LABELS: Record<string, string> = {
+  oudtshoorn: "Oudtshoorn",
+  theewaterskloof: "Theewaterskloof",
+  mosselbay: "Mossel Bay",
+  hessequa: "Hessequa",
+};
 
 interface Property {
   id: string;
@@ -17,6 +25,8 @@ interface Property {
   street_name: string | null;
   suburb_name: string | null;
   location_accuracy: string | null;
+  market_value: number | null;
+  municipality: string | null;
 }
 
 interface SearchResponse {
@@ -164,10 +174,20 @@ export default function PropertySearch() {
                       </span>
                     )}
                   </div>
-                  <span className="text-xs text-surface-400 font-mono">#{property.id.slice(0, 8)}</span>
+                  {property.market_value != null && (
+                    <span className="text-sm font-semibold text-white">
+                      {formatCurrency(property.market_value)}
+                    </span>
+                  )}
                 </div>
-                <p className="text-sm text-surface-300 font-medium">{property.street_name}</p>
-                <p className="text-xs text-surface-500 mb-3">{property.suburb_name}</p>
+                {property.street_name && (
+                  <p className="text-sm text-surface-300 font-medium">{property.street_name}</p>
+                )}
+                <p className="text-xs text-surface-500 mb-3">
+                  {[property.suburb_name, MUNICIPALITY_LABELS[property.municipality ?? ""] ?? property.municipality]
+                    .filter(Boolean)
+                    .join(" · ") || "Municipal valuation roll"}
+                </p>
                 <div className="flex items-center gap-3 text-sm text-surface-300">
                   {/* Valuation rolls carry no dwelling attributes, so these are
                       omitted rather than rendered as an empty label. */}

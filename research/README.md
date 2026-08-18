@@ -10,15 +10,16 @@ figures.
 | [02 — Leakage and evaluation](02_leakage_and_evaluation.ipynb) | **How much of the model's apparent accuracy is an illusion?** |
 | [03 — Model and residuals](03_model_and_residuals.ipynb) | Which properties does it get wrong, and in which direction? |
 
-Notebook 02 is the centrepiece. Same model, same features, same 34,948 real
-valuations — the only thing that changes is how the data is divided:
+Notebook 02 is the centrepiece. Same model, same features, same 76,520 real
+valuations across three municipalities — the only thing that changes is how the
+data is divided:
 
 | Evaluation | R² |
 |---|---|
-| Leaky features + random k-fold | 0.887 |
-| Correct features + random k-fold | 0.860 |
-| **Correct features + spatial blocks** | **0.469** |
-| Correct features + cross-town | −0.484 |
+| Leaky features + random k-fold | 0.822 |
+| Correct features + random k-fold | 0.801 |
+| **Correct features + spatial blocks** | **0.484** |
+| Correct features + cross-town | −0.143 |
 
 ## Running them
 

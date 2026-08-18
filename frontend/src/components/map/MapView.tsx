@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import DeckGL from "@deck.gl/react";
 import { ScatterplotLayer, GeoJsonLayer } from "@deck.gl/layers";
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
@@ -83,24 +83,41 @@ export default function MapView({
 }: MapViewProps) {
   const [viewState, setViewState] = useState(INITIAL_VIEW_STATE);
 
+  // Bounds for a view state. There is deliberately no minimum-zoom gate: the
+  // default view is regional (zoom 7.5) so that all four municipalities are
+  // visible at once, and gating above that left the map permanently empty. The
+  // /map/properties endpoint caps its result set below zoom 14, so a wide view
+  // is cheap.
+  const boundsFor = useCallback((vs: { longitude?: number; latitude?: number; zoom?: number }) => {
+    const zoom = vs.zoom ?? 10;
+    if (vs.longitude == null || vs.latitude == null) return null;
+    const latDiff = 360 / Math.pow(2, zoom);
+    const lngDiff = latDiff / Math.cos((vs.latitude * Math.PI) / 180);
+    return {
+      sw_lat: vs.latitude - latDiff / 2,
+      sw_lng: vs.longitude - lngDiff / 2,
+      ne_lat: vs.latitude + latDiff / 2,
+      ne_lng: vs.longitude + lngDiff / 2,
+    };
+  }, []);
+
+  // Emit bounds once on mount. Without this the first data load waited for the
+  // user to pan or zoom, so the map opened empty every time.
+  useEffect(() => {
+    const initial = boundsFor(INITIAL_VIEW_STATE);
+    if (initial) onViewStateChange(initial);
+    onZoomChange(Math.round(INITIAL_VIEW_STATE.zoom));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleViewStateChange = useCallback(
     ({ viewState: vs }: ViewStateChangeParameters) => {
       setViewState(vs);
-      const zoom = vs.zoom ?? 10;
-      onZoomChange(Math.round(zoom));
-
-      if (zoom > 8 && vs.longitude != null && vs.latitude != null) {
-        const latDiff = 360 / Math.pow(2, zoom);
-        const lngDiff = latDiff / Math.cos((vs.latitude * Math.PI) / 180);
-        onViewStateChange({
-          sw_lat: vs.latitude - latDiff / 2,
-          sw_lng: vs.longitude - lngDiff / 2,
-          ne_lat: vs.latitude + latDiff / 2,
-          ne_lng: vs.longitude + lngDiff / 2,
-        });
-      }
+      onZoomChange(Math.round(vs.zoom ?? 10));
+      const next = boundsFor(vs);
+      if (next) onViewStateChange(next);
     },
-    [onViewStateChange, onZoomChange],
+    [boundsFor, onViewStateChange, onZoomChange],
   );
 
   const propertyLayer = useMemo(

@@ -28,9 +28,11 @@ from sqlalchemy.orm import Session
 
 from ..evaluation.features import NeighbourhoodPriceEncoder
 from ..evaluation.harness import (
+    AMENITY_FEATURES,
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
     _design_matrix,
+    add_derived_features,
     load_evaluation_frame,
 )
 
@@ -56,9 +58,22 @@ SINGLE_PROPERTY_QUERY = text(
         v.category,
         v.market_value,
         v.valuation_date,
-        replace(v.source, 'valuation_roll_', '') AS municipality
+        replace(v.source, 'valuation_roll_', '') AS municipality,
+        af.dist_education_m,
+        af.dist_health_m,
+        af.dist_retail_m,
+        af.dist_food_m,
+        af.dist_recreation_m,
+        af.dist_transport_m,
+        af.dist_finance_m,
+        af.dist_safety_m,
+        af.dist_community_m,
+        af.nearest_amenity_m,
+        af.amenity_count_1km,
+        af.amenity_count_2km
     FROM properties p
     INNER JOIN property_valuations v ON v.property_id = p.id
+    LEFT JOIN property_amenity_features af ON af.property_id = p.id
     WHERE p.id = :property_id
       AND v.source LIKE 'valuation_roll_%'
     ORDER BY v.valuation_date DESC
@@ -77,6 +92,7 @@ class ValuationModel:
     encoder: NeighbourhoodPriceEncoder | None = None
     feature_columns: list[str] = field(default_factory=list)
     honest_metrics: dict[str, float] = field(default_factory=dict)
+    amenity_medians: dict[str, float] = field(default_factory=dict)
     trained_at: str | None = None
     n_training_rows: int = 0
 
@@ -114,6 +130,7 @@ class ValuationModel:
         upper_model = _fit("quantile", UPPER_QUANTILE)
 
         return cls(
+            amenity_medians={c: float(df[c].median()) for c in AMENITY_FEATURES if c in df},
             median_model=median_model,
             lower_model=lower_model,
             upper_model=upper_model,
@@ -144,6 +161,14 @@ class ValuationModel:
         )
         for col in CATEGORICAL_FEATURES:
             df[col] = df[col].fillna("unknown").astype(str).astype("category")
+        # The identical derivation the training frame uses, so a served row and a
+        # trained row cannot disagree about what a feature means.
+        df = add_derived_features(df)
+        # A property with no amenity features yet (the table is built by a script)
+        # falls back to the medians the model was fitted on.
+        for column in AMENITY_FEATURES:
+            if df[column].isna().all():
+                df[column] = self.amenity_medians.get(column, 0.0)
         return df
 
     def explain(self, row: pd.Series) -> dict[str, Any]:

@@ -121,6 +121,26 @@ class EvaluationReport:
         )
 
 
+def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Derive the amenity columns the model consumes.
+
+    Shared by training and serving so a served row and a trained row cannot
+    disagree about what a feature means. Distances are heavily right-skewed and
+    their effect is multiplicative — 100m vs 200m from a school matters far more
+    than 8km vs 8.1km — so they are log-scaled.
+    """
+    for column in AMENITY_FEATURES:
+        if column.startswith("log_"):
+            raw = column[4:]
+            df[column] = np.log1p(df[raw].astype(float)) if raw in df else np.nan
+        elif column in df:
+            df[column] = df[column].astype(float)
+        else:
+            df[column] = np.nan
+    return df
+
+
 def load_evaluation_frame(db: Session) -> pd.DataFrame:
     df = pd.read_sql(TRAINING_QUERY, db.bind)
     if df.empty:
@@ -135,14 +155,7 @@ def load_evaluation_frame(db: Session) -> pd.DataFrame:
     df["category"] = df["category"].fillna("unknown").astype("category")
     df["municipality"] = df["municipality"].astype("category")
 
-    # Distances are heavily right-skewed and their effect is multiplicative —
-    # 100m vs 200m from a school matters far more than 8km vs 8.1km.
-    for column in AMENITY_FEATURES:
-        if column.startswith("log_"):
-            raw = column[4:]
-            df[column] = np.log1p(df[raw].astype(float)) if raw in df else 0.0
-        else:
-            df[column] = df[column].astype(float)
+    df = add_derived_features(df)
     df[AMENITY_FEATURES] = df[AMENITY_FEATURES].fillna(df[AMENITY_FEATURES].median())
 
     logger.info("Loaded %d real valuations across %d towns", len(df), df["municipality"].nunique())

@@ -9,7 +9,7 @@ from app.infrastructure.db.models.geography import (
     PoliceStationSuburb,
     Suburb,
 )
-from app.infrastructure.db.models.property import Property
+from app.infrastructure.db.models.property import Property, PropertyValuation
 from fastapi import APIRouter, Depends, Query
 from geoalchemy2 import functions as geo_func
 from sqlalchemy import func
@@ -31,20 +31,32 @@ async def get_map_properties(
     db: Session = Depends(get_db),
 ):
     bbox = f"POLYGON(({sw_lng} {sw_lat}, {ne_lng} {sw_lat}, {ne_lng} {ne_lat}, {sw_lng} {ne_lat}, {sw_lng} {sw_lat}))"
-    query = db.query(
-        Property.id,
-        Property.latitude,
-        Property.longitude,
-        Property.property_type,
-        Property.bedrooms,
-        Property.bathrooms,
-        Property.erf_size_sq_m,
-        Property.floor_area_sq_m,
-        Property.h3_10,
-        Property.location_accuracy,
-    ).filter(geo_func.ST_Intersects(Property.location, geo_func.ST_GeomFromText(bbox, 4326)))
+    # The roll value and its municipality are what make a point meaningful — a
+    # bare erf size tells the reader nothing about what they are looking at.
+    query = (
+        db.query(
+            Property.id,
+            Property.latitude,
+            Property.longitude,
+            Property.property_type,
+            Property.bedrooms,
+            Property.bathrooms,
+            Property.erf_size_sq_m,
+            Property.floor_area_sq_m,
+            Property.h3_10,
+            Property.location_accuracy,
+            PropertyValuation.market_value,
+            PropertyValuation.source,
+        )
+        .join(PropertyValuation, PropertyValuation.property_id == Property.id)
+        .filter(geo_func.ST_Intersects(Property.location, geo_func.ST_GeomFromText(bbox, 4326)))
+    )
     if property_type:
         query = query.filter(Property.property_type == property_type)
+    if min_price is not None:
+        query = query.filter(PropertyValuation.market_value >= min_price)
+    if max_price is not None:
+        query = query.filter(PropertyValuation.market_value <= max_price)
     if zoom < 14:
         query = query.limit(5000)
     properties = query.all()
@@ -66,6 +78,8 @@ async def get_map_properties(
                     "floor_area": float(p.floor_area_sq_m) if p.floor_area_sq_m else None,
                     "h3": p.h3_10,
                     "location_accuracy": p.location_accuracy,
+                    "market_value": float(p.market_value) if p.market_value else None,
+                    "municipality": (p.source or "").replace("valuation_roll_", "") or None,
                 },
             }
             for p in properties

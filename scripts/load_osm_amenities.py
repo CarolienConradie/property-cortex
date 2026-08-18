@@ -3,7 +3,7 @@ Import real OpenStreetMap amenities for the municipalities we hold valuations fo
 
 The OSMImportPipeline downloads the whole South Africa Geofabrik extract and
 imports the entire country with osm2pgsql. That is the right tool for national
-coverage and the wrong one for two Western Cape towns, so this script queries
+coverage and the wrong one for a handful of Western Cape towns, so this script queries
 the free Overpass API for the bounding boxes we actually care about — the same
 approach scripts/load_fire_data.py already uses.
 
@@ -38,6 +38,8 @@ OVERPASS_MIRRORS = [
 MUNICIPALITY_BBOX = {
     "oudtshoorn": (-33.90, 21.95, -33.40, 22.60),
     "theewaterskloof": (-34.50, 18.90, -33.85, 20.05),
+    "mosselbay": (-34.40, 21.55, -33.80, 22.40),
+    "hessequa": (-34.45, 20.70, -33.80, 21.85),
 }
 
 # OSM tag -> the category the feature store and UI group by. Only amenities a
