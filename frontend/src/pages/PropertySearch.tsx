@@ -8,8 +8,8 @@ import { apiFetch } from "@/lib/utils";
 interface Property {
   id: string;
   property_type: string;
-  bedrooms: number;
-  bathrooms: number;
+  bedrooms: number | null;
+  bathrooms: number | null;
   erf_size_sq_m: number;
   floor_area_sq_m: number;
   latitude: number;
@@ -169,8 +169,10 @@ export default function PropertySearch() {
                 <p className="text-sm text-surface-300 font-medium">{property.street_name}</p>
                 <p className="text-xs text-surface-500 mb-3">{property.suburb_name}</p>
                 <div className="flex items-center gap-3 text-sm text-surface-300">
-                  <span>{property.bedrooms} bed</span>
-                  <span>{property.bathrooms} bath</span>
+                  {/* Valuation rolls carry no dwelling attributes, so these are
+                      omitted rather than rendered as an empty label. */}
+                  {property.bedrooms != null && <span>{property.bedrooms} bed</span>}
+                  {property.bathrooms != null && <span>{property.bathrooms} bath</span>}
                   {property.erf_size_sq_m && <span>Erf {property.erf_size_sq_m.toFixed(0)} m²</span>}
                   {property.floor_area_sq_m && <span>{property.floor_area_sq_m.toFixed(0)} m²</span>}
                 </div>

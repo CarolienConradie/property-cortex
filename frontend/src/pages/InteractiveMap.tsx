@@ -9,11 +9,9 @@ import { AMENITY_CATEGORIES, rgbCss } from "@/lib/amenities";
 const LAYERS = [
   { id: "properties", label: "Properties" },
   { id: "heatmap", label: "Price Heatmap" },
-  { id: "amenities", label: "Amenities" },
-  { id: "crime", label: "Crime Stats" },
-  { id: "transport", label: "Transport" },
-  { id: "flood", label: "Flood Risk" },
-  { id: "fire", label: "Fire Risk" },
+  // Amenities, crime, transport, flood and fire layers were removed with the
+  // synthetic seed data. Their pipelines exist but have not been run against
+  // Oudtshoorn or Theewaterskloof, so offering the toggles would be a dead control.
 ];
 
 export default function InteractiveMap() {

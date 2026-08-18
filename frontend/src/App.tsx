@@ -5,15 +5,10 @@ import ProtectedRoute from "./components/auth/ProtectedRoute";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import SuburbExplorer from "./pages/SuburbExplorer";
 import PropertySearch from "./pages/PropertySearch";
 import PropertyDetail from "./pages/PropertyDetail";
 import InteractiveMap from "./pages/InteractiveMap";
-import MarketTrends from "./pages/MarketTrends";
-import InvestmentCalculator from "./pages/InvestmentCalculator";
 import Predictions from "./pages/Predictions";
-import CompareSuburbs from "./pages/CompareSuburbs";
-import ForSaleListings from "./pages/ForSaleListings";
 import Portfolio from "./pages/Portfolio";
 import MachineLearning from "./pages/MachineLearning";
 import ModelEvaluation from "./pages/ModelEvaluation";
@@ -41,14 +36,9 @@ export default function App() {
         <Route path="/register" element={<Register />} />
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
-          <Route path="/suburbs/:code?" element={<SuburbExplorer />} />
           <Route path="/properties" element={<PropertySearch />} />
           <Route path="/properties/:id" element={<PropertyDetail />} />
           <Route path="/map" element={<InteractiveMap />} />
-          <Route path="/market" element={<MarketTrends />} />
-          <Route path="/invest" element={<InvestmentCalculator />} />
-          <Route path="/compare" element={<CompareSuburbs />} />
-          <Route path="/listings" element={<ForSaleListings />} />
           <Route path="/docs" element={<Documentation />} />
           <Route path="/model-evaluation" element={<ModelEvaluation />} />
           <Route element={<ProtectedRoute />}>

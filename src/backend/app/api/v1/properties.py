@@ -4,10 +4,79 @@ from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.geography import Street, Suburb
 from app.infrastructure.db.models.property import Property
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, or_
+from sqlalchemy import String, or_, text
 from sqlalchemy.orm import Session
 
 router = APIRouter()
+
+
+@router.get("/coverage")
+async def get_coverage(db: Session = Depends(get_db)):
+    """
+    What real data this platform actually holds.
+
+    Every figure comes from published municipal valuation rolls. The synthetic
+    seed dataset that previously backed these numbers has been purged, so an
+    empty section here means the data genuinely does not exist yet rather than
+    that a query failed.
+    """
+    rows = (
+        db.execute(
+            text(
+                """
+            SELECT
+                replace(v.source, 'valuation_roll_', '') AS municipality,
+                count(*) AS properties,
+                count(DISTINCT p.h3_8) AS h3_cells,
+                min(v.market_value) AS min_value,
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY v.market_value) AS median_value,
+                max(v.market_value) AS max_value,
+                min(v.roll_year) AS roll_year
+            FROM properties p
+            JOIN property_valuations v ON v.property_id = p.id
+            WHERE v.source LIKE 'valuation_roll_%'
+            GROUP BY 1
+            ORDER BY 2 DESC
+            """
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+    types = (
+        db.execute(
+            text(
+                """
+            SELECT p.property_type,
+                   count(*) AS n,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY v.market_value) AS median_value
+            FROM properties p
+            JOIN property_valuations v ON v.property_id = p.id
+            WHERE v.source LIKE 'valuation_roll_%'
+            GROUP BY 1 ORDER BY 2 DESC
+            """
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+    return {
+        "municipalities": [
+            {k: (float(val) if k.endswith("value") else val) for k, val in row.items()}
+            for row in rows
+        ],
+        "property_types": [
+            {
+                "property_type": r["property_type"],
+                "n": r["n"],
+                "median_value": float(r["median_value"]),
+            }
+            for r in types
+        ],
+        "total_properties": sum(r["properties"] for r in rows),
+    }
 
 
 @router.get("/search")

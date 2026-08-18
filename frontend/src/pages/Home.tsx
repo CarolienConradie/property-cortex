@@ -1,209 +1,212 @@
-import { motion } from "framer-motion";
-import {
-  TrendingUp,
-  Home as HomeIcon,
-  Map,
-  DollarSign,
-  Activity,
-} from "lucide-react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, Building2, FlaskConical, Map as MapIcon, Search } from "lucide-react";
 import { apiFetch, formatCurrency } from "@/lib/utils";
-import { StatsGridSkeleton, GlassPanelSkeleton } from "@/components/ui/Skeleton";
-import WeatherWidget from "@/components/dashboard/WeatherWidget";
+import { StatCardSkeleton } from "@/components/ui/Skeleton";
 
-interface PlatformStats {
+interface Coverage {
+  municipalities: {
+    municipality: string;
+    properties: number;
+    h3_cells: number;
+    min_value: number;
+    median_value: number;
+    max_value: number;
+    roll_year: number;
+  }[];
+  property_types: { property_type: string; n: number; median_value: number }[];
   total_properties: number;
-  total_suburbs: number;
-  total_sales: number;
-  total_predictions: number;
 }
 
-interface MarketOverview {
-  platform_stats: PlatformStats;
-  economic_indicators: Record<string, { value: number; date: string }>;
-  metro_highlights: {
-    median_sale_price: number | null;
-    avg_sale_price: number | null;
-    total_sales_last_year: number;
-    most_active_suburb: string | null;
-    avg_listing_price: number | null;
-  };
+interface EvaluationSummary {
+  cross_validation: { model: string; strategy: string; r2: number; median_ape: number }[];
+  residuals: { overall_median_pct_error: number };
 }
 
-const indicatorLabels: Record<string, string> = {
-  REPO: "SARB Repo Rate",
-  PRIME: "Prime Lending Rate",
-  CPI: "CPI Inflation (YoY)",
-  PROP_INDEX: "Property Index",
-  GDP_GR: "GDP Growth",
-  UNEMP: "Unemployment Rate",
-  CONS_CONF: "Consumer Confidence",
-};
+const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
 
 export default function Home() {
-  const { data: overview, isLoading } = useQuery<MarketOverview>({
-    queryKey: ["market-overview"],
-    queryFn: () => apiFetch("/market/overview"),
-    refetchInterval: 300_000,
+  const { data: coverage, isLoading } = useQuery<Coverage>({
+    queryKey: ["property-coverage"],
+    queryFn: () => apiFetch("/properties/coverage"),
   });
 
-  const stats = overview?.platform_stats;
+  const { data: evaluation } = useQuery<EvaluationSummary>({
+    queryKey: ["ml", "evaluation"],
+    queryFn: () => apiFetch("/ml/evaluation"),
+    retry: false,
+  });
 
-  const statCards = [
-    {
-      label: "Properties Tracked",
-      value: stats?.total_properties ?? 0,
-      icon: HomeIcon,
-      color: "from-brand-500/20 to-brand-600/10",
-    },
-    {
-      label: "Suburbs Analyzed",
-      value: stats?.total_suburbs ?? 0,
-      icon: Map,
-      color: "from-emerald-500/20 to-emerald-600/10",
-    },
-    {
-      label: "Sales Recorded",
-      value: stats?.total_sales ?? 0,
-      icon: DollarSign,
-      color: "from-amber-500/20 to-amber-600/10",
-    },
-    {
-      label: "ML Predictions",
-      value: stats?.total_predictions ?? 0,
-      icon: TrendingUp,
-      color: "from-violet-500/20 to-violet-600/10",
-    },
-  ];
+  const honest = evaluation?.cross_validation?.find(
+    (r) => r.model === "lightgbm" && r.strategy === "spatial_block",
+  );
+  const naive = evaluation?.cross_validation?.find(
+    (r) => r.model === "lightgbm_leaky_features" && r.strategy === "random_kfold",
+  );
 
-  const indicators = overview?.economic_indicators ?? {};
-  const metro = overview?.metro_highlights ?? {
-    median_sale_price: null,
-    avg_sale_price: null,
-    total_sales_last_year: 0,
-    most_active_suburb: null,
-    avg_listing_price: null,
-  };
+  if (isLoading) {
+    return (
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCardSkeleton />
+        <StatCardSkeleton />
+        <StatCardSkeleton />
+      </div>
+    );
+  }
+
+  const totalCells = coverage?.municipalities.reduce((s, m) => s + m.h3_cells, 0) ?? 0;
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold gradient-text">Property Intelligence Dashboard</h1>
-          <p className="text-surface-400 text-sm mt-1">
-            South Africa's most advanced property analytics platform
+    <div className="space-y-8 animate-fade-in">
+      <header>
+        <h1 className="text-2xl font-bold gradient-text">Property Intelligence</h1>
+        <p className="text-surface-400 text-sm mt-1">
+          Every figure on this platform comes from a published municipal valuation roll. There is
+          no demo data.
+        </p>
+      </header>
+
+      {/* Headline */}
+      <section className="grid gap-4 sm:grid-cols-3">
+        <div className="glass-panel p-5">
+          <p className="text-xs uppercase tracking-wide text-surface-400">Real valuations</p>
+          <p className="mt-1 text-3xl font-bold text-white">
+            {coverage?.total_properties.toLocaleString() ?? "—"}
+          </p>
+          <p className="mt-1 text-xs text-surface-500">
+            across {coverage?.municipalities.length ?? 0} municipalities · {totalCells} H3 cells
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs text-surface-400">
-          <Activity className="w-3 h-3" />
-          <span>Last updated: {new Date().toLocaleDateString("en-ZA")}</span>
+        <div className="glass-panel p-5">
+          <p className="text-xs uppercase tracking-wide text-surface-400">Honest model accuracy</p>
+          <p className="mt-1 text-3xl font-bold text-emerald-400">
+            {honest ? honest.r2.toFixed(3) : "—"}
+          </p>
+          <p className="mt-1 text-xs text-surface-500">
+            R² on unseen neighbourhoods
+            {naive && ` · ${naive.r2.toFixed(3)} if you evaluate it carelessly`}
+          </p>
         </div>
-      </div>
-
-      {isLoading ? (
-        <StatsGridSkeleton count={4} />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {statCards.map((card, i) => (
-            <motion.div
-              key={card.label}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.1 }}
-              className="stat-card relative overflow-hidden"
-            >
-              <div className={`absolute inset-0 bg-gradient-to-br ${card.color} opacity-50`} />
-              <div className="relative">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="p-2 rounded-lg bg-surface-800/50">
-                    <card.icon className="w-4 h-4 text-surface-300" />
-                  </div>
-                </div>
-                <p className="text-2xl font-bold text-white">{card.value.toLocaleString()}</p>
-                <p className="text-xs text-surface-400 mt-1">{card.label}</p>
-              </div>
-            </motion.div>
-          ))}
+        <div className="glass-panel p-5">
+          <p className="text-xs uppercase tracking-wide text-surface-400">Median error</p>
+          <p className="mt-1 text-3xl font-bold text-amber-400">
+            {evaluation
+              ? `${Math.round(evaluation.residuals.overall_median_pct_error * 100)}%`
+              : "—"}
+          </p>
+          <p className="mt-1 text-xs text-surface-500">
+            too high for individual valuation — see the model card
+          </p>
         </div>
-      )}
+      </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {isLoading ? (
-          <>
-            <GlassPanelSkeleton />
-            <GlassPanelSkeleton />
-          </>
-        ) : (
-          <>
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4 }}
-              className="glass-panel p-6"
-            >
-              <h2 className="text-lg font-semibold text-white mb-4">Market Overview</h2>
-              {Object.keys(indicators).length > 0 ? (
-                <div className="space-y-4">
-                  {["REPO", "PRIME", "CPI", "PROP_INDEX", "GDP_GR"].map((code) => {
-                    const ind = indicators[code];
-                    if (!ind) return null;
-                    return (
-                      <div key={code} className="flex items-center justify-between py-2 border-b border-surface-700/50 last:border-0">
-                        <span className="text-sm text-surface-300">{indicatorLabels[code] || code}</span>
-                        <span className={`text-sm font-mono ${code === "CPI" ? "text-amber-300" : "text-brand-300"}`}>
-                          {ind.value}%
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-surface-500 text-sm">No economic data loaded yet.</p>
-              )}
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5 }}
-              className="glass-panel p-6"
-            >
-              <h2 className="text-lg font-semibold text-white mb-4">Cape Metro Highlights</h2>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between py-2 border-b border-surface-700/50">
-                  <span className="text-sm text-surface-300">Median Property Price</span>
-                  <span className="text-sm font-mono text-white">
-                    {metro.median_sale_price ? formatCurrency(metro.median_sale_price) : "-"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between py-2 border-b border-surface-700/50">
-                  <span className="text-sm text-surface-300">Average Listing Price</span>
-                  <span className="text-sm font-mono text-emerald-400">
-                    {metro.avg_listing_price ? formatCurrency(metro.avg_listing_price) : "-"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between py-2 border-b border-surface-700/50">
-                  <span className="text-sm text-surface-300">Sales (Last 12 Months)</span>
-                  <span className="text-sm font-mono text-white">{metro.total_sales_last_year ?? 0}</span>
-                </div>
-                <div className="flex items-center justify-between py-2">
-                  <span className="text-sm text-surface-300">Most Active Suburb</span>
-                  <span className="text-sm font-mono text-brand-300">{metro.most_active_suburb || "-"}</span>
-                </div>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </div>
-
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.6 }}
-        className="glass-panel p-6"
+      {/* Call to the point of the project */}
+      <Link
+        to="/model-evaluation"
+        className="glass-panel flex items-center justify-between gap-4 p-5 transition-colors hover:bg-surface-800/60"
       >
-        <WeatherWidget />
-      </motion.div>
+        <div className="flex items-start gap-3">
+          <FlaskConical className="mt-0.5 h-5 w-5 shrink-0 text-brand-400" />
+          <div>
+            <p className="font-semibold text-white">How much of this model&rsquo;s accuracy is real?</p>
+            <p className="text-sm text-surface-400">
+              The same model scored four ways. The naive number is roughly double the honest one.
+            </p>
+          </div>
+        </div>
+        <ArrowRight className="h-4 w-4 shrink-0 text-brand-400" />
+      </Link>
+
+      {/* Coverage */}
+      <section className="glass-panel p-5">
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
+          <Building2 className="h-3.5 w-3.5 text-brand-400" /> Where the data comes from
+        </h2>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-surface-800 text-left text-xs uppercase text-surface-500">
+              <th className="pb-2">Municipality</th>
+              <th className="pb-2 text-right">Roll</th>
+              <th className="pb-2 text-right">Properties</th>
+              <th className="pb-2 text-right">Median</th>
+              <th className="pb-2 text-right">Range</th>
+            </tr>
+          </thead>
+          <tbody>
+            {coverage?.municipalities.map((m) => (
+              <tr key={m.municipality} className="border-b border-surface-800/50 last:border-0">
+                <td className="py-2 capitalize text-surface-200">{m.municipality}</td>
+                <td className="py-2 text-right font-mono text-surface-500">{m.roll_year}</td>
+                <td className="py-2 text-right font-mono text-surface-300">
+                  {m.properties.toLocaleString()}
+                </td>
+                <td className="py-2 text-right font-mono text-surface-300">
+                  {formatCurrency(m.median_value)}
+                </td>
+                <td className="py-2 text-right font-mono text-xs text-surface-500">
+                  {formatCurrency(m.min_value)} – {formatCurrency(m.max_value)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-3 text-xs text-surface-500">
+          Cape Town publishes no open market-value layer and George withdrew its service, so
+          neither appears here. Adding a municipality is a config entry, not new code.
+        </p>
+      </section>
+
+      {/* Property mix */}
+      <section className="glass-panel p-5">
+        <h2 className="mb-3 text-sm font-semibold text-white">What kind of property</h2>
+        <div className="space-y-2">
+          {coverage?.property_types.map((t) => {
+            const pct = (t.n / (coverage.total_properties || 1)) * 100;
+            return (
+              <div key={t.property_type} className="flex items-center gap-3 text-xs">
+                <span className="w-28 shrink-0 text-surface-300">
+                  {titleCase(t.property_type)}
+                </span>
+                <div className="h-3 flex-1 overflow-hidden rounded bg-surface-800">
+                  <div className="h-full rounded bg-brand-500" style={{ width: `${pct}%` }} />
+                </div>
+                <span className="w-20 shrink-0 text-right font-mono text-surface-400">
+                  {t.n.toLocaleString()}
+                </span>
+                <span className="w-24 shrink-0 text-right font-mono text-surface-500">
+                  {formatCurrency(t.median_value)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Where to go next */}
+      <section className="grid gap-4 sm:grid-cols-2">
+        <Link
+          to="/properties"
+          className="glass-panel flex items-center gap-3 p-4 transition-colors hover:bg-surface-800/60"
+        >
+          <Search className="h-4 w-4 text-brand-400" />
+          <div>
+            <p className="text-sm font-medium text-white">Property search</p>
+            <p className="text-xs text-surface-500">
+              Look up any of the {coverage?.total_properties.toLocaleString()} valued properties
+            </p>
+          </div>
+        </Link>
+        <Link
+          to="/map"
+          className="glass-panel flex items-center gap-3 p-4 transition-colors hover:bg-surface-800/60"
+        >
+          <MapIcon className="h-4 w-4 text-brand-400" />
+          <div>
+            <p className="text-sm font-medium text-white">Interactive map</p>
+            <p className="text-xs text-surface-500">Valuations across the Western Cape</p>
+          </div>
+        </Link>
+      </section>
     </div>
   );
 }

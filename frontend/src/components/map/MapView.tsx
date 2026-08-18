@@ -31,9 +31,11 @@ const MAP_STYLE: StyleSpecification = {
 };
 
 const INITIAL_VIEW_STATE = {
-  longitude: 18.4241,
-  latitude: -33.9249,
-  zoom: 10,
+  // Centred between Oudtshoorn and Theewaterskloof, the two municipalities whose
+  // valuation rolls this platform holds. Cape Town publishes no open value layer.
+  longitude: 20.6,
+  latitude: -33.9,
+  zoom: 7.5,
   pitch: 0,
   bearing: 0,
 };
