@@ -1,15 +1,90 @@
+import json
 import uuid
+from functools import lru_cache
+from pathlib import Path
 
 from app.api.v1.auth.dependencies import require_user
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.analytics import MLPrediction
 from app.infrastructure.db.models.auth import User
 from app.infrastructure.ml.serving.prediction_service import PredictionService
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 router = APIRouter()
+
+# Cross-validation takes several minutes, so the endpoint serves an artifact built
+# by scripts/generate_evaluation_report.py rather than running it per request.
+EVALUATION_REPORT_PATH = Path("data/models/evaluation_report.json")
+
+
+@router.get("/evaluation")
+async def get_evaluation_report():
+    """
+    Honest model performance: the same model scored under progressively harder splits.
+
+    Deliberately public and deliberately unflattering. Most applications hide their
+    evaluation; showing it is the point of this project.
+    """
+    if not EVALUATION_REPORT_PATH.exists():
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Evaluation report has not been generated. Run: "
+                "PYTHONPATH=src/backend python scripts/generate_evaluation_report.py"
+            ),
+        )
+    return json.loads(EVALUATION_REPORT_PATH.read_text())
+
+
+@lru_cache(maxsize=1)
+def _load_valuation_model(mtime: float):
+    """Cached by file mtime, so retraining is picked up without a restart."""
+    from app.infrastructure.ml.serving.valuation_model import ValuationModel
+
+    return ValuationModel.load()
+
+
+def _valuation_model():
+    from app.infrastructure.ml.serving.valuation_model import MODEL_PATH
+
+    if not MODEL_PATH.exists():
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Valuation model has not been trained. Run: "
+                "PYTHONPATH=src/backend python scripts/train_valuation_model.py"
+            ),
+        )
+    return _load_valuation_model(MODEL_PATH.stat().st_mtime)
+
+
+@router.get("/valuation/{property_id}")
+async def explain_valuation(
+    property_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    """
+    Predict one property's value, with an interval and a SHAP breakdown.
+
+    Serves the same estimator that ml/evaluation scores, so the application and
+    the model card cannot drift apart. Every response carries the model's honest
+    spatial-CV metrics, because a point estimate with a 71% median error should
+    never be displayed on its own.
+    """
+    from app.infrastructure.ml.serving.valuation_model import load_property_row
+
+    row = load_property_row(db, property_id)
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "No real municipal valuation for this property. Only properties "
+                "ingested from a valuation roll can be explained by this model."
+            ),
+        )
+    return _valuation_model().explain(row)
 
 
 @router.get("/models")

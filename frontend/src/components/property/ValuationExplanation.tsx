@@ -1,0 +1,173 @@
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle } from "lucide-react";
+import { apiFetch, formatCurrency } from "@/lib/utils";
+import { ChartSkeleton } from "@/components/ui/Skeleton";
+
+export interface ValuationExplanationResponse {
+  property_id: string;
+  municipality: string;
+  predicted_value: number;
+  interval: { lower: number; upper: number; nominal_coverage: number };
+  roll_value: number | null;
+  ratio_to_roll: number | null;
+  neighbourhood_leave_one_out: boolean;
+  explanation: {
+    base_log_value: number;
+    base_value: number;
+    contributions: {
+      feature: string;
+      log_contribution: number;
+      multiplier: number;
+      value: string | number;
+    }[];
+  };
+  model: {
+    trained_at: string | null;
+    training_rows: number;
+    honest_metrics: {
+      strategy?: string;
+      r2?: number;
+      median_abs_pct_error?: number;
+      interval_nominal_coverage?: number;
+      interval_empirical_coverage?: number;
+    };
+  };
+}
+
+const FEATURE_LABELS: Record<string, string> = {
+  neighbourhood_log_value: "Neighbourhood price level",
+  neighbourhood_level: "Neighbourhood data quality",
+  log_erf_size: "Erf size",
+  latitude: "Latitude",
+  longitude: "Longitude",
+  property_type: "Property type",
+  category: "Rates category",
+  municipality: "Municipality",
+};
+
+const label = (feature: string) => FEATURE_LABELS[feature] ?? feature.replace(/_/g, " ");
+
+export default function ValuationExplanation({ propertyId }: { propertyId: string }) {
+  const { data, isLoading, error } = useQuery<ValuationExplanationResponse>({
+    queryKey: ["valuation-explanation", propertyId],
+    queryFn: () => apiFetch(`/ml/valuation/${propertyId}`),
+    enabled: !!propertyId,
+    retry: false,
+  });
+
+  if (isLoading) return <ChartSkeleton height="h-80" />;
+
+  if (error || !data) {
+    return (
+      <p className="text-sm text-surface-400">
+        No municipal valuation for this property, so the valuation model cannot explain it. Only
+        properties ingested from a valuation roll are covered.
+      </p>
+    );
+  }
+
+  const { contributions, base_value } = data.explanation;
+  const maxMagnitude = Math.max(...contributions.map((c) => Math.abs(c.log_contribution)), 0.01);
+  const metrics = data.model.honest_metrics;
+
+  return (
+    <div className="space-y-5">
+      {/* Estimate + interval */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs text-surface-400">Model estimate</p>
+          <p className="text-3xl font-bold gradient-text">
+            {formatCurrency(data.predicted_value)}
+          </p>
+          <p className="mt-1 text-xs text-surface-500">
+            {Math.round(data.interval.nominal_coverage * 100)}% interval{" "}
+            {formatCurrency(data.interval.lower)} – {formatCurrency(data.interval.upper)}
+          </p>
+        </div>
+        {data.roll_value != null && (
+          <div className="text-right">
+            <p className="text-xs text-surface-400">Municipal roll value</p>
+            <p className="text-xl font-semibold text-white">{formatCurrency(data.roll_value)}</p>
+            {data.ratio_to_roll != null && (
+              <p className="text-xs text-surface-500">
+                model is {data.ratio_to_roll.toFixed(2)}× the roll
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* The caveat travels with the number */}
+      {metrics.median_abs_pct_error != null && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-700/40 bg-amber-500/10 p-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+          <p className="text-xs text-amber-200">
+            This model has a <strong>{Math.round(metrics.median_abs_pct_error * 100)}% median
+            error</strong> on unseen neighbourhoods (R² {metrics.r2?.toFixed(2)} under spatial
+            cross-validation). It is not suitable for valuing an individual property, a rates
+            objection, or a lending decision.
+            {metrics.interval_empirical_coverage != null &&
+              ` The interval above is also miscalibrated — built for ${Math.round(
+                (metrics.interval_nominal_coverage ?? 0.8) * 100,
+              )}% coverage, it achieves ${Math.round(metrics.interval_empirical_coverage * 100)}%.`}
+          </p>
+        </div>
+      )}
+
+      {/* Contributions */}
+      <div>
+        <p className="mb-1 text-xs text-surface-400">
+          Starting from a base of {formatCurrency(base_value)}, each feature multiplies the
+          estimate up (green) or down (rose). Contributions are additive in log space, so they
+          combine by multiplication rather than by addition.
+        </p>
+        <div className="mt-3 space-y-2">
+          {contributions.map((c) => {
+            const width = (Math.abs(c.log_contribution) / maxMagnitude) * 50;
+            const up = c.log_contribution >= 0;
+            return (
+              <div key={c.feature} className="flex items-center gap-3 text-xs">
+                <span className="w-44 shrink-0 truncate text-surface-300" title={String(c.value)}>
+                  {label(c.feature)}
+                </span>
+                <div className="flex h-4 flex-1 items-center">
+                  <div className="flex w-1/2 justify-end">
+                    {!up && (
+                      <div
+                        className="h-3 rounded-l bg-rose-500"
+                        style={{ width: `${width * 2}%` }}
+                      />
+                    )}
+                  </div>
+                  <div className="h-4 w-px bg-surface-600" />
+                  <div className="flex w-1/2">
+                    {up && (
+                      <div
+                        className="h-3 rounded-r bg-emerald-500"
+                        style={{ width: `${width * 2}%` }}
+                      />
+                    )}
+                  </div>
+                </div>
+                <span
+                  className={`w-16 shrink-0 text-right font-mono ${
+                    up ? "text-emerald-400" : "text-rose-400"
+                  }`}
+                >
+                  ×{c.multiplier.toFixed(2)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <p className="border-t border-surface-800 pt-3 text-[11px] text-surface-500">
+        {data.neighbourhood_leave_one_out
+          ? "This property was in the training set, so its neighbourhood feature excludes its own value — otherwise it would partly be explaining itself."
+          : "This property was not in the training set."}{" "}
+        Model trained on {data.model.training_rows.toLocaleString()} real valuations.
+      </p>
+    </div>
+  );
+}

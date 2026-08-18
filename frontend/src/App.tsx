@@ -16,6 +16,7 @@ import CompareSuburbs from "./pages/CompareSuburbs";
 import ForSaleListings from "./pages/ForSaleListings";
 import Portfolio from "./pages/Portfolio";
 import MachineLearning from "./pages/MachineLearning";
+import ModelEvaluation from "./pages/ModelEvaluation";
 import Admin from "./pages/Admin";
 import Documentation from "./pages/Documentation";
 import Assistant from "./pages/Assistant";
@@ -49,6 +50,7 @@ export default function App() {
           <Route path="/compare" element={<CompareSuburbs />} />
           <Route path="/listings" element={<ForSaleListings />} />
           <Route path="/docs" element={<Documentation />} />
+          <Route path="/model-evaluation" element={<ModelEvaluation />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/predictions" element={<Predictions />} />
             <Route path="/portfolio" element={<Portfolio />} />

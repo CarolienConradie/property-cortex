@@ -9,15 +9,64 @@
 [![PostGIS](https://img.shields.io/badge/PostGIS-16-336791)](https://postgis.net/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-> **Bloomberg + Zillow + Google Maps + ChatGPT + Tableau** — for South African property.
+> A property intelligence platform for South Africa — and an argument about how to
+> evaluate the model inside it.
+
+---
+
+## The question this project answers
+
+**How much of a property model's apparent accuracy is an illusion?**
+
+Property values are spatially autocorrelated: two erven on the same street are
+near-duplicates. Random k-fold puts one in training and its neighbour in the test set,
+so the model is scored on rows it has effectively already seen.
+
+Below is one LightGBM model, one feature set, and 34,948 **real** municipal valuations
+from two Western Cape towns. The only thing that changes between rows is **how the data
+is divided**.
+
+| Evaluation | R² | Median error | What it means |
+|---|---:|---:|---|
+| Leaky features + random k-fold | **0.886** | 16% | The number a careless analysis publishes |
+| Correct features + random k-fold | **0.853** | 19% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.450** | **70%** | **Honest: performance in an unseen neighbourhood** |
+| Correct features + cross-town | **−2.194** | 425% | Worse than predicting the mean, in an unseen town |
+
+**The naive number is roughly double the honest one.** Under random k-fold, 100% of test
+neighbourhoods also appear in training; under spatial blocking, none do.
+
+A median error of 70% means **this model must not be used to value an individual
+property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
+in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
+back towards the random-split score.
+
+➜ **[Read the analysis](research/02_leakage_and_evaluation.ipynb)** ·
+**[Model card](docs/ml/model-card.md)** ·
+**[Live evaluation page](#screenshots)** (`/model-evaluation`)
+
+### Why the data is real
+
+The valuation model in this repository was previously trained on properties invented by
+`scripts/seed.py` with `random.uniform`. Its synthetic median was **16× the real one**.
+
+It now trains only on published municipal valuation rolls — Oudtshoorn and
+Theewaterskloof, ingested from open ArcGIS services — enforced by a provenance filter
+(`source LIKE 'valuation_roll_%'`) so synthetic rows cannot be trained on by accident.
+Owner names and account arrears are exposed by both services and are **deliberately never
+requested**. See [docs/datasets/](docs/datasets/README.md).
 
 ---
 
 ## Overview
 
-Property Cortex is an open-source property intelligence platform for South Africa. It combines geospatial analysis, machine learning, economic indicators, and beautiful visualisation to help buyers, sellers, and investors make data-driven property decisions.
+Property Cortex combines geospatial analysis, machine learning, economic indicators and
+visualisation for South African property. Beyond the evaluation work above it includes
+PostGIS-backed suburb analytics, an interactive deck.gl map, OSM amenity and crime
+pipelines, SARB economic indicators, and a RAG assistant grounded by a local LLM.
 
-**Focus**: Cape Town (v1) · **Architected for**: The entire country (day one)
+**Data coverage**: Oudtshoorn + Theewaterskloof (real valuations) · Cape Town (amenities,
+crime, suburbs) · **Architected for**: the entire country
 
 ---
 
@@ -217,9 +266,15 @@ flowchart LR
 
 ## Dataset Catalogue
 
+Per-source detail, including every known data defect, is in
+[docs/datasets/](docs/datasets/README.md).
+
 | Dataset | Source | License | Update | Status |
 |---------|--------|---------|--------|--------|
-| Valuation Rolls | Municipalities | Public | Annual | ✅ |
+| Valuation roll — Oudtshoorn | Oudtshoorn Municipality (ArcGIS) | Public | Roll cycle | ✅ 17,843 |
+| Valuation roll — Theewaterskloof | Theewaterskloof Municipality (ArcGIS) | Public | Roll cycle | ✅ 17,105 |
+| Valuation roll — Cape Town | City of Cape Town | Paid licence only | — | ❌ no public value layer |
+| Valuation roll — George | George Municipality | Public | — | ❌ service withdrawn |
 | Cadastral Boundaries | Surveyor-General | Public | Quarterly | ✅ |
 | Roads / Amenities / Buildings | OpenStreetMap | ODbL | Daily | ✅ |
 | Crime Statistics | SAPS | Public | Quarterly | ✅ |
@@ -389,16 +444,34 @@ property-cortex/
 
 ## Machine Learning Models
 
-| Model | Algorithm | Target | Accuracy |
-|-------|-----------|--------|----------|
-| Ensemble Valuation | XGBoost + LightGBM + CatBoost | Market value | 87.3% |
-| Rental Prediction | Gradient Boosting | Monthly rent | 82.1% |
-| Appreciation Forecast | Prophet / Time Series | Future value | 79.5% |
-| Investment Score | Weighted ensemble | Score 0–100 | 84.2% |
-| Neighbourhood Clusters | K-Means + HDBSCAN | Suburb groups | 91.0% |
-| Similar Properties | KNN + embeddings | Rankings | 86.7% |
+### Valuation model — measured
 
-All predictions include **SHAP explanations**, **confidence intervals**, and **feature importance**.
+The only model here with a defensible, independently measured score. Full numbers in
+the [model card](docs/ml/model-card.md).
+
+| Model | Algorithm | Target | Honest R² | Median error |
+|---|---|---|---:|---:|
+| Valuation | LightGBM on `log(value)` | Municipal market value | **0.450** | **70%** |
+| Baseline | H3 cell median | Municipal market value | −0.097 | 76% |
+
+Scored under **spatial block cross-validation** on 34,948 real valuations — the model
+beats its baseline, and both numbers are far below what a random split would report.
+
+Prediction intervals come from quantile regression and are **honestly miscalibrated**:
+built for 80% coverage, they achieve 55% while already being 4.3× wide. Reported rather
+than hidden, because an over-confident interval is more dangerous than a wide one.
+
+### Other models — not independently validated
+
+The platform also ships rental prediction, appreciation forecasting, an investment
+score, neighbourhood clustering (K-Means + HDBSCAN) and similar-property search
+(KNN + embeddings), with SHAP explanations and feature importance.
+
+**These carry no validated accuracy figures.** They were built against the synthetic
+seed dataset and have not been re-evaluated under spatial cross-validation on real data.
+Earlier revisions of this README quoted accuracy percentages for them; those numbers had
+no defensible basis and have been removed rather than restated. Treat these models as
+demonstrations of the platform's architecture, not as measured results.
 
 ---
 

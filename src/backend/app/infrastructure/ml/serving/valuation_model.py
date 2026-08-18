@@ -1,0 +1,256 @@
+"""
+Serving wrapper for the valuation model that is actually evaluated.
+
+The legacy `PredictionService` reads the `feature_store` table, which the
+municipal valuation rolls never populate — the rolls carry land extent and use
+category, not bedrooms and amenity distances. That path therefore cannot serve a
+prediction for any real property.
+
+This model serves the same estimator that `ml/evaluation` scores, so what the
+application shows and what the model card reports are the same thing. It carries
+its honest spatial-CV metrics with it, because a prediction shown without them
+invites the reader to trust a number with a 70% median error.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import joblib
+import numpy as np
+import pandas as pd
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from ..evaluation.features import NeighbourhoodPriceEncoder
+from ..evaluation.harness import (
+    CATEGORICAL_FEATURES,
+    NUMERIC_FEATURES,
+    _design_matrix,
+    load_evaluation_frame,
+)
+
+logger = logging.getLogger(__name__)
+
+MODEL_PATH = Path("data/models/valuation_serving.joblib")
+
+# Interval bounds, matching the quantiles reported in the evaluation harness.
+LOWER_QUANTILE = 0.1
+UPPER_QUANTILE = 0.9
+
+SINGLE_PROPERTY_QUERY = text(
+    """
+    SELECT
+        p.id AS property_id,
+        p.sg_code_21,
+        p.property_type,
+        p.erf_size_sq_m,
+        p.latitude,
+        p.longitude,
+        p.h3_8,
+        p.location_accuracy,
+        v.category,
+        v.market_value,
+        v.valuation_date,
+        replace(v.source, 'valuation_roll_', '') AS municipality
+    FROM properties p
+    INNER JOIN property_valuations v ON v.property_id = p.id
+    WHERE p.id = :property_id
+      AND v.source LIKE 'valuation_roll_%'
+    ORDER BY v.valuation_date DESC
+    LIMIT 1
+    """
+)
+
+
+@dataclass
+class ValuationModel:
+    """A fitted median model, its interval bounds, and the encoder they share."""
+
+    median_model: Any = None
+    lower_model: Any = None
+    upper_model: Any = None
+    encoder: NeighbourhoodPriceEncoder | None = None
+    feature_columns: list[str] = field(default_factory=list)
+    honest_metrics: dict[str, float] = field(default_factory=dict)
+    trained_at: str | None = None
+    n_training_rows: int = 0
+
+    # ------------------------------------------------------------------ train
+
+    @classmethod
+    def fit(cls, df: pd.DataFrame, honest_metrics: dict[str, float] | None = None):
+        import lightgbm as lgb
+
+        y = df["log_value"].to_numpy()
+        encoder = NeighbourhoodPriceEncoder().fit(df, y)
+        # Leave-one-out on the training frame, so no property contributes to the
+        # neighbourhood feature used to predict itself.
+        X = _design_matrix(df, encoder.transform(df, y))
+
+        def _fit(objective: str, alpha: float | None):
+            params: dict[str, Any] = {
+                "n_estimators": 400,
+                "learning_rate": 0.05,
+                "num_leaves": 31,
+                "min_child_samples": 20,
+                "random_state": 42,
+                "verbosity": -1,
+            }
+            if objective == "quantile":
+                params |= {"objective": "quantile", "alpha": alpha}
+            model = lgb.LGBMRegressor(**params)
+            model.fit(X, y)
+            return model
+
+        logger.info("fitting median model on %d rows", len(df))
+        median_model = _fit("regression", None)
+        logger.info("fitting quantile models")
+        lower_model = _fit("quantile", LOWER_QUANTILE)
+        upper_model = _fit("quantile", UPPER_QUANTILE)
+
+        return cls(
+            median_model=median_model,
+            lower_model=lower_model,
+            upper_model=upper_model,
+            encoder=encoder,
+            feature_columns=list(X.columns),
+            honest_metrics=honest_metrics or {},
+            trained_at=datetime.now(UTC).isoformat(),
+            n_training_rows=len(df),
+        )
+
+    def save(self, path: Path = MODEL_PATH) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(self, path)
+        logger.info("saved model to %s", path)
+        return path
+
+    @classmethod
+    def load(cls, path: Path = MODEL_PATH) -> ValuationModel:
+        return joblib.load(path)
+
+    # ---------------------------------------------------------------- predict
+
+    def _row_frame(self, row: pd.Series) -> pd.DataFrame:
+        df = pd.DataFrame([row])
+        df["log_value"] = np.log(float(row["market_value"])) if row.get("market_value") else np.nan
+        df["log_erf_size"] = (
+            np.log(max(float(row["erf_size_sq_m"]), 1.0)) if row.get("erf_size_sq_m") else 0.0
+        )
+        for col in CATEGORICAL_FEATURES:
+            df[col] = df[col].fillna("unknown").astype(str).astype("category")
+        return df
+
+    def explain(self, row: pd.Series) -> dict[str, Any]:
+        """
+        Predict one property and attribute the prediction to its features.
+
+        If the property carries a roll valuation it was part of training, so its
+        neighbourhood feature is computed leave-one-out — otherwise the
+        explanation would partly be the property explaining itself.
+        """
+        import shap
+
+        df = self._row_frame(row)
+        # bool() around the whole expression: `and` returns the second operand,
+        # which is a numpy.bool_ and not JSON-serialisable.
+        in_training = bool(
+            row.get("market_value") is not None and np.isfinite(df["log_value"].iloc[0])
+        )
+        neighbourhood = (
+            self.encoder.transform(df, df["log_value"].to_numpy())
+            if in_training
+            else self.encoder.transform(df)
+        )
+        X = _design_matrix(df, neighbourhood)[self.feature_columns]
+
+        median_log = float(self.median_model.predict(X)[0])
+        lower_log = float(self.lower_model.predict(X)[0])
+        upper_log = float(self.upper_model.predict(X)[0])
+
+        explainer = shap.TreeExplainer(self.median_model)
+        shap_values = explainer.shap_values(X)[0]
+        base_value = float(explainer.expected_value)
+
+        contributions = sorted(
+            (
+                {
+                    "feature": name,
+                    # SHAP is additive in log space; the rand effect of a single
+                    # feature depends on the others, so the multiplier below is
+                    # "how much this feature scales the estimate", not a rand amount.
+                    "log_contribution": round(float(value), 4),
+                    "multiplier": round(float(np.exp(value)), 3),
+                    "value": _readable(X.iloc[0][name]),
+                }
+                for name, value in zip(self.feature_columns, shap_values, strict=True)
+            ),
+            key=lambda item: abs(item["log_contribution"]),
+            reverse=True,
+        )
+
+        actual = float(row["market_value"]) if row.get("market_value") else None
+        predicted = float(np.exp(median_log))
+
+        return {
+            "property_id": str(row["property_id"]),
+            "municipality": str(row["municipality"]),
+            "predicted_value": round(predicted, 2),
+            "interval": {
+                "lower": round(float(np.exp(lower_log)), 2),
+                "upper": round(float(np.exp(upper_log)), 2),
+                "nominal_coverage": round(UPPER_QUANTILE - LOWER_QUANTILE, 2),
+            },
+            "roll_value": actual,
+            "ratio_to_roll": round(predicted / actual, 3) if actual else None,
+            "neighbourhood_leave_one_out": in_training,
+            "explanation": {
+                "base_log_value": round(base_value, 4),
+                "base_value": round(float(np.exp(base_value)), 2),
+                "contributions": contributions,
+            },
+            "model": {
+                "trained_at": self.trained_at,
+                "training_rows": self.n_training_rows,
+                # Carried alongside every prediction on purpose.
+                "honest_metrics": self.honest_metrics,
+            },
+        }
+
+
+def _readable(value: Any) -> Any:
+    if isinstance(value, float | np.floating):
+        return round(float(value), 4)
+    if isinstance(value, np.integer):
+        return int(value)
+    return str(value)
+
+
+def load_property_row(db: Session, property_id) -> pd.Series | None:
+    df = pd.read_sql(SINGLE_PROPERTY_QUERY, db.bind, params={"property_id": str(property_id)})
+    if df.empty:
+        return None
+    df["market_value"] = df["market_value"].astype(float)
+    df["erf_size_sq_m"] = df["erf_size_sq_m"].astype(float)
+    return df.iloc[0]
+
+
+def train_and_save(db: Session, honest_metrics: dict[str, float] | None = None) -> ValuationModel:
+    df = load_evaluation_frame(db)
+    model = ValuationModel.fit(df, honest_metrics=honest_metrics)
+    model.save()
+    return model
+
+
+__all__ = [
+    "MODEL_PATH",
+    "NUMERIC_FEATURES",
+    "ValuationModel",
+    "load_property_row",
+    "train_and_save",
+]

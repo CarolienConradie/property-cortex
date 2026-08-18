@@ -19,6 +19,7 @@ import {
   LogOut,
   Key,
   Tag,
+  FlaskConical,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -33,6 +34,7 @@ const publicNav = [
   { name: "Investment Calculator", href: "/invest", icon: Calculator },
   { name: "Compare Suburbs", href: "/compare", icon: GitCompare },
   { name: "For Sale Listings", href: "/listings", icon: Tag },
+  { name: "Model Evaluation", href: "/model-evaluation", icon: FlaskConical },
   { name: "Documentation", href: "/docs", icon: BookOpen },
 ];
 

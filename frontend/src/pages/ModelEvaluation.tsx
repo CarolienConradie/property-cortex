@@ -1,0 +1,540 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  CheckCircle2,
+  FlaskConical,
+  Globe2,
+  MapPin,
+  Shuffle,
+  XCircle,
+} from "lucide-react";
+import { apiFetch } from "@/lib/utils";
+import { ChartSkeleton, StatCardSkeleton } from "@/components/ui/Skeleton";
+
+interface CrossValidationRow {
+  model: string;
+  strategy: string;
+  r2: number;
+  r2_sd: number | null;
+  mae_log: number;
+  median_ape: number;
+  n_test: number;
+  folds: number;
+}
+
+interface EvaluationReport {
+  generated_at: string;
+  dataset: {
+    valuations: number;
+    municipalities: string[];
+    h3_cells: number;
+    median_value: number;
+    min_value: number;
+    max_value: number;
+  };
+  cross_validation: CrossValidationRow[];
+  coordinate_ablation: {
+    strategy: string;
+    with_coordinates: number;
+    without_coordinates: number;
+  }[];
+  residuals: {
+    overall_median_pct_error: number;
+    by_property_type: {
+      property_type: string;
+      n: number;
+      median_value: number;
+      median_pct_error: number;
+      median_residual: number;
+    }[];
+    by_value_decile: {
+      value_decile: number;
+      n: number;
+      lowest: number;
+      highest: number;
+      median_pct_error: number;
+      median_residual: number;
+    }[];
+    by_geocode_accuracy: {
+      location_accuracy: string;
+      n: number;
+      median_pct_error: number;
+    }[];
+  };
+  prediction_intervals: {
+    nominal: number;
+    empirical: number;
+    median_width_ratio: number;
+  };
+}
+
+const STRATEGY_META: Record<
+  string,
+  { label: string; blurb: string; icon: typeof Shuffle; tone: string }
+> = {
+  random_kfold: {
+    label: "Random k-fold",
+    blurb: "Rows split at random. Every test neighbourhood also appears in training.",
+    icon: Shuffle,
+    tone: "text-rose-600 dark:text-rose-400",
+  },
+  spatial_block: {
+    label: "Spatial blocks",
+    blurb: "Whole neighbourhoods held out. No test property has a neighbour in training.",
+    icon: MapPin,
+    tone: "text-emerald-600 dark:text-emerald-400",
+  },
+  cross_town: {
+    label: "Cross-town",
+    blurb: "Trained on one municipality, tested on another it has never seen.",
+    icon: Globe2,
+    tone: "text-slate-600 dark:text-slate-300",
+  },
+};
+
+const rand = (value: number) =>
+  new Intl.NumberFormat("en-ZA", {
+    style: "currency",
+    currency: "ZAR",
+    maximumFractionDigits: 0,
+  }).format(value);
+
+const pct = (value: number) => `${(value * 100).toFixed(0)}%`;
+
+function r2Colour(r2: number) {
+  if (r2 >= 0.8) return "bg-rose-500";
+  if (r2 >= 0.4) return "bg-emerald-500";
+  return "bg-slate-500";
+}
+
+export default function ModelEvaluation() {
+  const { data, isLoading, error } = useQuery<EvaluationReport>({
+    queryKey: ["ml", "evaluation"],
+    queryFn: () => apiFetch<EvaluationReport>("/ml/evaluation"),
+  });
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <StatCardSkeleton />
+        <ChartSkeleton />
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="rounded-lg border border-amber-300 bg-amber-50 p-6 dark:border-amber-800 dark:bg-amber-950">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <div>
+            <h2 className="font-semibold text-amber-900 dark:text-amber-200">
+              Evaluation report not available
+            </h2>
+            <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">
+              Generate it with{" "}
+              <code className="rounded bg-amber-100 px-1 py-0.5 text-xs dark:bg-amber-900">
+                PYTHONPATH=src/backend python scripts/generate_evaluation_report.py
+              </code>
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // The argument depends on reading these in descending order of honesty, so the
+  // report's alphabetical ordering is overridden here.
+  const STRATEGY_ORDER = ["random_kfold", "spatial_block", "cross_town"];
+  const lgbm = data.cross_validation
+    .filter((r) => r.model === "lightgbm")
+    .sort((a, b) => STRATEGY_ORDER.indexOf(a.strategy) - STRATEGY_ORDER.indexOf(b.strategy));
+  const leaky = data.cross_validation.find((r) => r.model === "lightgbm_leaky_features");
+  const naive = leaky?.r2 ?? lgbm.find((r) => r.strategy === "random_kfold")?.r2 ?? 0;
+  const honest = lgbm.find((r) => r.strategy === "spatial_block")?.r2 ?? 0;
+  const crossTown = lgbm.find((r) => r.strategy === "cross_town")?.r2 ?? 0;
+
+  const rows = [
+    leaky
+      ? {
+          label: "Leaky features + random k-fold",
+          sub: "Neighbourhood averages computed across train and test together",
+          r2: leaky.r2,
+          err: leaky.median_ape,
+          verdict: "The number a careless analysis publishes",
+          bad: true,
+        }
+      : null,
+    ...lgbm.map((r) => ({
+      label: `Correct features + ${STRATEGY_META[r.strategy]?.label.toLowerCase() ?? r.strategy}`,
+      sub: STRATEGY_META[r.strategy]?.blurb ?? "",
+      r2: r.r2,
+      err: r.median_ape,
+      verdict:
+        r.strategy === "random_kfold"
+          ? "Still wrong — the split is the larger leak"
+          : r.strategy === "spatial_block"
+            ? "Honest: performance in an unseen neighbourhood"
+            : "Worse than predicting the mean",
+      bad: r.strategy === "random_kfold",
+    })),
+  ].filter(Boolean) as {
+    label: string;
+    sub: string;
+    r2: number;
+    err: number;
+    verdict: string;
+    bad: boolean;
+  }[];
+
+  return (
+    <div className="space-y-8">
+      <header>
+        <div className="flex items-center gap-2 text-sm font-medium text-emerald-600 dark:text-emerald-400">
+          <FlaskConical className="h-4 w-4" />
+          Model evaluation
+        </div>
+        <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-50">
+          How much of this model&rsquo;s accuracy is real?
+        </h1>
+        <p className="mt-2 max-w-3xl text-slate-600 dark:text-slate-400">
+          One model, one feature set, {data.dataset.valuations.toLocaleString()} real municipal
+          valuations. The only thing that changes below is <strong>how the data is divided</strong>.
+          Most applications hide their evaluation. This page is the project.
+        </p>
+      </header>
+
+      {/* Headline */}
+      <section className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 dark:border-rose-900 dark:bg-rose-950/40">
+          <div className="text-xs font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-400">
+            Naive estimate
+          </div>
+          <div className="mt-2 text-3xl font-bold text-rose-900 dark:text-rose-200">
+            {naive.toFixed(3)}
+          </div>
+          <p className="mt-1 text-sm text-rose-800 dark:text-rose-300">
+            R² with leaked neighbourhoods
+          </p>
+        </div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
+          <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+            Honest estimate
+          </div>
+          <div className="mt-2 text-3xl font-bold text-emerald-900 dark:text-emerald-200">
+            {honest.toFixed(3)}
+          </div>
+          <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-300">
+            R² on unseen neighbourhoods
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+            <ArrowDownRight className="h-3.5 w-3.5" />
+            The illusion
+          </div>
+          <div className="mt-2 text-3xl font-bold text-slate-900 dark:text-slate-100">
+            {(naive - honest).toFixed(3)}
+          </div>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            R² that evaporates under an honest split
+          </p>
+        </div>
+      </section>
+
+      {/* Comparison table */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          The same model, evaluated four ways
+        </h2>
+        <div className="mt-4 space-y-3">
+          {rows.map((row) => (
+            <div key={row.label} className="grid items-center gap-3 sm:grid-cols-[1fr_auto]">
+              <div>
+                <div className="flex items-center gap-2">
+                  {row.bad ? (
+                    <XCircle className="h-4 w-4 shrink-0 text-rose-500" />
+                  ) : row.r2 > 0.3 ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                  ) : (
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-slate-400" />
+                  )}
+                  <span className="font-medium text-slate-900 dark:text-slate-100">{row.label}</span>
+                </div>
+                <p className="ml-6 text-sm text-slate-500 dark:text-slate-400">{row.sub}</p>
+                <p className="ml-6 text-xs italic text-slate-400 dark:text-slate-500">
+                  {row.verdict}
+                </p>
+                <div className="ml-6 mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className={`h-full rounded-full ${r2Colour(row.r2)}`}
+                    style={{ width: `${Math.max(0, Math.min(1, row.r2)) * 100}%` }}
+                  />
+                </div>
+              </div>
+              <div className="ml-6 flex gap-6 sm:ml-0 sm:justify-end">
+                <div className="text-right">
+                  <div className="text-xs uppercase text-slate-400">R²</div>
+                  <div className="font-mono text-lg font-semibold text-slate-900 dark:text-slate-100">
+                    {row.r2.toFixed(3)}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs uppercase text-slate-400">Median error</div>
+                  <div className="font-mono text-lg font-semibold text-slate-900 dark:text-slate-100">
+                    {pct(row.err)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          Cross-town R² of {crossTown.toFixed(2)} means a model trained on one town does{" "}
+          <em>worse than guessing the mean</em> in the other.
+        </p>
+      </section>
+
+      {/* Honest limits */}
+      <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-900 dark:bg-amber-950/40">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <div>
+            <h2 className="font-semibold text-amber-900 dark:text-amber-200">
+              What this model must not be used for
+            </h2>
+            <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">
+              A median error of {pct(data.residuals.overall_median_pct_error)} makes individual
+              property valuation indefensible. Do not use it for rates objections, lending,
+              insurance, or any decision attached to a specific address. It is defensible for
+              comparing broad price levels between neighbourhoods.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Prediction intervals */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          Prediction intervals
+        </h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Quantile regression, held out spatially — so the coverage below is what you would
+          actually get in an unseen neighbourhood, not on rows the model has already seen.
+        </p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div>
+            <div className="text-xs uppercase text-slate-400">Nominal coverage</div>
+            <div className="font-mono text-2xl font-semibold text-slate-900 dark:text-slate-100">
+              {pct(data.prediction_intervals.nominal)}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs uppercase text-slate-400">Empirical coverage</div>
+            <div className="font-mono text-2xl font-semibold text-slate-900 dark:text-slate-100">
+              {pct(data.prediction_intervals.empirical)}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs uppercase text-slate-400">Median interval width</div>
+            <div className="font-mono text-2xl font-semibold text-slate-900 dark:text-slate-100">
+              {data.prediction_intervals.median_width_ratio.toFixed(1)}×
+            </div>
+          </div>
+        </div>
+        {data.prediction_intervals.empirical < data.prediction_intervals.nominal - 0.05 && (
+          <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+            <strong>These intervals are miscalibrated.</strong> They are built to contain{" "}
+            {pct(data.prediction_intervals.nominal)} of true values but actually contain{" "}
+            {pct(data.prediction_intervals.empirical)} — and they are already{" "}
+            {data.prediction_intervals.median_width_ratio.toFixed(1)}× wide. The quantiles are
+            fitted within folds and, like the point estimate, do not transfer to an unseen
+            neighbourhood. Reported rather than hidden, because an over-confident interval is
+            more dangerous than a wide one.
+          </p>
+        )}
+      </section>
+
+      {/* Failure modes */}
+      <section className="grid gap-6 lg:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            Error by property type
+          </h2>
+          <table className="mt-3 w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-left text-xs uppercase text-slate-400 dark:border-slate-800">
+                <th className="pb-2">Type</th>
+                <th className="pb-2 text-right">n</th>
+                <th className="pb-2 text-right">Median value</th>
+                <th className="pb-2 text-right">Median error</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.residuals.by_property_type.map((row) => (
+                <tr
+                  key={row.property_type}
+                  className="border-b border-slate-50 last:border-0 dark:border-slate-800"
+                >
+                  <td className="py-2 capitalize text-slate-700 dark:text-slate-300">
+                    {row.property_type.replace("_", " ")}
+                  </td>
+                  <td className="py-2 text-right font-mono text-slate-500">
+                    {row.n.toLocaleString()}
+                  </td>
+                  <td className="py-2 text-right font-mono text-slate-500">
+                    {rand(row.median_value)}
+                  </td>
+                  <td
+                    className={`py-2 text-right font-mono font-semibold ${
+                      row.median_pct_error > 0.85 ? "text-rose-600" : "text-slate-700 dark:text-slate-300"
+                    }`}
+                  >
+                    {pct(row.median_pct_error)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+            Farms and vacant land are worst — their value depends on water rights and improvements
+            the valuation roll does not publish.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            Regression to the mean
+          </h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Deprived of the neighbourhood&rsquo;s own price level, the model falls back towards the
+            population average — over-predicting cheap properties and under-predicting expensive
+            ones.
+          </p>
+          <div className="mt-4 space-y-1.5">
+            {data.residuals.by_value_decile.map((row) => {
+              const width = Math.min(100, Math.abs(row.median_residual) * 45);
+              const over = row.median_residual > 0;
+              return (
+                <div key={row.value_decile} className="flex items-center gap-2 text-xs">
+                  <span className="w-24 shrink-0 text-right font-mono text-slate-400">
+                    {rand(row.lowest)}
+                  </span>
+                  <div className="flex h-4 flex-1 items-center">
+                    <div className="flex w-1/2 justify-end">
+                      {!over && (
+                        <div
+                          className="h-3 rounded-l bg-sky-500"
+                          style={{ width: `${width}%` }}
+                        />
+                      )}
+                    </div>
+                    <div className="h-4 w-px bg-slate-300 dark:bg-slate-600" />
+                    <div className="flex w-1/2">
+                      {over && (
+                        <div
+                          className="h-3 rounded-r bg-amber-500"
+                          style={{ width: `${width}%` }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                  <span className="w-12 shrink-0 font-mono text-slate-500">
+                    {row.median_residual > 0 ? "+" : ""}
+                    {row.median_residual.toFixed(2)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex gap-4 text-xs text-slate-500">
+            <span className="flex items-center gap-1">
+              <span className="inline-block h-2 w-3 rounded bg-sky-500" /> under-predicted
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="inline-block h-2 w-3 rounded bg-amber-500" /> over-predicted
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Ablation + geocoding */}
+      <section className="grid gap-6 lg:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            Do raw coordinates help or hurt?
+          </h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            A tree that splits on latitude has learned nothing transferable when the test town sits
+            at different coordinates entirely.
+          </p>
+          <table className="mt-3 w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-left text-xs uppercase text-slate-400 dark:border-slate-800">
+                <th className="pb-2">Split</th>
+                <th className="pb-2 text-right">With lat/lon</th>
+                <th className="pb-2 text-right">Without</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.coordinate_ablation.map((row) => (
+                <tr
+                  key={row.strategy}
+                  className="border-b border-slate-50 last:border-0 dark:border-slate-800"
+                >
+                  <td className="py-2 text-slate-700 dark:text-slate-300">
+                    {STRATEGY_META[row.strategy]?.label ?? row.strategy}
+                  </td>
+                  <td className="py-2 text-right font-mono text-slate-500">
+                    {row.with_coordinates.toFixed(3)}
+                  </td>
+                  <td className="py-2 text-right font-mono font-semibold text-slate-900 dark:text-slate-100">
+                    {row.without_coordinates.toFixed(3)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            Geocoding quality matters
+          </h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Properties placed at a parent parcel&rsquo;s centroid rather than their own are
+            measurably worse — a self-consistent check that the fallback is lower quality.
+          </p>
+          <div className="mt-4 space-y-3">
+            {data.residuals.by_geocode_accuracy.map((row) => (
+              <div key={row.location_accuracy}>
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-700 dark:text-slate-300">
+                    {row.location_accuracy.replace("_", " ")}
+                  </span>
+                  <span className="font-mono text-slate-500">
+                    {pct(row.median_pct_error)} · n={row.n.toLocaleString()}
+                  </span>
+                </div>
+                <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-slate-500"
+                    style={{ width: `${Math.min(100, row.median_pct_error * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <footer className="border-t border-slate-100 pt-4 text-xs text-slate-400 dark:border-slate-800">
+        Generated {new Date(data.generated_at).toLocaleString()} ·{" "}
+        {data.dataset.valuations.toLocaleString()} valuations ·{" "}
+        {data.dataset.municipalities.join(", ")} · {data.dataset.h3_cells} H3 cells · values{" "}
+        {rand(data.dataset.min_value)}–{rand(data.dataset.max_value)}
+      </footer>
+    </div>
+  );
+}
