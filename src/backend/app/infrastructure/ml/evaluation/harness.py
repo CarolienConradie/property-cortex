@@ -55,6 +55,7 @@ TRAINING_QUERY_TEMPLATE = """
         p.location_accuracy,
         v.category,
         v.market_value,
+        v.valuation_date,
         {region_sql} AS municipality,
         af.dist_education_m,
         af.dist_health_m,
@@ -121,7 +122,21 @@ ENVIRONMENT_FEATURES = [
     "terrain_roughness_m",
 ]
 
-NUMERIC_FEATURES = ["log_erf_size", *AMENITY_FEATURES, *ENVIRONMENT_FEATURES]
+# When the price was recorded. The UK data spans 1995-2024 of NOMINAL prices, so
+# two identical houses differ by roughly 5-7% per year of compounding purely from
+# when they sold. Without this the model is asked to fit differences that are
+# mostly just the date, and it showed: the first UK evaluation scored 0.124 under
+# spatial blocking against 0.264 for a trivial cell-median baseline — the model
+# lost to the baseline. South Africa never exposed the gap, because each
+# municipality has a single roll year and there was no time dimension to miss.
+TIME_FEATURES = ["sale_year"]
+
+NUMERIC_FEATURES = [
+    "log_erf_size",
+    *AMENITY_FEATURES,
+    *ENVIRONMENT_FEATURES,
+    *TIME_FEATURES,
+]
 CATEGORICAL_FEATURES = ["property_type", "category", "municipality"]
 
 
@@ -229,6 +244,8 @@ def load_evaluation_frame(db: Session, country: str = DEFAULT_COUNTRY) -> pd.Dat
     df["property_type"] = df["property_type"].fillna("unknown").astype("category")
     df["category"] = df["category"].fillna("unknown").astype("category")
     df["municipality"] = df["municipality"].astype("category")
+
+    df["sale_year"] = pd.to_datetime(df["valuation_date"]).dt.year.astype(float)
 
     df = add_derived_features(df)
     derived = AMENITY_FEATURES + ENVIRONMENT_FEATURES

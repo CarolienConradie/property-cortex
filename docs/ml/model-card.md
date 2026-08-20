@@ -1,7 +1,7 @@
-# Model card — municipal property valuation
+# Model card — property valuation (South Africa and United Kingdom)
 
-**Model**: LightGBM regressor on `log(market value)`
-**Version**: 2026-08-17
+**Models**: two LightGBM regressors on `log(value)`, one per country
+**Version**: 2026-08-20
 **Owner**: Property Cortex
 **Status**: Research. **Not approved for production valuation of individual properties.**
 
@@ -9,16 +9,38 @@
 
 ## Summary
 
-Predicts a South African property's municipal market value from its land extent,
-use category, location, and the price level of surrounding properties.
+Two separate models, because the two countries predict **different quantities**:
 
-The headline finding of this work is methodological rather than predictive: **the
+| | South Africa | United Kingdom |
+|---|---|---|
+| Target | Municipal market value (a rating estimate) | Recorded sale price (what someone paid) |
+| Source | Four Western Cape valuation rolls | HM Land Registry Price Paid |
+| Rows | 96,395 | 931,898 |
+| Time span | One roll year per municipality | 1995–2024 |
+
+They are never trained together, never averaged, and never shown under one heading.
+A municipal valuation and a sale price are not interchangeable, and a model scored
+on one says nothing about the other.
+
+The headline finding of this work is methodological rather than predictive: **a
 model's apparent accuracy depends almost entirely on how it is evaluated.** Scored
-the way most portfolio projects score models, it looks strong (R² 0.82). Scored
-honestly — holding out whole neighbourhoods — it is mediocre (R² 0.48). Scored
-across towns it is still negative (R² −0.14).
+the way most portfolio projects score models, both look strong (R² 0.81–0.83).
+Scored honestly — holding out whole neighbourhoods — both are mediocre (R² 0.40 and
+0.43). Scored across towns or districts, both fall to zero or below.
 
 The honest numbers are the ones reported here.
+
+### The UK model lost to a one-line baseline, and why
+
+Its first evaluation scored **0.124** under spatial blocking against **0.264** for a
+"median price of this H3 cell" baseline. Price Paid spans thirty years of nominal
+prices and the feature set had no notion of *when* a sale happened, so the model was
+being asked to reconcile a 1996 and a 2024 price for the same house. Adding
+`sale_year` moved it to **0.431** against the baseline's 0.319.
+
+The baseline is reported alongside every model for exactly this reason. A gradient
+booster that cannot beat a one-line median is a finding, not an embarrassment to
+hide — and without the baseline in the report it would have gone unnoticed.
 
 ---
 
@@ -34,12 +56,22 @@ The honest numbers are the ones reported here.
 - Valuing an individual property, or any decision attached to a specific address
 - Supporting or contesting a municipal rates objection
 - Lending, insurance, or investment decisions
-- Any municipality other than Mossel Bay, Oudtshoorn or Theewaterskloof
-- Any use where a 62% median error would cause harm
+- Any municipality or district outside the sixteen UK districts and four South
+  African municipalities listed in [docs/datasets/](../datasets/README.md)
+- Any use where a 44–82% median error would cause harm
 
-A median absolute error of **62%** makes individual valuation indefensible. This is
-stated first rather than buried, because it is the single most important fact about
-the model.
+A median absolute error of **82% (ZA)** and **44% (GB)** makes individual valuation
+indefensible. This is stated first rather than buried, because it is the single most
+important fact about both models.
+
+### How the recommender uses this
+
+The preference recommender at `/recommend` deliberately does **not** use these
+models for its fair-value reference. It uses the H3-cell median of same-type
+properties instead — because under spatial cross-validation on UK data the cell
+median outscored the trained model, and because it behaves identically in both
+countries. Using the weaker estimator there would have been the lazy choice
+dressed up as the sophisticated one.
 
 ---
 
@@ -47,7 +79,7 @@ the model.
 
 | | |
 |---|---|
-| Source | Mossel Bay, Oudtshoorn and Theewaterskloof municipal valuation rolls, published as open ArcGIS services |
+| Source | ZA: Mossel Bay, Hessequa, Oudtshoorn and Theewaterskloof valuation rolls (open ArcGIS services). GB: HM Land Registry Price Paid (Open Government Licence v3.0) |
 | Records | 76,520 valuations (41,572 + 17,843 + 17,105) |
 | Geography | Three Western Cape towns spanning ~300 km |
 | Target | `log(market_value)`; raw values span R500 – R388m |

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCountryStore } from "@/stores/useCountryStore";
 import DeckGL from "@deck.gl/react";
-import { ScatterplotLayer, GeoJsonLayer } from "@deck.gl/layers";
+import {ScatterplotLayer} from "@deck.gl/layers";
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
 import { Map, NavigationControl } from "react-map-gl/maplibre";
 import type { PickingInfo, ViewStateChangeParameters } from "@deck.gl/core";
@@ -62,11 +62,6 @@ interface MapViewProps {
   activeLayer: string;
   properties?: GeoJSON.FeatureCollection;
   amenities?: GeoJSON.FeatureCollection;
-  suburbBoundaries?: GeoJSON.FeatureCollection;
-  crime?: GeoJSON.FeatureCollection;
-  transport?: GeoJSON.FeatureCollection;
-  flood?: GeoJSON.FeatureCollection;
-  fire?: GeoJSON.FeatureCollection;
   onViewStateChange: (bounds: {
     sw_lat: number;
     sw_lng: number;
@@ -80,11 +75,6 @@ export default function MapView({
   activeLayer,
   properties,
   amenities,
-  suburbBoundaries,
-  crime,
-  transport,
-  flood,
-  fire,
   onViewStateChange,
   onZoomChange,
 }: MapViewProps) {
@@ -230,133 +220,6 @@ export default function MapView({
     });
   }, [amenities]);
 
-  const suburbLayer = useMemo(
-    () =>
-      suburbBoundaries?.features.length
-        ? new GeoJsonLayer({
-            id: "suburb-boundaries",
-            data: suburbBoundaries,
-            filled: false,
-            stroked: true,
-            getLineColor: [148, 163, 184, 150],
-            getLineWidth: 2,
-            lineWidthMinPixels: 1,
-            pickable: true,
-          })
-        : null,
-    [suburbBoundaries],
-  );
-
-  const crimeLayer = useMemo(() => {
-    if (!crime?.features.length) return null;
-    const colorFor = (total: number): [number, number, number] => {
-      if (total >= 400) return [239, 68, 68];
-      if (total >= 200) return [249, 115, 22];
-      if (total >= 100) return [250, 204, 21];
-      if (total >= 40) return [34, 197, 94];
-      return [59, 130, 246];
-    };
-    return new GeoJsonLayer({
-      id: "crime",
-      data: crime,
-      filled: true,
-      stroked: true,
-      getFillColor: (d) => {
-        const total = (d as GeoJSON.Feature).properties?.total as number | undefined;
-        return [...colorFor(total ?? 0), 90] as [number, number, number, number];
-      },
-      getLineColor: [255, 255, 255, 160],
-      getLineWidth: 1,
-      lineWidthMinPixels: 1,
-      pickable: true,
-    });
-  }, [crime]);
-
-  const transportLayer = useMemo(() => {
-    if (!transport?.features.length) return null;
-    const stopColors: Record<string, [number, number, number]> = {
-      bus: [59, 130, 246],
-      train: [168, 85, 247],
-      minibus: [250, 204, 21],
-      taxi: [16, 185, 129],
-    };
-    return new ScatterplotLayer({
-      id: "transport",
-      data: transport.features,
-      getPosition: (d) => {
-        const geom = (d as GeoJSON.Feature).geometry as GeoJSON.Point;
-        return geom.coordinates as [number, number];
-      },
-      getFillColor: (d) => {
-        const type = (d as GeoJSON.Feature).properties?.type as string | undefined;
-        return stopColors[type?.toLowerCase() ?? ""] ?? [148, 163, 184];
-      },
-      getRadius: 6,
-      radiusMinPixels: 4,
-      radiusMaxPixels: 10,
-      pickable: true,
-      stroked: true,
-      getLineColor: [255, 255, 255, 220],
-      getLineWidth: 1,
-      opacity: 0.85,
-    });
-  }, [transport]);
-
-  const floodLayer = useMemo(() => {
-    if (!flood?.features.length) return null;
-    return new GeoJsonLayer({
-      id: "flood",
-      data: flood,
-      filled: true,
-      stroked: true,
-      getFillColor: (d) => {
-        const type = (d as GeoJSON.Feature).properties?.type as string | undefined;
-        return type === "waterbody" ? [59, 130, 246, 70] : [59, 130, 246, 25];
-      },
-      getLineColor: (d) => {
-        const type = (d as GeoJSON.Feature).properties?.type as string | undefined;
-        return type === "watercourse" ? [96, 165, 250, 200] : [37, 99, 235, 160];
-      },
-      getLineWidth: (d) => {
-        const type = (d as GeoJSON.Feature).properties?.type as string | undefined;
-        return type === "watercourse" ? 2 : 1;
-      },
-      lineWidthUnits: "pixels",
-      lineWidthMinPixels: 1,
-      pickable: true,
-    });
-  }, [flood]);
-
-  const fireLayer = useMemo(() => {
-    if (!fire?.features.length) return null;
-    const fill: Record<string, [number, number, number, number]> = {
-      high: [239, 68, 68, 90],
-      medium: [249, 115, 22, 75],
-      low: [250, 204, 21, 60],
-    };
-    const line: Record<string, [number, number, number]> = {
-      high: [239, 68, 68],
-      medium: [249, 115, 22],
-      low: [202, 138, 4],
-    };
-    return new GeoJsonLayer({
-      id: "fire",
-      data: fire,
-      filled: true,
-      stroked: true,
-      getFillColor: (d) => {
-        const risk = (d as GeoJSON.Feature).properties?.risk_level as string | undefined;
-        return fill[risk ?? "medium"] ?? fill.medium;
-      },
-      getLineColor: (d) => {
-        const risk = (d as GeoJSON.Feature).properties?.risk_level as string | undefined;
-        return line[risk ?? "medium"] ?? line.medium;
-      },
-      lineWidthUnits: "pixels",
-      lineWidthMinPixels: 1,
-      pickable: true,
-    });
-  }, [fire]);
 
   const layers = useMemo(() => {
     const result = [];
@@ -364,17 +227,9 @@ export default function MapView({
     if (activeLayer === "properties" && propertyLayer) result.push(propertyLayer);
     else if (activeLayer === "heatmap" && heatmapLayer) result.push(heatmapLayer);
     else if (activeLayer === "amenities" && amenityLayer) result.push(amenityLayer);
-    else if (activeLayer === "crime" && crimeLayer) result.push(crimeLayer);
-    else if (activeLayer === "transport" && transportLayer) result.push(transportLayer);
-    else if (activeLayer === "flood" && floodLayer) result.push(floodLayer);
-    else if (activeLayer === "fire" && fireLayer) result.push(fireLayer);
-
-    if (suburbLayer && (activeLayer === "properties" || activeLayer === "heatmap")) {
-      result.push(suburbLayer);
-    }
 
     return result;
-  }, [activeLayer, propertyLayer, heatmapLayer, amenityLayer, suburbLayer, crimeLayer, transportLayer, floodLayer, fireLayer]);
+  }, [activeLayer, propertyLayer, heatmapLayer, amenityLayer]);
 
   const getTooltip = ({ object, layer }: PickingInfo) => {
     if (!object) return null;

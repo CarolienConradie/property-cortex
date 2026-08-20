@@ -55,6 +55,19 @@ DISTRICT_TO_EPC_AUTHORITY = {
     "CORNWALL": "Cornwall",
     "CITY OF KINGSTON UPON HULL": "Kingston upon Hull, City of",
     "BLACKPOOL": "Blackpool",
+    "LEEDS": "Leeds",
+    "BIRMINGHAM": "Birmingham",
+    "SHEFFIELD": "Sheffield",
+    "LIVERPOOL": "Liverpool",
+    "BRADFORD": "Bradford",
+    "COUNTY DURHAM": "County Durham",
+    "SOMERSET": "Somerset",
+    "WILTSHIRE": "Wiltshire",
+    "BUCKINGHAMSHIRE": "Buckinghamshire",
+    # North Yorkshire became a unitary authority in 2023; EPC may still file
+    # older certificates under the former district names (Harrogate, Scarborough
+    # and so on), so this one may return less than the full stock.
+    "NORTH YORKSHIRE": "North Yorkshire",
 }
 
 LOCAL_AUTHORITIES = list(DISTRICT_TO_EPC_AUTHORITY.values())

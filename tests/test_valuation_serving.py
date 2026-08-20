@@ -9,6 +9,7 @@ pytest.importorskip("shap")
 from app.infrastructure.ml.evaluation.harness import (  # noqa: E402
     AMENITY_FEATURES,
     ENVIRONMENT_FEATURES,
+    TIME_FEATURES,
 )
 from app.infrastructure.ml.serving.valuation_model import (  # noqa: E402
     LOWER_QUANTILE,
@@ -54,6 +55,9 @@ def make_frame(n_per_town=120, seed=0):
     # fixture plausible values so the model sees the columns it does in production.
     for i, feature in enumerate(AMENITY_FEATURES + ENVIRONMENT_FEATURES):
         df[feature] = rng.lognormal(6.0 + (i % 3) * 0.4, 0.5, size=len(df))
+    # Sale year spread across a decade, as the UK data genuinely is.
+    for feature in TIME_FEATURES:
+        df[feature] = rng.integers(2014, 2025, size=len(df)).astype(float)
     return df
 
 

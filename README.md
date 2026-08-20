@@ -1,6 +1,6 @@
 # Property Cortex 🏠
 
-### South African Property Intelligence Platform
+### Property Intelligence for South Africa and the United Kingdom
 
 [![CI](https://github.com/CarolienConradie/property-cortex/actions/workflows/ci.yml/badge.svg)](https://github.com/CarolienConradie/property-cortex/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org/)
@@ -9,8 +9,8 @@
 [![PostGIS](https://img.shields.io/badge/PostGIS-16-336791)](https://postgis.net/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-> A property intelligence platform for South Africa — and an argument about how to
-> evaluate the model inside it.
+> Find where to buy, weighted by what *you* care about — and an argument about how
+> to evaluate the model underneath it honestly.
 
 ---
 
@@ -22,24 +22,49 @@ Property values are spatially autocorrelated: two erven on the same street are
 near-duplicates. Random k-fold puts one in training and its neighbour in the test set,
 so the model is scored on rows it has effectively already seen.
 
-Below is one LightGBM model, one feature set, and 76,520 **real** municipal valuations
-from three Western Cape towns. The only thing that changes between rows is **how the data
-is divided**.
+Below are two models — one per country — over **96,395 real municipal valuations** from
+four Western Cape municipalities and **2,420,498 real recorded sales** from sixteen
+English districts. The only thing that changes between rows is **how the data is
+divided**.
+
+**South Africa** — municipal valuation rolls, 96,395 properties
 
 | Evaluation | R² | Median error | What it means |
 |---|---:|---:|---|
-| Leaky features + random k-fold | **0.822** | 21% | The number a careless analysis publishes |
-| Correct features + random k-fold | **0.801** | 22% | Still wrong — the split is the larger leak |
-| **Correct features + spatial blocks** | **0.484** | **63%** | **Honest: performance in an unseen neighbourhood** |
-| Correct features + cross-town | **−0.143** | 178% | Still worse than predicting the mean, in an unseen town |
+| Leaky features + random k-fold | **0.828** | 22% | The number a careless analysis publishes |
+| Correct features + random k-fold | **0.807** | 24% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.402** | **82%** | **Honest: performance in an unseen neighbourhood** |
+| Correct features + cross-town | **0.049** | 140% | Barely better than the mean, in an unseen town |
 
-**The naive number is roughly double the honest one.** Under random k-fold, 100% of test
-neighbourhoods also appear in training; under spatial blocking, none do.
+**United Kingdom** — HM Land Registry Price Paid, 931,898 sales
 
-A median error of 63% means **this model must not be used to value an individual
+| Evaluation | R² | Median error | What it means |
+|---|---:|---:|---|
+| Leaky features + random k-fold | **0.805** | 19% | The careless number again |
+| Correct features + random k-fold | **0.794** | 20% | |
+| **Correct features + spatial blocks** | **0.431** | **44%** | **Honest** |
+| Correct features + cross-district | **−0.338** | 55% | Worse than the mean, in an unseen district |
+
+**The naive number is roughly double the honest one, in both countries.** Under random
+k-fold, 100% of test neighbourhoods also appear in training; under spatial blocking,
+none do. Both models are also scored against a cell-median baseline, and beating it is
+not automatic — see below.
+
+A median error of 44–82% means **neither model may be used to value an individual
 property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
 in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
 back towards the random-split score.
+
+### A model that lost to a one-line baseline
+
+The first UK evaluation scored **0.124** under spatial blocking against **0.264** for a
+trivial "median price of this H3 cell" baseline. The model was worse than the one-liner.
+
+The cause was that Price Paid spans thirty years of nominal prices and the feature set
+contained no notion of *when* a sale happened, so the model was asked to reconcile a
+1996 price and a 2024 price for identical houses. Adding `sale_year` moved it to
+**0.431** against the baseline's 0.319. The baseline is still kept in every report, for
+exactly this reason.
 
 ➜ **[Read the analysis](research/02_leakage_and_evaluation.ipynb)** ·
 **[Model card](docs/ml/model-card.md)** ·
@@ -50,20 +75,34 @@ back towards the random-split score.
 The valuation model in this repository was previously trained on properties invented by
 `scripts/seed.py` with `random.uniform`. Its synthetic median was **16× the real one**.
 
-It now trains only on published municipal valuation rolls — Mossel Bay,
-Oudtshoorn and Theewaterskloof, ingested from open ArcGIS services — enforced by a provenance filter
-(`source LIKE 'valuation_roll_%'`) so synthetic rows cannot be trained on by accident.
-Owner names and account arrears are exposed by both services and are **deliberately never
+It now trains only on published sources — four municipal valuation rolls (Mossel Bay,
+Hessequa, Oudtshoorn, Theewaterskloof) ingested from open ArcGIS services, and HM Land
+Registry Price Paid — enforced by a provenance filter (`source LIKE 'valuation_roll_%'`
+or `'land_registry%'`) so synthetic rows cannot be trained on by accident. Owner names
+and account arrears are exposed by the municipal services and are **deliberately never
 requested**. See [docs/datasets/](docs/datasets/README.md).
+
+### The two value columns are not the same quantity
+
+South Africa's figure is a **municipal valuation** — a mass-appraisal estimate produced
+for rating. The UK's is a **sale price** — what someone actually paid. They are never
+mixed into one median, one table, or one accuracy score, and each country carries its
+own model and its own evaluation artifact. A country without one shows *"no model has
+been evaluated"* rather than borrowing the other's number.
 
 ---
 
 ## Overview
 
-Property Cortex combines geospatial analysis, machine learning and visualisation for
-South African property. Beyond the evaluation work above it includes an interactive
-deck.gl map, PostGIS spatial queries, H3 aggregation, the OSM amenity pipeline, and a
-RAG assistant grounded by a local LLM.
+Property Cortex answers one question: **where should you buy, given what you care
+about?** The preference recommender (`/recommend`) scores every property on three
+separate components — is it cheap for what it is, does it match your stated preferences,
+and has the area appreciated — with the weights in your hands rather than in the model.
+Every result comes back with the reason it ranked where it did.
+
+Everything else is what makes that answer trustworthy: real ingested data, a leakage-free
+evaluation, an interactive deck.gl map, PostGIS spatial queries, H3 aggregation, and the
+OSM amenity pipeline.
 
 The app deliberately ships **five pages, not ten**. Five earlier pages — Market Trends,
 For Sale Listings, Suburb Explorer, Compare Suburbs and the Investment Calculator —
@@ -71,36 +110,33 @@ were removed because they were backed by synthetic seed data or nothing at all; 
 them reported average prices of R6.6m–R8.0m against a real median of R230,000. A page
 that looks like a feature but is powered by invented data is worse than no page.
 
-**Data coverage**: Mossel Bay, Oudtshoorn and Theewaterskloof — 76,520 municipal
-valuations and 1,481 OpenStreetMap amenities, all real. **Architected for**: the
-entire country, as soon as more municipalities publish.
+**Data coverage**: four Western Cape municipalities (96,395 municipal valuations) and
+sixteen English districts (2,420,498 recorded sales), plus OpenStreetMap amenities and
+elevation for both. All real. **Architected for**: more of each — adding a municipality
+or a district is a config entry, not new code.
 
 ---
 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/assets/screenshots/dashboard.png" alt="Property Intelligence Dashboard — headline stats, live economic indicators, and metro highlights" width="900"/>
+  <img src="docs/assets/screenshots/dashboard.png" alt="Property Intelligence dashboard — coverage, honest model accuracy, and median error" width="900"/>
   <br/>
-  <em>Property Intelligence Dashboard — live SARB indicators, metro highlights, and per-suburb weather</em>
+  <em>Dashboard — data coverage per region and the model&rsquo;s honest accuracy, per country</em>
 </p>
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/assets/screenshots/amenities-map.png" alt="Interactive map with amenities colour-coded by category and a legend that filters"/></td>
-    <td width="50%"><img src="docs/assets/screenshots/fire-risk-map.png" alt="Interactive map showing wildfire risk zones across the Cape Town metro"/></td>
-  </tr>
-  <tr>
-    <td align="center"><em>Amenities — deck.gl + MapLibre on free OSM tiles, colour-coded by category with a legend that doubles as a filter</em></td>
-    <td align="center"><em>Wildfire risk — vegetated wildland zones (Table Mountain chain, nature reserves) graded high / medium / low</em></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/assets/screenshots/ai-assistant.png" alt="AI assistant answering with a grounded, cited response from a free local LLM"/></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><em>AI assistant — RAG over the platform's own data, grounded by a <strong>free local LLM</strong> (Ollama)</em></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/assets/screenshots/amenities-map.png" alt="Interactive map with amenities colour-coded by category" width="900"/>
+  <br/>
+  <em>Amenities — deck.gl + MapLibre on free OSM tiles, colour-coded by category</em>
+</p>
+
+> **A note on older screenshots.** Earlier versions of this README showed a
+> wildfire-risk map, per-suburb weather and live SARB indicators. An audit found
+> the tables behind all three held **zero rows** — they were artifacts of the
+> synthetic-seed era. The pages, the API endpoints and the claims have been
+> removed rather than left as decoration. What is shown above is what the
+> database actually contains.
 
 ---
 
@@ -110,27 +146,27 @@ entire country, as soon as more municipalities publish.
 - Automated property valuation, evaluated under spatial cross-validation and served
   with its honest metrics and a prediction interval attached
 - Per-property SHAP explanation ("why this valuation")
-- Neighbourhood clustering
-- Similar property engine
-- AI Assistant — RAG over the platform's own data, grounded by a **free local LLM** (Ollama), with graceful fallback to deterministic retrieval when no model is running
+- **Preference recommender** — rank properties by value, preference fit and area growth, with the weights supplied per request rather than baked into the model
+- **Asking-price appraisal** — judge any listing's price against real comparable sales at the same postcode, age-adjusted using the repeat-sales index
 
 ### Geospatial
 - Interactive map with Deck.gl + MapLibre (free, open-source basemaps — no API token required)
 - PostGIS spatial queries
 - H3 hexagonal spatial aggregation
-- Amenity distance features (nine categories) feeding the model
-- Flood zone and wildfire risk overlays
+- Amenity distance features (fourteen categories) feeding the model and the recommender
+- Environment features — distance to coast, elevation and terrain roughness, from Open-Meteo
 
 ### Data
-- Municipal valuation roll integration (three municipalities, 76,520 valuations)
-- OpenStreetMap amenities via the Overpass API
-- SARB economic indicators (repo rate, CPI, prime)
-- Medallion architecture (Bronze → Silver → Gold → Feature Store)
+- Municipal valuation roll integration (four municipalities, 96,395 valuations)
+- HM Land Registry Price Paid (sixteen English districts, 2,420,498 sales)
+- OpenStreetMap amenities via the Overpass API (125,446 loaded)
+- Repeat-sales price index, built from 30 years of Price Paid transactions
 
 ### Application
+- **Find your property** — the preference recommender and the asking-price checker
 - Dashboard overview
-- Interactive map with layer control
-- Property search across all 76,520 properties
+- Interactive map
+- Property search across both countries, scoped by a country switcher
 - **Model evaluation page** — the honest metrics, shown rather than hidden
 - Documentation index linking to the model card, datasets and notebooks
 
@@ -192,11 +228,10 @@ entire country, as soon as more municipalities publish.
 flowchart TB
     subgraph SRC["📥 Data Sources"]
         direction LR
-        OSM["OpenStreetMap"]
-        SAPS["SAPS Crime"]
-        SARB["SARB Economics"]
-        CENSUS["Census 2022"]
-        LIST["Property Listings"]
+        OSM["OpenStreetMap<br/>amenities"]
+        HMLR["HM Land Registry<br/>Price Paid"]
+        ROLLS["Municipal<br/>valuation rolls"]
+        METEO["Open-Meteo<br/>elevation"]
     end
 
     subgraph ETL["⚙️ ETL — Medallion Pipelines (orchestrated)"]
@@ -265,16 +300,21 @@ Per-source detail, including every known data defect, is in
 | Valuation roll — Theewaterskloof | Theewaterskloof Municipality (ArcGIS) | Public | Roll cycle | ✅ 17,105 |
 | Valuation roll — Cape Town | City of Cape Town | Paid licence only | — | ❌ no public value layer |
 | Valuation roll — George | George Municipality | Public | — | ❌ service withdrawn |
-| Cadastral Boundaries | Surveyor-General | Public | Quarterly | ✅ |
-| Roads / Amenities / Buildings | OpenStreetMap | ODbL | Daily | ✅ |
-| Crime Statistics | SAPS | Public | Quarterly | ✅ |
-| Economic Indicators | SARB | Public | Daily | ✅ |
-| Census 2022 (10%) | StatsSA | CC-BY 4.0 | 10-year | ✅ |
-| Water Features (flood proxy) | City of Cape Town Open Data | Public | Ad hoc | ✅ |
-| Wildland Vegetation (fire risk) | OpenStreetMap (Overpass) | ODbL | Daily | ✅ |
-| Property Transactions | Deeds Office | Paid | Real-time | ⏳ |
+| Price Paid (sold prices) | HM Land Registry | OGL v3.0 | Monthly | ✅ 2,420,498 |
+| Amenities | OpenStreetMap (Overpass) | ODbL | Daily | ✅ 125,446 |
+| Elevation / terrain | Open-Meteo | Free, no key | Static | ✅ 6,755 cells |
+| Postcode geocoding | postcodes.io | OGL v3.0 | Monthly | ✅ 156,769 |
+| Crime Statistics | SAPS | Public | Quarterly | ❌ pipeline written, never run |
+| Economic Indicators | SARB | Public | Daily | ❌ pipeline written, never run |
+| Census 2022 (10%) | StatsSA | CC-BY 4.0 | 10-year | ❌ pipeline written, never run |
+| Water features / wildland vegetation | CCT Open Data, OSM | Public, ODbL | Ad hoc | ❌ removed — tables were empty |
+| EPC (floor area, rating) | MHCLG | OGL v3.0 | Monthly | ⏳ pipeline written, needs credentials |
+| UK properties **for sale** | — | — | — | ❌ [no free licensed feed exists](docs/datasets/uk-for-sale-listings.md) |
 
-> Loaders: `scripts/load_flood_data.py` (CCT water features) and `scripts/load_fire_data.py` (OSM wildland vegetation via the free Overpass API).
+> ❌ means the pipeline exists in the repository but the table it writes to holds
+> zero rows. These are listed honestly rather than marked ✅, because an audit
+> found several were being advertised as working features while returning empty
+> results. Flood and wildfire map layers were removed outright for that reason.
 
 ---
 
@@ -441,11 +481,15 @@ the [model card](docs/ml/model-card.md).
 
 | Model | Algorithm | Target | Honest R² | Median error |
 |---|---|---|---:|---:|
-| Valuation | LightGBM on `log(value)` | Municipal market value | **0.484** | **63%** |
-| Baseline | H3 cell median | Municipal market value | −0.097 | 76% |
+| Valuation (ZA) | LightGBM on `log(value)` | Municipal market value | **0.402** | **82%** |
+| Baseline (ZA) | H3 cell median | Municipal market value | −0.349 | 155% |
+| Valuation (GB) | LightGBM on `log(price)` | Recorded sale price | **0.431** | **44%** |
+| Baseline (GB) | H3 cell median | Recorded sale price | 0.319 | 37% |
 
-Scored under **spatial block cross-validation** on 76,520 real valuations — the model
-beats its baseline, and both numbers are far below what a random split would report.
+Scored under **spatial block cross-validation** — each model beats its baseline, and all
+four numbers are far below what a random split would report. Note how much closer the UK
+baseline runs: a cell median is a strong competitor when you have two million sales in
+one district, and the report keeps it visible for that reason.
 
 Prediction intervals come from quantile regression and are **honestly miscalibrated**:
 built for 80% coverage, they achieve 55% while already being 4.4× wide. Reported rather

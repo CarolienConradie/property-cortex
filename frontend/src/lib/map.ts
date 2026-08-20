@@ -1,6 +1,5 @@
 import type {
   GeoJSONFeatureCollection,
-  SuburbBoundary,
   ViewportBounds,
   MapFilters,
 } from "@/types/map";
@@ -37,45 +36,4 @@ export async function fetchAmenities(
   if (filters?.amenityType) params.push(`amenity_type=${filters.amenityType}`);
   if (filters?.amenityCategory) params.push(`category=${filters.amenityCategory}`);
   return mapFetch<GeoJSONFeatureCollection>(`/api/v1/map/amenities?${params.join("&")}`);
-}
-
-export async function fetchSuburbBoundaries(
-  bounds: ViewportBounds,
-): Promise<{ suburbs: SuburbBoundary[] }> {
-  return mapFetch<{ suburbs: SuburbBoundary[] }>(
-    `/api/v1/map/suburb-boundaries?${buildBboxQuery(bounds)}`,
-  );
-}
-
-export async function fetchCrime(
-  bounds: ViewportBounds,
-  category?: string | null,
-): Promise<GeoJSONFeatureCollection> {
-  const params = [buildBboxQuery(bounds)];
-  if (category) params.push(`category=${category}`);
-  return mapFetch<GeoJSONFeatureCollection>(`/api/v1/map/crime?${params.join("&")}`);
-}
-
-export async function fetchTransport(
-  bounds: ViewportBounds,
-): Promise<GeoJSONFeatureCollection> {
-  return mapFetch<GeoJSONFeatureCollection>(
-    `/api/v1/map/transport?${buildBboxQuery(bounds)}`,
-  );
-}
-
-export async function fetchFlood(
-  bounds: ViewportBounds,
-): Promise<GeoJSONFeatureCollection> {
-  return mapFetch<GeoJSONFeatureCollection>(
-    `/api/v1/map/flood?${buildBboxQuery(bounds)}`,
-  );
-}
-
-export async function fetchFire(
-  bounds: ViewportBounds,
-): Promise<GeoJSONFeatureCollection> {
-  return mapFetch<GeoJSONFeatureCollection>(
-    `/api/v1/map/fire?${buildBboxQuery(bounds)}`,
-  );
 }

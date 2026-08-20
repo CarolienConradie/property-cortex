@@ -3,18 +3,15 @@ import {
   Home,
   Map,
   Search,
-  BarChart3,
   Brain,
   Shield,
-  ShieldCheck,
   BookOpen,
   Settings,
-  PieChart,
-  MessageSquare,
   LogIn,
   LogOut,
   Key,
   FlaskConical,
+  Compass,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -22,6 +19,7 @@ import { auth } from "@/lib/api";
 
 const publicNav = [
   { name: "Dashboard", href: "/", icon: Home },
+  { name: "Find a property", href: "/recommend", icon: Compass },
   { name: "Interactive Map", href: "/map", icon: Map },
   { name: "Property Search", href: "/properties", icon: Search },
   { name: "Model Evaluation", href: "/model-evaluation", icon: FlaskConical },
@@ -29,11 +27,7 @@ const publicNav = [
 ];
 
 const protectedNav = [
-  { name: "Predictions", href: "/predictions", icon: BarChart3 },
-  { name: "Portfolio", href: "/portfolio", icon: PieChart },
-  { name: "Data Quality", href: "/data-quality", icon: ShieldCheck },
   { name: "Machine Learning", href: "/ml", icon: Brain },
-  { name: "AI Assistant", href: "/assistant", icon: MessageSquare },
   { name: "Admin", href: "/admin", icon: Settings },
 ];
 

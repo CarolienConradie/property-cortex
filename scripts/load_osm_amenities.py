@@ -47,6 +47,19 @@ MUNICIPALITY_BBOX = {
     "cornwall": (49.90, -5.80, 50.95, -4.15),
     "hull": (53.68, -0.45, 53.82, -0.22),
     "blackpool": (53.76, -3.10, 53.90, -2.95),
+    # The ten districts added in the second Price Paid expansion. Boxes are the
+    # administrative extent rounded outwards — a property near a boundary should
+    # still find the school on the other side of it.
+    "birmingham": (52.38, -2.03, 52.61, -1.71),
+    "leeds": (53.69, -1.80, 53.95, -1.29),
+    "sheffield": (53.30, -1.80, 53.50, -1.30),
+    "liverpool": (53.32, -3.02, 53.50, -2.80),
+    "bradford": (53.72, -2.05, 53.96, -1.65),
+    "wiltshire": (50.94, -2.37, 51.70, -1.49),
+    "county-durham": (54.40, -2.35, 54.92, -1.20),
+    "buckinghamshire": (51.45, -1.15, 52.15, -0.45),
+    "north-yorkshire": (53.85, -2.55, 54.60, -0.40),
+    "somerset": (50.85, -3.85, 51.35, -2.25),
 }
 
 # OSM tag -> the category the feature store and UI group by. Only amenities a

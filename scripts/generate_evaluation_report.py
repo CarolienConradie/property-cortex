@@ -5,9 +5,14 @@ The harness takes several minutes, so the API reads a precomputed JSON file
 rather than running cross-validation inside a request. Regenerate after any
 change to the model, features, or ingested data:
 
-    PYTHONPATH=src/backend python scripts/generate_evaluation_report.py
+    PYTHONPATH=src/backend python scripts/generate_evaluation_report.py --country ZA
+
+One artifact per country. The two countries' targets are different quantities — a
+municipal valuation and a sale price — so a single shared file would let one
+country's accuracy be displayed under the other's name.
 """
 
+import argparse
 import json
 import logging
 from datetime import UTC, datetime
@@ -27,8 +32,18 @@ from app.infrastructure.ml.evaluation.harness import (
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 logger = logging.getLogger(__name__)
 
-OUTPUT_PATH = Path("data/models/evaluation_report.json")
+OUTPUT_DIR = Path("data/models")
 N_SPLITS = 5
+
+
+def output_path(country: str) -> Path:
+    """
+    South Africa keeps the unsuffixed filename it has always had, so existing
+    links and the legacy /ml/evaluation route continue to resolve.
+    """
+    return OUTPUT_DIR / (
+        "evaluation_report.json" if country == "ZA" else f"evaluation_report_{country}.json"
+    )
 
 
 def _records(frame: pd.DataFrame) -> list[dict]:
@@ -36,11 +51,18 @@ def _records(frame: pd.DataFrame) -> list[dict]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--country", default="ZA", choices=sorted(harness.COUNTRY_SOURCES))
+    parser.add_argument("--output", type=Path, default=None)
+    args = parser.parse_args()
+    country = args.country
+
     db = SessionLocal()
-    df = load_evaluation_frame(db)
+    df = load_evaluation_frame(db, country=country)
+    logger.info("%s: %d rows across %d regions", country, len(df), df["municipality"].nunique())
 
     logger.info("1/5 cross-validation comparison")
-    report, _ = run_evaluation(db, n_splits=N_SPLITS, df=df)
+    report, _ = run_evaluation(db, n_splits=N_SPLITS, df=df, country=country)
     results = report.to_frame()
 
     logger.info("2/5 feature-set ablation")
@@ -55,7 +77,7 @@ def main() -> None:
             ),
         ):
             harness.NUMERIC_FEATURES = feats
-            report_ab, _ = run_evaluation(db, n_splits=N_SPLITS, df=df)
+            report_ab, _ = run_evaluation(db, n_splits=N_SPLITS, df=df, country=country)
             ablations[label] = (
                 report_ab.to_frame().set_index(["model", "strategy"])["r2"].loc["lightgbm"]
             )
@@ -107,6 +129,7 @@ def main() -> None:
     logger.info("5/5 writing artifact")
     payload = {
         "generated_at": datetime.now(UTC).isoformat(),
+        "country": country,
         "dataset": {
             "valuations": int(len(df)),
             "municipalities": sorted(df["municipality"].astype(str).unique().tolist()),
@@ -141,9 +164,10 @@ def main() -> None:
         "prediction_intervals": coverage,
     }
 
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_PATH.write_text(json.dumps(payload, indent=2))
-    logger.info("wrote %s", OUTPUT_PATH)
+    destination = args.output or output_path(country)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(payload, indent=2))
+    logger.info("wrote %s", destination)
     print(json.dumps(payload["prediction_intervals"], indent=2))
 
 

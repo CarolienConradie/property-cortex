@@ -36,14 +36,12 @@ export default function Home() {
     queryFn: () => apiFetch(`/properties/coverage?country=${country}`),
   });
 
-  // The evaluation artifact is South-Africa-only: it was produced from the
-  // valuation rolls, and the UK model has not been evaluated yet. Showing its
-  // R2 and error under a UK header would attribute South African accuracy to
-  // British sale prices, which are a different quantity entirely.
+  // One artifact per country. The two targets are different quantities — a
+  // municipal valuation and a sale price — so each is scored on its own data and
+  // a country without a report shows nothing rather than borrowing the other's.
   const { data: evaluation } = useQuery<EvaluationSummary>({
     queryKey: ["ml", "evaluation", country],
-    enabled: country === "ZA",
-    queryFn: () => apiFetch("/ml/evaluation"),
+    queryFn: () => apiFetch(`/ml/evaluation?country=${country}`),
     retry: false,
   });
 
@@ -93,7 +91,7 @@ export default function Home() {
         <div className="glass-panel p-5">
           <p className="text-xs uppercase tracking-wide text-surface-400">Honest model accuracy</p>
           <p className="mt-1 text-3xl font-bold text-emerald-400">
-            {honest ? honest.r2.toFixed(3) : countryMeta.growthAvailable ? "not yet" : "—"}
+            {honest ? honest.r2.toFixed(3) : "not yet"}
           </p>
           <p className="mt-1 text-xs text-surface-500">
             {honest ? (
@@ -175,8 +173,10 @@ export default function Home() {
           </tbody>
         </table>
         <p className="mt-3 text-xs text-surface-500">
-          Cape Town publishes no open market-value layer and George withdrew its service, so
-          neither appears here. Adding a municipality is a config entry, not new code.
+          {country === "ZA"
+            ? "Cape Town publishes no open market-value layer and George withdrew its service, so neither appears here."
+            : "A selection of English districts, chosen for spread across price and geography rather than for completeness."}{" "}
+          Adding a {countryMeta.regionLabel.toLowerCase()} is a config entry, not new code.
         </p>
       </section>
 

@@ -49,7 +49,6 @@ class Settings(BaseSettings):
         "https://citymaps.capetown.gov.za/agsext/rest/services/Search_Layers/SL_RGDB_PRTY/MapServer"
     )
     property24_base_url: str = "https://www.property24.co.za"
-    private_property_base_url: str = "https://www.privateproperty.co.za"
     census_datafirst_doi: str = "https://doi.org/10.25828/efbb-k295"
     datafirst_portal_url: str = "https://www.datafirst.uct.ac.za/dataportal/index.php/catalog/982"
 

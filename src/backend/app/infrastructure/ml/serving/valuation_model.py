@@ -169,6 +169,12 @@ class ValuationModel:
         )
         for col in CATEGORICAL_FEATURES:
             df[col] = df[col].fillna("unknown").astype(str).astype("category")
+        # Same derivation as training, or the design matrix will not line up.
+        df["sale_year"] = (
+            pd.to_datetime(df["valuation_date"]).dt.year.astype(float)
+            if "valuation_date" in df
+            else float(datetime.now(UTC).year)
+        )
         # The identical derivation the training frame uses, so a served row and a
         # trained row cannot disagree about what a feature means.
         df = add_derived_features(df)

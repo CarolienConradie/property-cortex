@@ -19,6 +19,7 @@ rather than a number, because inventing one would be worse than showing nothing.
 """
 
 import logging
+import time
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -216,23 +217,51 @@ def growth_for_country(db: Session, country: str = "GB") -> GrowthResult:
     )
 
 
+# The repeat-sales index is a full pass over every sale — 2.4m rows for the UK,
+# and roughly 39 seconds. It changes only when data is reloaded, so recomputing it
+# per request made the recommender unusable. Cached in-process with a TTL rather
+# than memoised forever, so a reload is picked up without a restart.
+_GROWTH_CACHE: dict[str, tuple[float, dict[str, float]]] = {}
+GROWTH_CACHE_TTL_SECONDS = 3600.0
+
+
 def growth_by_region_lookup(db: Session, country: str = "GB") -> dict[str, float]:
     """
     Median annual growth per region, for the recommender to score against.
 
+    Cached for GROWTH_CACHE_TTL_SECONDS; call `clear_growth_cache()` after an
+    ingest to force a recompute.
+
     Returns an empty mapping where growth cannot be measured, so callers show
     "unavailable" rather than a fabricated zero.
     """
+    cached = _GROWTH_CACHE.get(country)
+    if cached is not None and (time.monotonic() - cached[0]) < GROWTH_CACHE_TTL_SECONDS:
+        return cached[1]
+
     result = growth_for_country(db, country)
     if not result.available or result.by_region is None:
-        return {}
-    return dict(
-        zip(
-            result.by_region["region"],
-            result.by_region["median_annual_growth"].astype(float),
-            strict=True,
+        lookup: dict[str, float] = {}
+    else:
+        lookup = dict(
+            zip(
+                result.by_region["region"],
+                result.by_region["median_annual_growth"].astype(float),
+                strict=True,
+            )
         )
-    )
+    _GROWTH_CACHE[country] = (time.monotonic(), lookup)
+    return lookup
 
 
-__all__ = ["GrowthResult", "growth_by_region_lookup", "growth_for_country"]
+def clear_growth_cache() -> None:
+    """Drop the cached index, so the next lookup recomputes it."""
+    _GROWTH_CACHE.clear()
+
+
+__all__ = [
+    "GrowthResult",
+    "clear_growth_cache",
+    "growth_by_region_lookup",
+    "growth_for_country",
+]

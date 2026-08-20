@@ -14,9 +14,7 @@ from app.infrastructure.pipelines.features import FeatureEngineeringPipeline, Su
 from app.infrastructure.pipelines.model_training import ModelTrainingPipeline
 from app.infrastructure.pipelines.orchestrator import orchestrator
 from app.infrastructure.pipelines.osm_import import OSMImportPipeline
-from app.infrastructure.pipelines.private_property import PrivatePropertyPipeline
 from app.infrastructure.pipelines.rag_indexing import RAGIndexingPipeline
-from app.infrastructure.pipelines.rawson import RawsonPipeline
 from app.infrastructure.pipelines.saps_crime import SAPSCrimePipeline
 from app.infrastructure.pipelines.sarb_economics import SARBEconomicPipeline
 from app.infrastructure.pipelines.valuation_roll import (
@@ -60,8 +58,6 @@ async def lifespan(app: FastAPI):
     orchestrator.register("analytics_refresh", AnalyticsRefreshPipeline)
     orchestrator.register("data_quality", DataQualityPipeline)
     orchestrator.register("osm_import", OSMImportPipeline)
-    orchestrator.register("private_property", PrivatePropertyPipeline)
-    orchestrator.register("rawson", RawsonPipeline)
 
     orchestrator.register("valuation_roll_oudtshoorn", OudtshoornValuationRollPipeline)
     orchestrator.register("valuation_roll_mosselbay", MosselBayValuationRollPipeline)

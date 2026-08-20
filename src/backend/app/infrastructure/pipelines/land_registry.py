@@ -54,12 +54,35 @@ POSTCODE_BATCH = 100
 # the Western Cape, where the ranking was monotonic. That is the point: a feature
 # that only works because of one region's geography is not a feature.
 DISTRICTS = {
+    # The original six, chosen so coastal sits at BOTH ends of the price range —
+    # Brighton dearest, Blackpool cheapest — so distance to coast could not
+    # trivially work here the way it does in the Western Cape, where the ranking
+    # was monotonic. A feature that only works because of one region's geography
+    # is not a feature.
     "BRIGHTON AND HOVE": "coastal",
     "BOURNEMOUTH, CHRISTCHURCH AND POOLE": "coastal",
     "YORK": "inland",
     "CORNWALL": "coastal",
     "CITY OF KINGSTON UPON HULL": "estuary",
     "BLACKPOOL": "coastal",
+    # Added for coverage rather than contrast. Six districts made a sound
+    # modelling experiment but a thin product: they were 3.4% of England and
+    # Wales' sales and excluded almost everywhere people actually buy.
+    #
+    # These are values from Price Paid's DISTRICT column (index 12), not its
+    # COUNTY column (index 13). The two are easy to confuse — "Greater London",
+    # "Kent" and "West Yorkshire" are counties and appear nowhere in the district
+    # column, so filtering on them silently matches nothing at all.
+    "LEEDS": "metropolitan",
+    "BIRMINGHAM": "metropolitan",
+    "SHEFFIELD": "metropolitan",
+    "LIVERPOOL": "metropolitan",
+    "BRADFORD": "metropolitan",
+    "NORTH YORKSHIRE": "county",
+    "COUNTY DURHAM": "county",
+    "SOMERSET": "county",
+    "WILTSHIRE": "county",
+    "BUCKINGHAMSHIRE": "county",
 }
 
 # Price Paid is published without a header row; these are its columns in order.

@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Layers, Filter, MapPin } from "lucide-react";
 import MapView from "@/components/map/MapView";
-import { fetchProperties, fetchAmenities, fetchSuburbBoundaries, fetchCrime, fetchTransport, fetchFlood, fetchFire } from "@/lib/map";
+import { fetchProperties, fetchAmenities } from "@/lib/map";
 import type { ViewportBounds, MapFilters } from "@/types/map";
 import { AMENITY_CATEGORIES, rgbCss } from "@/lib/amenities";
 
@@ -44,41 +44,6 @@ export default function InteractiveMap() {
     staleTime: 30_000,
   });
 
-  const suburbQuery = useQuery({
-    queryKey: ["map-suburbs", bounds],
-    queryFn: () => fetchSuburbBoundaries(bounds!),
-    enabled: !!bounds && (activeLayer === "properties" || activeLayer === "heatmap"),
-    staleTime: 60_000,
-  });
-
-  const crimeQuery = useQuery({
-    queryKey: ["map-crime", bounds],
-    queryFn: () => fetchCrime(bounds!, null),
-    enabled: !!bounds && activeLayer === "crime",
-    staleTime: 60_000,
-  });
-
-  const transportQuery = useQuery({
-    queryKey: ["map-transport", bounds],
-    queryFn: () => fetchTransport(bounds!),
-    enabled: !!bounds && activeLayer === "transport",
-    staleTime: 60_000,
-  });
-
-  const floodQuery = useQuery({
-    queryKey: ["map-flood", bounds],
-    queryFn: () => fetchFlood(bounds!),
-    enabled: !!bounds && activeLayer === "flood",
-    staleTime: 60_000,
-  });
-
-  const fireQuery = useQuery({
-    queryKey: ["map-fire", bounds],
-    queryFn: () => fetchFire(bounds!),
-    enabled: !!bounds && activeLayer === "fire",
-    staleTime: 60_000,
-  });
-
   return (
     <div className="h-full flex flex-col lg:flex-row animate-fade-in">
       <div className="flex-1 relative bg-surface-900 rounded-xl overflow-hidden border border-surface-700/50 min-h-[320px]">
@@ -86,26 +51,6 @@ export default function InteractiveMap() {
           activeLayer={activeLayer}
           properties={propertiesQuery.data ?? undefined}
           amenities={amenitiesQuery.data ?? undefined}
-          crime={crimeQuery.data ?? undefined}
-          transport={transportQuery.data ?? undefined}
-          flood={floodQuery.data ?? undefined}
-          fire={fireQuery.data ?? undefined}
-          suburbBoundaries={
-            suburbQuery.data
-              ? {
-                  type: "FeatureCollection" as const,
-                  // Skip suburbs without a boundary polygon — a null geometry
-                  // crashes deck.gl's GeoJsonLayer ("Unknown GeoJSON type").
-                  features: suburbQuery.data.suburbs
-                    .filter((s) => s.geometry?.type)
-                    .map((s) => ({
-                      type: "Feature" as const,
-                      geometry: s.geometry,
-                      properties: { code: s.code, name: s.name },
-                    })),
-                }
-              : undefined
-          }
           onViewStateChange={handleViewStateChange}
           onZoomChange={setZoom}
         />
@@ -123,11 +68,7 @@ export default function InteractiveMap() {
             {LAYERS.map((layer) => {
               const isLoading =
                 (layer.id === "properties" && propertiesQuery.isFetching) ||
-                (layer.id === "amenities" && amenitiesQuery.isFetching) ||
-                (layer.id === "crime" && crimeQuery.isFetching) ||
-                (layer.id === "transport" && transportQuery.isFetching) ||
-                (layer.id === "flood" && floodQuery.isFetching) ||
-                (layer.id === "fire" && fireQuery.isFetching);
+                (layer.id === "amenities" && amenitiesQuery.isFetching);
               return (
                 <button
                   key={layer.id}

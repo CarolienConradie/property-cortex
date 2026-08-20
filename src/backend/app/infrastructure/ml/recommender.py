@@ -60,6 +60,19 @@ PROXIMITY_FEATURES = {
 # farm would flatten the scale for everything else.
 DISTANCE_CAP_M = 20_000
 
+# Where the value score saturates. 1.5 = "a third below what the area fetches".
+# Everything at or beyond this ties at the top and the fit score breaks the tie,
+# which is what someone shopping actually wants — among the good deals, show me
+# the one nearest the beach.
+VALUE_RATIO_CAP = 1.5
+
+# Where a discount stops being a discount. Below half the local benchmark for the
+# same property type, a public price is almost never an opportunity: it is a
+# short-lease flat, a transfer between relatives, a part-share, or a data error.
+# Flagged, and excluded from the ranking unless explicitly asked for, because
+# leaving them in means the entire top of every shortlist is artifacts.
+IMPLAUSIBLE_RATIO = 2.0
+
 
 @dataclass
 class Preferences:
@@ -160,8 +173,25 @@ def score_value(df: pd.DataFrame) -> pd.Series:
     if "predicted_value" not in df.columns or df["predicted_value"].isna().all():
         return pd.Series(0.5, index=df.index)
     ratio = df["predicted_value"].astype(float) / df["market_value"].astype(float)
-    # A ratio above 1 means the model thinks it is worth more than its price.
-    return _normalise(ratio.clip(0.25, 4.0), higher_is_better=True)
+    # A ratio above 1 means the estimate exceeds the price.
+    #
+    # The clip is deliberately tight. A property listed at a quarter of what its
+    # neighbours fetch is almost never a bargain — it is a nominal municipal
+    # entry, a transfer between family, or a plain data error, and an earlier
+    # [0.25, 4.0] band let exactly those top every ranking. Capping at
+    # VALUE_RATIO_CAP means everything genuinely under-priced ties at the top and
+    # the fit score breaks the tie, which is the behaviour someone shopping
+    # actually wants. `flag_suspicious_value` reports the ones beyond the cap
+    # rather than hiding them.
+    return _normalise(ratio.clip(1 / VALUE_RATIO_CAP, VALUE_RATIO_CAP), higher_is_better=True)
+
+
+def flag_suspicious_value(df: pd.DataFrame) -> pd.Series:
+    """True where the price is so far below local prices that it is likely wrong."""
+    if "predicted_value" not in df.columns:
+        return pd.Series(False, index=df.index)
+    ratio = df["predicted_value"].astype(float) / df["market_value"].astype(float)
+    return (ratio > IMPLAUSIBLE_RATIO).fillna(False)
 
 
 def recommend(
@@ -169,6 +199,7 @@ def recommend(
     prefs: Preferences,
     growth_by_region: dict[str, float] | None = None,
     limit: int = 25,
+    include_implausible: bool = False,
 ) -> pd.DataFrame:
     """
     Rank properties against one person's preferences.
@@ -181,6 +212,11 @@ def recommend(
     candidates = apply_filters(df, prefs)
     if candidates.empty:
         return candidates.assign(score=[])
+
+    if not include_implausible:
+        candidates = candidates[~flag_suspicious_value(candidates)].reset_index(drop=True)
+        if candidates.empty:
+            return candidates.assign(score=[])
 
     fit, breakdown = score_fit(candidates, prefs)
     value = score_value(candidates)
@@ -202,6 +238,7 @@ def recommend(
 
     result = candidates.copy()
     result["score"] = score.round(4)
+    result["value_suspicious"] = flag_suspicious_value(candidates)
     for name, (series, _) in components.items():
         result[f"score_{name}"] = series.round(4)
     if not growth_available:
@@ -236,8 +273,18 @@ def explain(row: pd.Series, prefs: Preferences) -> dict[str, Any]:
             "growth": (float(row["score_growth"]) if pd.notna(row.get("score_growth")) else None),
         },
         "growth_available": bool(row.get("growth_available", False)),
+        "value_suspicious": bool(row.get("value_suspicious", False)),
         "proximity": reasons,
     }
 
 
-__all__ = ["Preferences", "apply_filters", "explain", "recommend", "score_fit", "score_value"]
+__all__ = [
+    "Preferences",
+    "apply_filters",
+    "explain",
+    "IMPLAUSIBLE_RATIO",
+    "flag_suspicious_value",
+    "recommend",
+    "score_fit",
+    "score_value",
+]

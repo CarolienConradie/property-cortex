@@ -51,6 +51,7 @@ const INITIAL_VIEW = { longitude: 20.9, latitude: -34.0, zoom: 6.3, pitch: 0, be
 
 export default function CoverageMap() {
   const regionLabel = useCountryStore((s) => COUNTRIES[s.country].regionLabel);
+  const countryName = useCountryStore((s) => COUNTRIES[s.country].name);
   const { data, isLoading } = useQuery<CoverageResponse>({
     queryKey: ["map-coverage"],
     queryFn: () => apiFetch("/map/coverage"),
@@ -112,10 +113,11 @@ export default function CoverageMap() {
         <MapPin className="w-4 h-4 text-brand-400" /> Where the data comes from
       </h2>
       <p className="text-xs text-surface-400 mb-4">
-        Four Western Cape municipalities. Each shape is the footprint of the properties actually
-        held — a concave hull of the valuation roll, <strong>not</strong> an official municipal
-        boundary. Median values differ roughly sevenfold across them, which is why municipality is
-        one of the model&apos;s strongest features.
+        {ranked.length} {regionLabel.toLowerCase()}
+        {ranked.length === 1 ? "" : "s"} in {countryName}. Each shape is the footprint of the
+        properties actually held — a concave hull of the source data, <strong>not</strong> an
+        official administrative boundary. Median values differ several-fold across them, which is
+        why {regionLabel.toLowerCase()} is one of the model&apos;s strongest features.
       </p>
 
       <div className="relative h-72 rounded-lg overflow-hidden border border-surface-800">
