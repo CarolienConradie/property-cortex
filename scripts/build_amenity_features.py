@@ -43,8 +43,8 @@ CATEGORIES = [
     "nature",
 ]
 
-CREATE_TABLE = """
-CREATE TABLE property_amenity_features (
+CREATE_EXACT_TABLE = """
+CREATE TABLE property_amenity_exact (
     property_id UUID PRIMARY KEY REFERENCES properties(id) ON DELETE CASCADE,
     {distance_columns},
     amenity_count_1km INTEGER,
@@ -62,8 +62,19 @@ def main() -> None:
     # Dropped rather than IF NOT EXISTS: adding an amenity category adds a
     # column, and a pre-existing table from an earlier category list would be
     # missing it. The table is derived data and is rebuilt in full each run.
-    db.execute(text("DROP TABLE IF EXISTS property_amenity_features"))
-    db.execute(text(CREATE_TABLE.format(distance_columns=distance_columns)))
+    # property_amenity_features used to be a materialised per-property table and
+    # is now a view, so a database built by an older revision still has a TABLE
+    # under that name. `DROP VIEW IF EXISTS` does not help there — IF EXISTS
+    # suppresses "missing", not "wrong type" — so ask the catalog which it is.
+    relkind = db.execute(
+        text("SELECT relkind FROM pg_class WHERE relname = 'property_amenity_features'")
+    ).scalar()
+    if relkind == "v":
+        db.execute(text("DROP VIEW property_amenity_features CASCADE"))
+    elif relkind is not None:
+        db.execute(text("DROP TABLE property_amenity_features CASCADE"))
+    db.execute(text("DROP TABLE IF EXISTS property_amenity_exact"))
+    db.execute(text(CREATE_EXACT_TABLE.format(distance_columns=distance_columns)))
     db.execute(
         text("CREATE INDEX IF NOT EXISTS idx_amenities_loc_gist ON amenities USING gist(location)")
     )
@@ -117,7 +128,7 @@ def main() -> None:
     exact = db.execute(
         text(
             f"""
-            INSERT INTO property_amenity_features
+            INSERT INTO property_amenity_exact
                 (property_id, {columns}, amenity_count_1km, amenity_count_2km,
                  nearest_amenity_m)
             SELECT p.id,
@@ -156,23 +167,46 @@ def main() -> None:
     db.execute(text("CREATE UNIQUE INDEX idx_h3_amenity ON h3_amenity_features (h3_9)"))
     db.commit()
 
-    approx = db.execute(
+    # No fan-out. Writing one row per property was what made this job take hours:
+    # the geometry is cheap (113k cells at ~0.3ms a lookup) but materialising
+    # 1.5m rows — and 12m once England and Wales are loaded — is not, and the
+    # result is 36 identical rows per cell. A view joins on the H3 column
+    # instead, which is a hash join on an indexed key and costs nothing at read
+    # time. Consumers see the same columns they always did.
+    db.execute(
         text(
             f"""
-            INSERT INTO property_amenity_features
-                (property_id, {columns}, amenity_count_1km, amenity_count_2km,
-                 nearest_amenity_m)
-            SELECT p.id, {columns}, h.amenity_count_1km, h.amenity_count_2km,
-                   h.nearest_amenity_m
+            CREATE VIEW property_amenity_features AS
+            SELECT property_id, {columns}, amenity_count_1km, amenity_count_2km,
+                   nearest_amenity_m
+            FROM property_amenity_exact
+            UNION ALL
+            SELECT p.id AS property_id, {columns}, h.amenity_count_1km,
+                   h.amenity_count_2km, h.nearest_amenity_m
             FROM properties p
+            JOIN h3_amenity_features h ON h.h3_9 = p.h3_9
+            WHERE NOT (p.country_code = ANY(:exact_countries))
+            """
+        ).bindparams(exact_countries=EXACT_COUNTRIES)
+    )
+    db.commit()
+
+    approx = db.execute(
+        text(
+            """
+            SELECT count(*) FROM properties p
             JOIN h3_amenity_features h ON h.h3_9 = p.h3_9
             WHERE NOT (p.country_code = ANY(:exact_countries))
             """
         ),
         {"exact_countries": EXACT_COUNTRIES},
-    ).rowcount
-    db.commit()
-    logger.info("  %d properties at cell precision, %.0fs total", approx, time.time() - started)
+    ).scalar()
+    logger.info(
+        "  %d properties resolved through %d cells, %.0fs total",
+        approx,
+        db.execute(text("SELECT count(*) FROM h3_amenity_features")).scalar(),
+        time.time() - started,
+    )
 
     summary = (
         db.execute(
