@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCountryStore } from "@/stores/useCountryStore";
 import DeckGL from "@deck.gl/react";
 import { ScatterplotLayer, GeoJsonLayer } from "@deck.gl/layers";
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
@@ -30,12 +31,18 @@ export const MAP_STYLE: StyleSpecification = {
   ],
 };
 
+// One opening view per country, wide enough to hold every region we carry.
+// A single hardcoded view left the UK looking empty: the map opened over the
+// Western Cape and no British property was ever in frame.
+export const COUNTRY_VIEWS: Record<string, { longitude: number; latitude: number; zoom: number }> = {
+  // Between Theewaterskloof and Mossel Bay, spanning all four municipalities.
+  ZA: { longitude: 20.6, latitude: -33.9, zoom: 7.0 },
+  // Wide enough for Cornwall in the south-west up to Hull and Blackpool.
+  GB: { longitude: -2.6, latitude: 52.4, zoom: 5.6 },
+};
+
 const INITIAL_VIEW_STATE = {
-  // Centred between Oudtshoorn and Theewaterskloof, the two municipalities whose
-  // valuation rolls this platform holds. Cape Town publishes no open value layer.
-  longitude: 20.6,
-  latitude: -33.9,
-  zoom: 7.5,
+  ...COUNTRY_VIEWS.ZA,
   pitch: 0,
   bearing: 0,
 };
@@ -81,7 +88,11 @@ export default function MapView({
   onViewStateChange,
   onZoomChange,
 }: MapViewProps) {
-  const [viewState, setViewState] = useState(INITIAL_VIEW_STATE);
+  const country = useCountryStore((s) => s.country);
+  const [viewState, setViewState] = useState({
+    ...INITIAL_VIEW_STATE,
+    ...(COUNTRY_VIEWS[country] ?? COUNTRY_VIEWS.ZA),
+  });
 
   // Bounds for a view state. There is deliberately no minimum-zoom gate: the
   // default view is regional (zoom 7.5) so that all four municipalities are
@@ -103,12 +114,16 @@ export default function MapView({
 
   // Emit bounds once on mount. Without this the first data load waited for the
   // user to pan or zoom, so the map opened empty every time.
+  // Re-frames whenever the country changes, so switching markets moves the map
+  // to that country rather than leaving the viewer over an empty ocean.
   useEffect(() => {
-    const initial = boundsFor(INITIAL_VIEW_STATE);
-    if (initial) onViewStateChange(initial);
-    onZoomChange(Math.round(INITIAL_VIEW_STATE.zoom));
+    const view = { ...INITIAL_VIEW_STATE, ...(COUNTRY_VIEWS[country] ?? COUNTRY_VIEWS.ZA) };
+    setViewState(view);
+    const bounds = boundsFor(view);
+    if (bounds) onViewStateChange(bounds);
+    onZoomChange(Math.round(view.zoom));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [country]);
 
   const handleViewStateChange = useCallback(
     ({ viewState: vs }: ViewStateChangeParameters) => {
