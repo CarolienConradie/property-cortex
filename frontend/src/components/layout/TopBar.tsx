@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Search, Bell, RefreshCw, Clock } from "lucide-react";
+import CountrySwitcher from "@/components/layout/CountrySwitcher";
 
 export default function TopBar() {
   const [time, setTime] = useState(new Date());
@@ -22,6 +23,8 @@ export default function TopBar() {
         </div>
       </div>
       <div className="flex items-center gap-3">
+        <CountrySwitcher />
+        <div className="h-6 w-px bg-surface-700" />
         <div className="flex items-center gap-2 text-xs text-surface-500">
           <Clock className="w-3.5 h-3.5" />
           <span className="font-mono">

@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Search, SlidersHorizontal, Grid3X3, List } from "lucide-react";
-import { apiFetch, formatCurrency } from "@/lib/utils";
+import { apiFetch } from "@/lib/utils";
+import { COUNTRIES, formatMoney, useCountryStore } from "@/stores/useCountryStore";
 
 // Roll sources are stored as slugs; these are what a reader recognises.
 const MUNICIPALITY_LABELS: Record<string, string> = {
@@ -12,6 +13,10 @@ const MUNICIPALITY_LABELS: Record<string, string> = {
   mosselbay: "Mossel Bay",
   hessequa: "Hessequa",
 };
+
+/** UK districts arrive lower-cased from the roll category; title-case them. */
+const titleCase = (value: string) =>
+  value.replace(/\w\S*/g, (w) => w[0].toUpperCase() + w.slice(1));
 
 interface Property {
   id: string;
@@ -42,6 +47,8 @@ export default function PropertySearch() {
   const [propertyType, setPropertyType] = useState("");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [page, setPage] = useState(1);
+  const country = useCountryStore((s) => s.country);
+  const countryMeta = COUNTRIES[country];
   const PAGE_SIZE = 24;
 
   useEffect(() => {
@@ -53,11 +60,12 @@ export default function PropertySearch() {
     page: String(page),
     page_size: String(PAGE_SIZE),
   });
+  params.set("country", country);
   if (debouncedQuery) params.set("q", debouncedQuery);
   if (propertyType) params.set("property_type", propertyType);
 
   const { data, isLoading } = useQuery<SearchResponse>({
-    queryKey: ["property-search", debouncedQuery, propertyType, page],
+    queryKey: ["property-search", debouncedQuery, propertyType, page, country],
     queryFn: () => apiFetch(`/properties/search?${params}`),
     placeholderData: (previous) => previous,
   });
@@ -65,7 +73,7 @@ export default function PropertySearch() {
   // Any filter change invalidates the current page number.
   useEffect(() => {
     setPage(1);
-  }, [debouncedQuery, propertyType]);
+  }, [debouncedQuery, propertyType, country]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
@@ -75,8 +83,8 @@ export default function PropertySearch() {
         <div>
           <h1 className="text-2xl font-bold text-white">Property Search</h1>
           <p className="text-surface-400 text-sm mt-1">
-            Search across {(data?.total ?? 0).toLocaleString()} properties — every one a real
-            municipal valuation
+            {(data?.total ?? 0).toLocaleString()} properties in {countryMeta.name} —{" "}
+            {countryMeta.valueLabel.toLowerCase()}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -177,7 +185,7 @@ export default function PropertySearch() {
                   </div>
                   {property.market_value != null && (
                     <span className="text-sm font-semibold text-white">
-                      {formatCurrency(property.market_value)}
+                      {formatMoney(property.market_value, country)}
                     </span>
                   )}
                 </div>
@@ -185,9 +193,13 @@ export default function PropertySearch() {
                   <p className="text-sm text-surface-300 font-medium">{property.street_name}</p>
                 )}
                 <p className="text-xs text-surface-500 mb-3">
-                  {[property.suburb_name, MUNICIPALITY_LABELS[property.municipality ?? ""] ?? property.municipality]
+                  {[
+                    property.suburb_name,
+                    MUNICIPALITY_LABELS[property.municipality ?? ""] ??
+                      (property.municipality ? titleCase(property.municipality) : null),
+                  ]
                     .filter(Boolean)
-                    .join(" · ") || "Municipal valuation roll"}
+                    .join(" · ") || countryMeta.valueLabel}
                 </p>
                 <div className="flex items-center gap-3 text-sm text-surface-300">
                   {/* Valuation rolls carry no dwelling attributes, so these are

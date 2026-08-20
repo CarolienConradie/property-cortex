@@ -5,6 +5,7 @@ from app.infrastructure.db.models.geography import Street, Suburb
 from app.infrastructure.db.models.property import Property, PropertyValuation
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import String, or_, text
+from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Session
 
 router = APIRouter()
@@ -79,10 +80,28 @@ async def get_coverage(db: Session = Depends(get_db)):
     }
 
 
+def _latest_valuation_lateral():
+    """Most recent valuation per property, as a LATERAL subquery."""
+    from sqlalchemy import select
+
+    return (
+        select(
+            PropertyValuation.market_value,
+            PropertyValuation.source,
+            PropertyValuation.category,
+        )
+        .where(PropertyValuation.property_id == Property.id)
+        .order_by(PropertyValuation.valuation_date.desc())
+        .limit(1)
+        .lateral("latest_valuation")
+    )
+
+
 @router.get("/search")
 async def search_properties(
     q: str | None = Query(None),
     suburb_code: str | None = Query(None),
+    country: str | None = Query(None, description="ISO country code, e.g. ZA or GB"),
     property_type: str | None = Query(None),
     min_price: float | None = Query(None),
     max_price: float | None = Query(None),
@@ -99,6 +118,7 @@ async def search_properties(
     sort_order: str = Query("desc"),
     db: Session = Depends(get_db),
 ):
+    latest_valuation = _latest_valuation_lateral()
     query = (
         db.query(
             Property,
@@ -106,12 +126,17 @@ async def search_properties(
             Suburb.name.label("suburb_name"),
             # Without the roll value and its municipality a search result is just
             # an erf size and a UUID, which tells the reader nothing.
-            PropertyValuation.market_value.label("market_value"),
-            PropertyValuation.source.label("valuation_source"),
+            latest_valuation.c.market_value.label("market_value"),
+            latest_valuation.c.source.label("valuation_source"),
+            latest_valuation.c.category.label("valuation_category"),
         )
         .outerjoin(Street, Property.street_code == Street.code)
         .outerjoin(Suburb, Property.suburb_code == Suburb.code)
-        .outerjoin(PropertyValuation, PropertyValuation.property_id == Property.id)
+        # LATERAL to the single most recent valuation. A plain join multiplied
+        # every property by its number of price observations — a UK address with
+        # 24 recorded sales appeared 24 times, and the reported total (748,293)
+        # exceeded the number of properties that exist (490,762).
+        .outerjoin(latest_valuation, sa_true())
     )
     if q:
         pattern = f"%{q}%"
@@ -125,6 +150,8 @@ async def search_properties(
         )
     if suburb_code:
         query = query.filter(Property.suburb_code == suburb_code)
+    if country:
+        query = query.filter(Property.country_code == country.upper())
     if property_type:
         query = query.filter(Property.property_type == property_type)
     if min_erf_size:
@@ -145,12 +172,26 @@ async def search_properties(
     total = query.count()
     rows = query.offset((page - 1) * page_size).limit(page_size).all()
     results = []
-    for prop, street_name, suburb_name, market_value, valuation_source in rows:
+    for (
+        prop,
+        street_name,
+        suburb_name,
+        market_value,
+        valuation_source,
+        valuation_category,
+    ) in rows:
         item = {c.name: getattr(prop, c.name) for c in prop.__table__.columns}
         item["street_name"] = street_name
         item["suburb_name"] = suburb_name
         item["market_value"] = float(market_value) if market_value is not None else None
-        item["municipality"] = (valuation_source or "").replace("valuation_roll_", "") or None
+        # Region lives in a different place per country: South African rows use
+        # one source per municipality, UK rows all share a Price Paid vintage and
+        # carry their district in the valuation category instead.
+        source = valuation_source or ""
+        if source.startswith("valuation_roll_"):
+            item["municipality"] = source.replace("valuation_roll_", "") or None
+        else:
+            item["municipality"] = (valuation_category or "").lower() or None
         results.append(item)
     return {
         "total": total,
