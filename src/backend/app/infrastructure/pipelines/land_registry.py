@@ -29,10 +29,10 @@ from pathlib import Path
 from typing import Any
 
 import h3
-import httpx
 import polars as pl
 from app.infrastructure.db.models.property import Property, PropertyValuation
 from app.infrastructure.pipelines.base import BasePipeline
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
@@ -43,10 +43,11 @@ PRICE_PAID_URL = (
     "http://prod.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com/pp-2024.csv"
 )
 DEFAULT_CSV = Path("data/raw/uk/pp-2024.csv")
+COMPLETE_CSV = Path("data/raw/uk/pp-complete.csv")
 HISTORY_CSV = Path("data/raw/uk/pp-history-districts.csv")
 
-POSTCODES_IO_BULK = "https://api.postcodes.io/postcodes"
-POSTCODE_BATCH = 100
+# How many postcodes to resolve per SQL round trip against postcode_lookup.
+ONSPD_LOOKUP_BATCH = 20_000
 
 # Six districts chosen for spread rather than convenience. Coastal appears at
 # BOTH ends of the price range — Brighton is the dearest and Blackpool the
@@ -126,12 +127,19 @@ class LandRegistryPipeline(BasePipeline):
 
     """Load UK residential sale prices, geocoded by postcode."""
 
-    def __init__(self, db: Session, csv_path: Path | None = None, year: int = 2024):
+    def __init__(
+        self,
+        db: Session,
+        csv_path: Path | None = None,
+        year: int = 2024,
+        districts: set[str] | None = DISTRICTS,
+    ):
         super().__init__(db)
         self.csv_path = Path(csv_path) if csv_path else DEFAULT_CSV
         self.year = year
+        # None means "every district in the file" — all of England and Wales.
+        self.districts = districts
         self.stats: dict[str, int] = {}
-        self.http_client = httpx.Client(timeout=60.0)
 
     @property
     def source_tag(self) -> str:
@@ -158,7 +166,10 @@ class LandRegistryPipeline(BasePipeline):
                 if raw[0] == COLUMNS[0]:
                     continue
                 record = dict(zip(COLUMNS, raw, strict=False))
-                if record["district"] not in DISTRICTS:
+                # `districts=None` loads all of England and Wales. The named
+                # subset remains available for a fast local run — the full file
+                # is 5.5GB and ~30m transactions.
+                if self.districts is not None and record["district"] not in self.districts:
                     skipped_district += 1
                     continue
                 if record["ppd_category"] != MARKET_CATEGORY:
@@ -172,35 +183,55 @@ class LandRegistryPipeline(BasePipeline):
             skipped_district,
             skipped_category,
         )
+        if self.districts is None:
+            logger.info("  loading all districts (England and Wales)")
         return rows
 
     # ---------------------------------------------------------------- geocoding
 
     def geocode(self, postcodes: list[str]) -> dict[str, tuple[float, float]]:
         """
-        Resolve postcodes to coordinates via postcodes.io.
+        Resolve postcodes to coordinates from the local ONS Postcode Directory.
 
-        Price Paid ships no coordinates. Postcodes are resolved once each rather
-        than once per sale — a postcode covers a handful of addresses, so this
-        turns ~31,000 lookups into a few thousand.
+        This used to call postcodes.io in batches of 100, which is reasonable for
+        a few districts and impossible for a country: England and Wales hold ~2.4m
+        live postcodes, so a national load would be ~24,000 HTTP round trips
+        against a free service. `scripts/load_onspd.py` loads the same underlying
+        data (Code-Point Open, Open Government Licence) once, and this becomes a
+        single indexed join.
+
+        Postcodes are matched with whitespace stripped, because Price Paid writes
+        "BN1 1AA" and the directory stores several spacings of the same code.
         """
-        located: dict[str, tuple[float, float]] = {}
-        unique = sorted({p for p in postcodes if p})
-        logger.info("geocoding %d distinct postcodes...", len(unique))
+        unique = sorted({p.strip().upper().replace(" ", "") for p in postcodes if p and p.strip()})
+        if not unique:
+            return {}
+        logger.info("geocoding %d distinct postcodes from ONSPD...", len(unique))
 
-        for start in range(0, len(unique), POSTCODE_BATCH):
-            chunk = unique[start : start + POSTCODE_BATCH]
-            try:
-                response = self.http_client.post(POSTCODES_IO_BULK, json={"postcodes": chunk})
-                response.raise_for_status()
-                for item in response.json().get("result", []):
-                    result = item.get("result")
-                    if result and result.get("latitude") is not None:
-                        located[item["query"]] = (result["longitude"], result["latitude"])
-            except Exception as exc:
-                logger.warning("  batch at %d failed: %s", start, str(exc)[:80])
-            if start and start % 2000 == 0:
-                logger.info("  %d / %d", start, len(unique))
+        exists = self.db.execute(
+            text("SELECT to_regclass('public.postcode_lookup') IS NOT NULL")
+        ).scalar()
+        if not exists:
+            raise RuntimeError(
+                "postcode_lookup is missing. Build it first:\n"
+                "  PYTHONPATH=src/backend python scripts/load_onspd.py"
+            )
+
+        located: dict[str, tuple[float, float]] = {}
+        for start in range(0, len(unique), ONSPD_LOOKUP_BATCH):
+            chunk = unique[start : start + ONSPD_LOOKUP_BATCH]
+            rows = self.db.execute(
+                text(
+                    """
+                    SELECT postcode, latitude, longitude
+                    FROM postcode_lookup
+                    WHERE postcode = ANY(:codes) AND latitude IS NOT NULL
+                    """
+                ),
+                {"codes": chunk},
+            )
+            for row in rows:
+                located[row.postcode] = (row.longitude, row.latitude)
 
         logger.info("  resolved %d / %d postcodes", len(located), len(unique))
         return located
@@ -210,6 +241,9 @@ class LandRegistryPipeline(BasePipeline):
     def transform(self, raw: list[dict]) -> pl.DataFrame:
         located = self.geocode([r["postcode"] for r in raw])
 
+        def lookup(postcode: str) -> tuple[float, float] | None:
+            return located.get(postcode.strip().upper().replace(" ", ""))
+
         stats = dict.fromkeys(("no_postcode", "not_geocoded", "no_price"), 0)
         rows: list[dict[str, Any]] = []
 
@@ -218,7 +252,7 @@ class LandRegistryPipeline(BasePipeline):
             if not postcode:
                 stats["no_postcode"] += 1
                 continue
-            point = located.get(postcode)
+            point = lookup(postcode)
             if not point:
                 stats["not_geocoded"] += 1
                 continue

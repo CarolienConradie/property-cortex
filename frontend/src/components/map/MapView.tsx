@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCountryStore } from "@/stores/useCountryStore";
 import DeckGL from "@deck.gl/react";
-import {ScatterplotLayer} from "@deck.gl/layers";
+import { GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
 import { Map, NavigationControl } from "react-map-gl/maplibre";
 import type { PickingInfo, ViewStateChangeParameters } from "@deck.gl/core";
@@ -221,15 +221,65 @@ export default function MapView({
   }, [amenities]);
 
 
+  // National outline. Price Paid covers England and Wales only, so those two are
+  // drawn solid and Scotland and Northern Ireland are dimmed — the map should
+  // show where the data stops rather than leaving the reader to infer it from an
+  // absence of dots.
+  const [outline, setOutline] = useState<GeoJSON.FeatureCollection | null>(null);
+  useEffect(() => {
+    if (country !== "GB") {
+      setOutline(null);
+      return;
+    }
+    let cancelled = false;
+    fetch("/geo/uk-countries.geojson")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => !cancelled && setOutline(d))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [country]);
+
+  const COVERED = new Set(["England", "Wales"]);
+
+  const outlineLayer = useMemo(
+    () =>
+      outline
+        ? new GeoJsonLayer({
+            id: "country-outline",
+            data: outline,
+            stroked: true,
+            filled: true,
+            getLineColor: (f) =>
+              COVERED.has(String((f as GeoJSON.Feature).properties?.CTRY23NM))
+                ? [125, 211, 252, 200]
+                : [100, 116, 139, 90],
+            getFillColor: (f) =>
+              COVERED.has(String((f as GeoJSON.Feature).properties?.CTRY23NM))
+                ? [56, 189, 248, 12]
+                : [100, 116, 139, 10],
+            getLineWidth: 1,
+            lineWidthUnits: "pixels",
+            lineWidthMinPixels: 1,
+            pickable: false,
+          })
+        : null,
+    [outline],
+  );
+
   const layers = useMemo(() => {
     const result = [];
+
+    // Drawn first so points sit on top of it.
+    if (outlineLayer) result.push(outlineLayer);
 
     if (activeLayer === "properties" && propertyLayer) result.push(propertyLayer);
     else if (activeLayer === "heatmap" && heatmapLayer) result.push(heatmapLayer);
     else if (activeLayer === "amenities" && amenityLayer) result.push(amenityLayer);
 
     return result;
-  }, [activeLayer, propertyLayer, heatmapLayer, amenityLayer]);
+  }, [activeLayer, propertyLayer, heatmapLayer, amenityLayer, outlineLayer]);
 
   const getTooltip = ({ object, layer }: PickingInfo) => {
     if (!object) return null;

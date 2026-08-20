@@ -1,7 +1,6 @@
 import uuid
 
 from app.infrastructure.db.base import get_db
-from app.infrastructure.db.models.geography import Street, Suburb
 from app.infrastructure.db.models.property import Property, PropertyValuation
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import String, or_, text
@@ -132,7 +131,6 @@ def _latest_valuation_lateral():
 @router.get("/search")
 async def search_properties(
     q: str | None = Query(None),
-    suburb_code: str | None = Query(None),
     country: str | None = Query(None, description="ISO country code, e.g. ZA or GB"),
     property_type: str | None = Query(None),
     min_price: float | None = Query(None),
@@ -154,16 +152,12 @@ async def search_properties(
     query = (
         db.query(
             Property,
-            Street.name.label("street_name"),
-            Suburb.name.label("suburb_name"),
             # Without the roll value and its municipality a search result is just
             # an erf size and a UUID, which tells the reader nothing.
             latest_valuation.c.market_value.label("market_value"),
             latest_valuation.c.source.label("valuation_source"),
             latest_valuation.c.category.label("valuation_category"),
         )
-        .outerjoin(Street, Property.street_code == Street.code)
-        .outerjoin(Suburb, Property.suburb_code == Suburb.code)
         # LATERAL to the single most recent valuation. A plain join multiplied
         # every property by its number of price observations — a UK address with
         # 24 recorded sales appeared 24 times, and the reported total (748,293)
@@ -172,16 +166,17 @@ async def search_properties(
     )
     if q:
         pattern = f"%{q}%"
+        # Postcode, not suburb or street name. The `suburbs` and `streets`
+        # tables were never populated, so those two clauses could never match
+        # anything — free-text search silently returned nothing but ID prefixes.
+        # Postcode is set on 1.46m properties and is what a UK reader would type.
         query = query.filter(
             or_(
-                Suburb.name.ilike(pattern),
-                Street.name.ilike(pattern),
+                Property.postcode.ilike(pattern),
                 Property.sg_code_21.ilike(pattern),
                 Property.id.cast(String).ilike(pattern),
             )
         )
-    if suburb_code:
-        query = query.filter(Property.suburb_code == suburb_code)
     if country:
         query = query.filter(Property.country_code == country.upper())
     if property_type:
@@ -206,15 +201,11 @@ async def search_properties(
     results = []
     for (
         prop,
-        street_name,
-        suburb_name,
         market_value,
         valuation_source,
         valuation_category,
     ) in rows:
         item = {c.name: getattr(prop, c.name) for c in prop.__table__.columns}
-        item["street_name"] = street_name
-        item["suburb_name"] = suburb_name
         item["market_value"] = float(market_value) if market_value is not None else None
         # Region lives in a different place per country: South African rows use
         # one source per municipality, UK rows all share a Price Paid vintage and

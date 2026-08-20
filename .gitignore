@@ -82,3 +82,7 @@ site/
 *.tfstate
 *.tfstate.*
 .terraform/
+
+# Bulk source data — downloaded, not committed (pp-complete alone is 5.5GB)
+data/raw/uk/*.csv
+data/raw/uk/*.zip

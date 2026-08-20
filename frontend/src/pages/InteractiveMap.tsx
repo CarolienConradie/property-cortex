@@ -26,8 +26,28 @@ export default function InteractiveMap() {
     amenityCategory: null,
   });
 
+  // deck.gl emits a viewState change on every render frame, including inertia
+  // and sub-pixel drift. Feeding those bounds straight into the React Query key
+  // meant each one produced a fresh key and a fresh request, so the map never
+  // stopped loading: fetch -> render -> nudge -> fetch. Rounding to ~100m and
+  // discarding no-op updates lets the viewport settle.
   const handleViewStateChange = useCallback((newBounds: ViewportBounds) => {
-    setBounds(newBounds);
+    const round = (v: number) => Math.round(v * 1000) / 1000;
+    const next: ViewportBounds = {
+      sw_lat: round(newBounds.sw_lat),
+      sw_lng: round(newBounds.sw_lng),
+      ne_lat: round(newBounds.ne_lat),
+      ne_lng: round(newBounds.ne_lng),
+    };
+    setBounds((prev) =>
+      prev &&
+      prev.sw_lat === next.sw_lat &&
+      prev.sw_lng === next.sw_lng &&
+      prev.ne_lat === next.ne_lat &&
+      prev.ne_lng === next.ne_lng
+        ? prev
+        : next,
+    );
   }, []);
 
   const propertiesQuery = useQuery({
@@ -52,7 +72,7 @@ export default function InteractiveMap() {
           properties={propertiesQuery.data ?? undefined}
           amenities={amenitiesQuery.data ?? undefined}
           onViewStateChange={handleViewStateChange}
-          onZoomChange={setZoom}
+          onZoomChange={(z: number) => setZoom(Math.round(z))}
         />
       </div>
 
