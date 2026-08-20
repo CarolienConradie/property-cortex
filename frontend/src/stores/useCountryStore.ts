@@ -14,6 +14,10 @@ export interface CountryMeta {
   valueNote: string;
   /** Whether repeat sales exist, so growth can be measured at all. */
   growthAvailable: boolean;
+  /** What the administrative area is called here. "Municipality" is South
+   *  African vocabulary; the UK Price Paid equivalent is a district. */
+  regionLabel: string;
+  regionLabelPlural: string;
 }
 
 export const COUNTRIES: Record<CountryCode, CountryMeta> = {
@@ -27,6 +31,8 @@ export const COUNTRIES: Record<CountryCode, CountryMeta> = {
     valueNote:
       "A mass-appraisal estimate produced for rating, not a sale price. One roll year per municipality.",
     growthAvailable: false,
+    regionLabel: "Municipality",
+    regionLabelPlural: "Municipalities",
   },
   GB: {
     code: "GB",
@@ -38,6 +44,8 @@ export const COUNTRIES: Record<CountryCode, CountryMeta> = {
     valueNote:
       "An actual recorded transaction from HM Land Registry Price Paid, 1995 onwards.",
     growthAvailable: true,
+    regionLabel: "District",
+    regionLabelPlural: "Districts",
   },
 };
 

@@ -5,6 +5,7 @@ import { GeoJsonLayer, TextLayer } from "@deck.gl/layers";
 import MapGL from "react-map-gl/maplibre";
 import { MapPin } from "lucide-react";
 import { apiFetch, formatCurrency } from "@/lib/utils";
+import { COUNTRIES, useCountryStore } from "@/stores/useCountryStore";
 import { MAP_STYLE } from "@/components/map/MapView";
 
 interface CoverageFeature {
@@ -34,6 +35,10 @@ const LABELS: Record<string, string> = {
   hessequa: "Hessequa",
 };
 
+/** UK districts arrive lower-cased from the roll category; title-case them. */
+const titleCase = (value: string) =>
+  value.replace(/\w\S*/g, (w) => w[0].toUpperCase() + w.slice(1));
+
 // Ordered by median value so the legend reads as a price ranking.
 const FILLS: [number, number, number][] = [
   [16, 185, 129],
@@ -45,6 +50,7 @@ const FILLS: [number, number, number][] = [
 const INITIAL_VIEW = { longitude: 20.9, latitude: -34.0, zoom: 6.3, pitch: 0, bearing: 0 };
 
 export default function CoverageMap() {
+  const regionLabel = useCountryStore((s) => COUNTRIES[s.country].regionLabel);
   const { data, isLoading } = useQuery<CoverageResponse>({
     queryKey: ["map-coverage"],
     queryFn: () => apiFetch("/map/coverage"),
@@ -91,7 +97,7 @@ export default function CoverageMap() {
         data: data.features,
         getPosition: ((f: CoverageFeature) => f.properties.centre) as never,
         getText: ((f: CoverageFeature) =>
-          LABELS[f.properties.municipality] ?? f.properties.municipality) as never,
+          LABELS[f.properties.municipality] ?? titleCase(f.properties.municipality)) as never,
         getSize: 11,
         getColor: [226, 232, 240, 230],
         getPixelOffset: [0, -10],
@@ -126,7 +132,7 @@ export default function CoverageMap() {
               const p = f.properties;
               return {
                 text: [
-                  LABELS[p.municipality] ?? p.municipality,
+                  LABELS[p.municipality] ?? titleCase(p.municipality),
                   `${p.properties_count.toLocaleString()} properties`,
                   `median ${formatCurrency(p.median_value)}`,
                   `${p.area_km2?.toLocaleString()} km² · roll ${p.roll_year}`,
@@ -150,7 +156,7 @@ export default function CoverageMap() {
                 style={{ backgroundColor: `rgb(${c[0]},${c[1]},${c[2]})` }}
               />
               <span className="w-32 shrink-0 text-surface-200">
-                {LABELS[p.municipality] ?? p.municipality}
+                {LABELS[p.municipality] ?? titleCase(p.municipality)}
               </span>
               <span className="w-24 text-right font-mono text-white">
                 {formatCurrency(p.median_value)}
@@ -167,7 +173,7 @@ export default function CoverageMap() {
         })}
         <div className="flex items-center gap-3 border-t border-surface-800 pt-2 text-[10px] uppercase tracking-wide text-surface-500">
           <span className="h-2.5 w-2.5 shrink-0" />
-          <span className="w-32 shrink-0">municipality</span>
+          <span className="w-32 shrink-0">{regionLabel.toLowerCase()}</span>
           <span className="w-24 text-right">median value</span>
           <span className="w-20 text-right">properties</span>
           <span className="w-20 text-right">extent</span>

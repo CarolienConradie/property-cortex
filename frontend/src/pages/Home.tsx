@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Building2, FlaskConical, Map as MapIcon, Search } from "lucide-react";
-import { apiFetch, formatCurrency } from "@/lib/utils";
+import { apiFetch } from "@/lib/utils";
+import { COUNTRIES, formatMoney, useCountryStore } from "@/stores/useCountryStore";
 import { StatCardSkeleton } from "@/components/ui/Skeleton";
 
 interface Coverage {
@@ -26,13 +27,22 @@ interface EvaluationSummary {
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
 
 export default function Home() {
+  const country = useCountryStore((s) => s.country);
+  const countryMeta = COUNTRIES[country];
+  const formatMoney2 = (value: number) => formatMoney(value, country);
+
   const { data: coverage, isLoading } = useQuery<Coverage>({
-    queryKey: ["property-coverage"],
-    queryFn: () => apiFetch("/properties/coverage"),
+    queryKey: ["property-coverage", country],
+    queryFn: () => apiFetch(`/properties/coverage?country=${country}`),
   });
 
+  // The evaluation artifact is South-Africa-only: it was produced from the
+  // valuation rolls, and the UK model has not been evaluated yet. Showing its
+  // R2 and error under a UK header would attribute South African accuracy to
+  // British sale prices, which are a different quantity entirely.
   const { data: evaluation } = useQuery<EvaluationSummary>({
-    queryKey: ["ml", "evaluation"],
+    queryKey: ["ml", "evaluation", country],
+    enabled: country === "ZA",
     queryFn: () => apiFetch("/ml/evaluation"),
     retry: false,
   });
@@ -61,30 +71,42 @@ export default function Home() {
       <header>
         <h1 className="text-2xl font-bold gradient-text">Property Intelligence</h1>
         <p className="text-surface-400 text-sm mt-1">
-          Every figure on this platform comes from a published municipal valuation roll. There is
-          no demo data.
+          {countryMeta.name} · every figure comes from {countryMeta.valueLabel.toLowerCase()}{" "}
+          data. {countryMeta.valueNote} There is no demo data.
         </p>
       </header>
 
       {/* Headline */}
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="glass-panel p-5">
-          <p className="text-xs uppercase tracking-wide text-surface-400">Real valuations</p>
+          <p className="text-xs uppercase tracking-wide text-surface-400">
+            {country === "GB" ? "Recorded sales" : "Real valuations"}
+          </p>
           <p className="mt-1 text-3xl font-bold text-white">
             {coverage?.total_properties.toLocaleString() ?? "—"}
           </p>
           <p className="mt-1 text-xs text-surface-500">
-            across {coverage?.municipalities.length ?? 0} municipalities · {totalCells} H3 cells
+            across {coverage?.municipalities.length ?? 0}{" "}
+            {countryMeta.regionLabelPlural.toLowerCase()} · {totalCells} H3 cells
           </p>
         </div>
         <div className="glass-panel p-5">
           <p className="text-xs uppercase tracking-wide text-surface-400">Honest model accuracy</p>
           <p className="mt-1 text-3xl font-bold text-emerald-400">
-            {honest ? honest.r2.toFixed(3) : "—"}
+            {honest ? honest.r2.toFixed(3) : countryMeta.growthAvailable ? "not yet" : "—"}
           </p>
           <p className="mt-1 text-xs text-surface-500">
-            R² on unseen neighbourhoods
-            {naive && ` · ${naive.r2.toFixed(3)} if you evaluate it carelessly`}
+            {honest ? (
+              <>
+                R² on unseen neighbourhoods
+                {naive && ` · ${naive.r2.toFixed(3)} if you evaluate it carelessly`}
+              </>
+            ) : (
+              // Better to say the model has not been scored here than to leave a
+              // dash that reads as a failed request — or worse, to show South
+              // Africa's number under a UK heading.
+              <>no model has been evaluated for {countryMeta.name} yet</>
+            )}
           </p>
         </div>
         <div className="glass-panel p-5">
@@ -92,10 +114,12 @@ export default function Home() {
           <p className="mt-1 text-3xl font-bold text-amber-400">
             {evaluation
               ? `${Math.round(evaluation.residuals.overall_median_pct_error * 100)}%`
-              : "—"}
+              : "not yet"}
           </p>
           <p className="mt-1 text-xs text-surface-500">
-            too high for individual valuation — see the model card
+            {evaluation
+              ? "too high for individual valuation — see the model card"
+              : `${countryMeta.valueLabel} data is loaded, but not yet modelled`}
           </p>
         </div>
       </section>
@@ -125,7 +149,7 @@ export default function Home() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-surface-800 text-left text-xs uppercase text-surface-500">
-              <th className="pb-2">Municipality</th>
+              <th className="pb-2">{countryMeta.regionLabel}</th>
               <th className="pb-2 text-right">Roll</th>
               <th className="pb-2 text-right">Properties</th>
               <th className="pb-2 text-right">Median</th>
@@ -141,10 +165,10 @@ export default function Home() {
                   {m.properties.toLocaleString()}
                 </td>
                 <td className="py-2 text-right font-mono text-surface-300">
-                  {formatCurrency(m.median_value)}
+                  {formatMoney2(m.median_value)}
                 </td>
                 <td className="py-2 text-right font-mono text-xs text-surface-500">
-                  {formatCurrency(m.min_value)} – {formatCurrency(m.max_value)}
+                  {formatMoney2(m.min_value)} – {formatMoney2(m.max_value)}
                 </td>
               </tr>
             ))}
@@ -174,7 +198,7 @@ export default function Home() {
                   {t.n.toLocaleString()}
                 </span>
                 <span className="w-24 shrink-0 text-right font-mono text-surface-500">
-                  {formatCurrency(t.median_value)}
+                  {formatMoney2(t.median_value)}
                 </span>
               </div>
             );

@@ -11,8 +11,20 @@ from sqlalchemy.orm import Session
 router = APIRouter()
 
 
+# Region lives in a different column per country: South African rows carry one
+# valuation source per municipality, UK rows all share a Price Paid vintage and
+# name their district in the valuation category instead.
+COUNTRY_REGION_SQL = {
+    "ZA": "replace(v.source, 'valuation_roll_', '')",
+    "GB": "lower(v.category)",
+}
+
+
 @router.get("/coverage")
-async def get_coverage(db: Session = Depends(get_db)):
+async def get_coverage(
+    country: str = Query("ZA", description="ISO country code, e.g. ZA or GB"),
+    db: Session = Depends(get_db),
+):
     """
     What real data this platform actually holds.
 
@@ -21,12 +33,29 @@ async def get_coverage(db: Session = Depends(get_db)):
     empty section here means the data genuinely does not exist yet rather than
     that a query failed.
     """
+    country = country.upper()
+    region_sql = COUNTRY_REGION_SQL.get(country, COUNTRY_REGION_SQL["ZA"])
+
+    # One row per property: a UK address with many sales must not be counted
+    # once per sale, which is what a plain join to property_valuations does.
+    # Inlined as a CTE — Postgres has no CREATE TEMP VIEW IF NOT EXISTS, and a
+    # per-request temp view would need managing across pooled connections.
+    latest = """
+        WITH latest_valuation_per_property AS (
+            SELECT DISTINCT ON (property_id)
+                   property_id, market_value, source, category, roll_year
+            FROM property_valuations
+            ORDER BY property_id, valuation_date DESC
+        )
+    """
+
     rows = (
         db.execute(
             text(
-                """
+                latest
+                + f"""
             SELECT
-                replace(v.source, 'valuation_roll_', '') AS municipality,
+                {region_sql} AS municipality,
                 count(*) AS properties,
                 count(DISTINCT p.h3_8) AS h3_cells,
                 min(v.market_value) AS min_value,
@@ -34,12 +63,13 @@ async def get_coverage(db: Session = Depends(get_db)):
                 max(v.market_value) AS max_value,
                 min(v.roll_year) AS roll_year
             FROM properties p
-            JOIN property_valuations v ON v.property_id = p.id
-            WHERE v.source LIKE 'valuation_roll_%'
+            JOIN latest_valuation_per_property v ON v.property_id = p.id
+            WHERE p.country_code = :country
             GROUP BY 1
             ORDER BY 2 DESC
             """
-            )
+            ),
+            {"country": country},
         )
         .mappings()
         .all()
@@ -48,16 +78,18 @@ async def get_coverage(db: Session = Depends(get_db)):
     types = (
         db.execute(
             text(
-                """
+                latest
+                + """
             SELECT p.property_type,
                    count(*) AS n,
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY v.market_value) AS median_value
             FROM properties p
-            JOIN property_valuations v ON v.property_id = p.id
-            WHERE v.source LIKE 'valuation_roll_%'
+            JOIN latest_valuation_per_property v ON v.property_id = p.id
+            WHERE p.country_code = :country
             GROUP BY 1 ORDER BY 2 DESC
             """
-            )
+            ),
+            {"country": country},
         )
         .mappings()
         .all()
