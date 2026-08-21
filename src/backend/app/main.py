@@ -7,16 +7,12 @@ from app.api.v1 import router as api_v1_router
 from app.core.config import settings
 from app.infrastructure.analytics import analytics
 from app.infrastructure.pipelines.analytics_refresh import AnalyticsRefreshPipeline
-from app.infrastructure.pipelines.census2022 import Census2022Pipeline
-from app.infrastructure.pipelines.clustering import NeighbourhoodClusteringPipeline
 from app.infrastructure.pipelines.data_quality import DataQualityPipeline
 from app.infrastructure.pipelines.features import FeatureEngineeringPipeline, SuburbFeaturePipeline
 from app.infrastructure.pipelines.model_training import ModelTrainingPipeline
 from app.infrastructure.pipelines.orchestrator import orchestrator
 from app.infrastructure.pipelines.osm_import import OSMImportPipeline
 from app.infrastructure.pipelines.rag_indexing import RAGIndexingPipeline
-from app.infrastructure.pipelines.saps_crime import SAPSCrimePipeline
-from app.infrastructure.pipelines.sarb_economics import SARBEconomicPipeline
 from app.infrastructure.pipelines.valuation_roll import (
     HessequaValuationRollPipeline,
     MosselBayValuationRollPipeline,
@@ -52,8 +48,6 @@ async def lifespan(app: FastAPI):
     orchestrator.register("feature_engineering", FeatureEngineeringPipeline)
     orchestrator.register("suburb_features", SuburbFeaturePipeline)
     orchestrator.register("model_training", ModelTrainingPipeline)
-    orchestrator.register("census_2022", Census2022Pipeline)
-    orchestrator.register("neighbourhood_clusters", NeighbourhoodClusteringPipeline)
     orchestrator.register("rag_indexing", RAGIndexingPipeline)
     orchestrator.register("analytics_refresh", AnalyticsRefreshPipeline)
     orchestrator.register("data_quality", DataQualityPipeline)
@@ -63,8 +57,6 @@ async def lifespan(app: FastAPI):
     orchestrator.register("valuation_roll_mosselbay", MosselBayValuationRollPipeline)
     orchestrator.register("valuation_roll_hessequa", HessequaValuationRollPipeline)
     orchestrator.register("valuation_roll_theewaterskloof", TheewaterskloofValuationRollPipeline)
-    orchestrator.register("saps_crime", SAPSCrimePipeline)
-    orchestrator.register("sarb_economics", SARBEconomicPipeline)
     _ = analytics.conn
     logger.info("DuckDB analytics engine initialized")
 

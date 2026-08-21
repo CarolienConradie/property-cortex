@@ -61,7 +61,6 @@ async def trigger_indexing(
 ):
     total = 0
     total += vector_store.index_properties(db)
-    total += vector_store.index_suburbs(db)
     total += vector_store.index_market_data(db)
     return {"status": "indexed", "total_documents": total}
 

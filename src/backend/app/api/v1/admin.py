@@ -13,38 +13,29 @@ async def get_admin_stats(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
+    """
+    What is actually in the database.
+
+    This used to report total_suburbs, total_sales and total_predictions
+    alongside a crime and economic ETL status. Every one of those read a table
+    holding zero rows, so the panel showed one real number beside four zeros
+    formatted to look like statistics. Counting only what exists is more useful
+    and considerably more honest.
+    """
     from app.infrastructure.db.models.amenity import Amenity
-    from app.infrastructure.db.models.analytics import (
-        CrimeRecord,
-        EconomicIndicator,
-        MLPrediction,
-    )
-    from app.infrastructure.db.models.geography import Suburb
-    from app.infrastructure.db.models.property import (
-        Property,
-        PropertySale,
-        PropertyValuation,
-    )
+    from app.infrastructure.db.models.property import Property, PropertyValuation
     from sqlalchemy import func
 
-    def status(table) -> str:
-        return "loaded" if db.query(func.count(table)).scalar() else "pending"
-
+    by_country = dict(
+        db.query(Property.country_code, func.count(Property.id))
+        .group_by(Property.country_code)
+        .all()
+    )
     return {
         "total_properties": db.query(func.count(Property.id)).scalar(),
-        "total_suburbs": db.query(func.count(Suburb.code)).scalar(),
-        "total_sales": db.query(func.count(PropertySale.id)).scalar(),
-        "total_predictions": db.query(func.count(MLPrediction.id)).scalar(),
-        "etl_status": {
-            "valuation_rolls": (
-                "unavailable"
-                if db.query(func.count(PropertyValuation.id)).scalar() == 0
-                else "loaded"
-            ),
-            "osm_data": status(Amenity.id),
-            "crime_stats": status(CrimeRecord.id),
-            "economic_data": status(EconomicIndicator.id),
-        },
+        "total_valuations": db.query(func.count(PropertyValuation.id)).scalar(),
+        "total_amenities": db.query(func.count(Amenity.id)).scalar(),
+        "properties_by_country": by_country,
     }
 
 
@@ -63,49 +54,68 @@ async def get_quality_summary(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
-    from app.infrastructure.db.models.data_quality import DataQualityRun
-    from sqlalchemy import desc, func
+    """
+    Provenance and completeness checks, run live against the data.
 
-    total_runs = db.query(func.count(DataQualityRun.id)).scalar()
-    passed = (
-        db.query(func.count(DataQualityRun.id)).filter(DataQualityRun.status == "passed").scalar()
-    )
-    failed = (
-        db.query(func.count(DataQualityRun.id)).filter(DataQualityRun.status == "failed").scalar()
-    )
-    latest = db.query(DataQualityRun).order_by(desc(DataQualityRun.created_at)).limit(5).all()
+    This used to read data_quality_runs, a table that has never held a row, so
+    it always reported "0 runs, 0 passed, 0 failed" — the shape of a health
+    check with none of the substance. These checks instead ask the questions
+    that actually matter for this database: is anything synthetic, is anything
+    unpositioned, and does anything carry a price that is not a price.
+    """
+    from sqlalchemy import text
 
-    suite_stats = (
-        db.query(
-            DataQualityRun.suite_name,
-            func.count(DataQualityRun.id).label("total"),
-            func.avg(DataQualityRun.success_percent).label("avg_success"),
-        )
-        .group_by(DataQualityRun.suite_name)
-        .all()
-    )
+    def scalar(sql: str, **kw) -> int:
+        return db.execute(text(sql), kw).scalar() or 0
+
+    properties = scalar("SELECT count(*) FROM properties")
+    valuations = scalar("SELECT count(*) FROM property_valuations")
+    checks = [
+        {
+            "name": "No synthetic rows in training scope",
+            "detail": "Every valuation must come from a published roll or Price Paid.",
+            "failures": scalar(
+                "SELECT count(*) FROM property_valuations "
+                "WHERE source NOT LIKE 'valuation_roll_%' AND source NOT LIKE 'land_registry%'"
+            ),
+            "of": valuations,
+        },
+        {
+            "name": "Every property is positioned",
+            "detail": "A property without coordinates cannot receive a spatial feature.",
+            "failures": scalar("SELECT count(*) FROM properties WHERE latitude IS NULL"),
+            "of": properties,
+        },
+        {
+            "name": "Every property has an H3 cell",
+            "detail": "Amenity features are joined on h3_9; a null cell silently drops out.",
+            "failures": scalar("SELECT count(*) FROM properties WHERE h3_9 IS NULL"),
+            "of": properties,
+        },
+        {
+            "name": "Every valuation carries a positive value",
+            "detail": "A zero or negative price is not a market value.",
+            "failures": scalar("SELECT count(*) FROM property_valuations WHERE market_value <= 0"),
+            "of": valuations,
+        },
+        {
+            "name": "Every valuation is dated",
+            "detail": "The model uses sale year; an undated row cannot be placed in time.",
+            "failures": scalar(
+                "SELECT count(*) FROM property_valuations WHERE valuation_date IS NULL"
+            ),
+            "of": valuations,
+        },
+    ]
+    for check in checks:
+        check["passed"] = check["failures"] == 0
+        check["failure_rate"] = round(check["failures"] / check["of"], 6) if check["of"] else 0.0
 
     return {
-        "total_runs": total_runs or 0,
-        "passed_runs": passed or 0,
-        "failed_runs": failed or 0,
-        "latest_runs": [
-            {
-                "suite_name": r.suite_name,
-                "status": r.status,
-                "success_percent": round(r.success_percent, 2),
-                "created_at": r.created_at.isoformat(),
-            }
-            for r in latest
-        ],
-        "suite_stats": [
-            {
-                "suite_name": s.suite_name,
-                "total_runs": s.total,
-                "avg_success_rate": round(float(s.avg_success or 100), 2),
-            }
-            for s in suite_stats
-        ],
+        "checks": checks,
+        "passed": sum(1 for c in checks if c["passed"]),
+        "failed": sum(1 for c in checks if not c["passed"]),
+        "note": "Computed live at request time; there is no stored run history.",
     }
 
 
@@ -114,66 +124,49 @@ async def list_registered_models(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
-    """Registered ML models: live prediction stats + on-disk artifact metrics."""
+    """
+    The evaluation artifacts on disk, one per country.
+
+    Previously this aggregated ml_predictions — a table with no rows — and
+    listed *_metadata.json files written by the legacy PredictionService, which
+    depends on a feature_store neither ingest populates and so can serve nothing.
+    What is real is the evaluation report each country's harness writes, and the
+    honest spatial-block score inside it.
+    """
     import json
-    from datetime import UTC, datetime
+    from pathlib import Path
 
-    from app.infrastructure.db.models.analytics import MLPrediction
-    from app.infrastructure.ml.serving.prediction_service import PredictionService
-    from sqlalchemy import func
-
-    stats = {
-        r.model_name: r
-        for r in db.query(
-            MLPrediction.model_name,
-            MLPrediction.model_version,
-            MLPrediction.prediction_type,
-            func.count(MLPrediction.id).label("prediction_count"),
-            func.avg(MLPrediction.confidence_level).label("avg_confidence"),
-            func.max(MLPrediction.prediction_date).label("last_run"),
-        )
-        .group_by(MLPrediction.model_name, MLPrediction.model_version, MLPrediction.prediction_type)
-        .all()
-    }
-
-    models_dir = PredictionService._resolve_models_dir()
-    models = []
-    for meta_path in sorted(models_dir.glob("*_metadata.json")):
-        name = meta_path.name.replace("_metadata.json", "")
+    reports = []
+    for path in sorted(Path("data/models").glob("evaluation_report*.json")):
         try:
-            meta = json.loads(meta_path.read_text())
+            report = json.loads(path.read_text())
         except Exception:
-            meta = {}
-        artifact = models_dir / f"{name}.pkl"
-        row = stats.get(name)
-        ens = (meta.get("metrics") or {}).get("ensemble") or {}
-        models.append(
+            continue
+        cv = report.get("cross_validation", [])
+
+        def score(model: str, strategy: str, rows=cv) -> float | None:
+            for row in rows:
+                if row.get("model") == model and row.get("strategy") == strategy:
+                    return row.get("r2")
+            return None
+
+        reports.append(
             {
-                "name": name,
-                "type": row.prediction_type if row else "valuation",
-                "version": meta.get("model_version") or (row.model_version if row else None),
-                "trained_at": meta.get("trained_at"),
-                "features": len(meta.get("feature_names", [])),
-                "prediction_count": row.prediction_count if row else 0,
-                "avg_confidence": (
-                    round(float(row.avg_confidence), 2) if row and row.avg_confidence else None
-                ),
-                "last_run": row.last_run.isoformat() if row and row.last_run else None,
-                "metrics": (
-                    {
-                        "r2": ens.get("r2"),
-                        "mae": ens.get("mae"),
-                        "rmse": ens.get("rmse"),
-                        "mape": ens.get("mape"),
-                    }
-                    if ens
-                    else None
-                ),
-                "artifact_bytes": artifact.stat().st_size if artifact.exists() else None,
+                "artifact": path.name,
+                "country": report.get("country", "ZA"),
+                "generated_at": report.get("generated_at"),
+                "training_rows": (report.get("dataset") or {}).get("valuations"),
+                "regions": len((report.get("dataset") or {}).get("municipalities") or []),
+                # The honest number and the flattering one, side by side, because
+                # showing only the first invites the reader to assume the second.
+                "r2_spatial_block": score("lightgbm", "spatial_block"),
+                "r2_random_kfold": score("lightgbm", "random_kfold"),
+                "r2_cross_region": score("lightgbm", "cross_town"),
+                "r2_baseline_spatial_block": score("baseline_cell_median", "spatial_block"),
+                "median_pct_error": (report.get("residuals") or {}).get("overall_median_pct_error"),
             }
         )
-
-    return {"models": models, "checked_at": datetime.now(UTC).isoformat()}
+    return {"models": reports}
 
 
 @router.get("/data-sources")
@@ -181,15 +174,17 @@ async def list_data_sources(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
-    """Live status of each ingested dataset: provider, record count, freshness."""
+    """
+    Live status of each ingested dataset: provider, record count, freshness.
+
+    The list used to include Suburbs, Property Sales, Crime Records, Economic
+    Indicators, Census 2022, Flood Zones and Fire Risk Zones. Every one of those
+    tables holds zero rows — their pipelines were written but never run — and
+    listing them made an empty database look like a populated one. What is left
+    is what has actually been ingested.
+    """
     from app.infrastructure.db.models.amenity import Amenity
-    from app.infrastructure.db.models.analytics import (
-        CensusData,
-        CrimeRecord,
-        EconomicIndicator,
-    )
-    from app.infrastructure.db.models.geography import FireRiskZone, FloodZone, Suburb
-    from app.infrastructure.db.models.property import Property, PropertySale
+    from app.infrastructure.db.models.property import Property, PropertyValuation
     from sqlalchemy import func, text
 
     def count(model) -> int:
@@ -202,49 +197,49 @@ async def list_data_sources(
         except Exception:
             return None
 
-    specs = [
-        ("Properties", "Seed · Deeds Office", Property, "properties"),
-        ("Suburbs", "Seed · Municipal", Suburb, "suburbs"),
-        ("Property Sales", "Seed · Deeds Office", PropertySale, "property_sales"),
-        ("Amenities", "OpenStreetMap", Amenity, "amenities"),
-        ("Crime Records", "SAPS", CrimeRecord, "crime_records"),
-        ("Economic Indicators", "SARB", EconomicIndicator, "economic_indicators"),
-        ("Census 2022", "Stats SA", CensusData, "census_data"),
-        ("Flood Zones", "City of Cape Town", FloodZone, "flood_zones"),
-        ("Fire Risk Zones", "OpenStreetMap", FireRiskZone, "fire_risk_zones"),
+    def raw_count(table: str) -> int:
+        try:
+            return db.execute(text(f"SELECT count(*) FROM {table}")).scalar() or 0
+        except Exception:
+            return 0
+
+    sources = [
+        {
+            "name": "Properties",
+            "provider": "ZA valuation rolls · HM Land Registry",
+            "table": "properties",
+            "records": count(Property),
+            "last_updated": latest("properties"),
+        },
+        {
+            "name": "Valuations and sales",
+            "provider": "ZA municipal rolls (ArcGIS) · Price Paid (OGL)",
+            "table": "property_valuations",
+            "records": count(PropertyValuation),
+            "last_updated": latest("property_valuations"),
+        },
+        {
+            "name": "Amenities",
+            "provider": "OpenStreetMap (Geofabrik / Overpass, ODbL)",
+            "table": "amenities",
+            "records": count(Amenity),
+            "last_updated": latest("amenities"),
+        },
+        {
+            "name": "Postcode centroids",
+            "provider": "ONS Postcode Directory (OGL)",
+            "table": "postcode_lookup",
+            "records": raw_count("postcode_lookup"),
+            "last_updated": None,
+        },
+        {
+            "name": "Amenity features (H3 cells)",
+            "provider": "Derived",
+            "table": "h3_amenity_features",
+            "records": raw_count("h3_amenity_features"),
+            "last_updated": None,
+        },
     ]
-    sources = []
-    for label, provider, model, table in specs:
-        n = count(model)
-        sources.append(
-            {
-                "name": label,
-                "provider": provider,
-                "table": table,
-                "records": n,
-                "status": "active" if n > 0 else "empty",
-                "last_updated": latest(table),
-            }
-        )
-
-    # weather & wind and the RAG index live in tables without ORM models handy here
-    for label, provider, table in [
-        ("Weather & Wind", "Open-Meteo · WASA", "weather_records"),
-        ("RAG Index", "Derived embeddings", "document_embeddings"),
-    ]:
-        n = db.execute(text(f"SELECT count(*) FROM {table}")).scalar() or 0
-        sources.append(
-            {
-                "name": label,
-                "provider": provider,
-                "table": table,
-                "records": n,
-                "status": "active" if n > 0 else "empty",
-                "last_updated": latest(table),
-            }
-        )
-
-    sources.sort(key=lambda s: s["records"], reverse=True)
     return {"sources": sources}
 
 

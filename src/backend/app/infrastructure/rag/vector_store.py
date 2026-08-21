@@ -25,13 +25,18 @@ def index_properties(db: Session, limit: int = 10000) -> int:
             p.has_security,
             p.has_solar,
             p.sg_code_21,
-            s.name AS suburb_name,
-            m.name AS municipality_name,
-            pv.market_value
+            p.postcode,
+            pv.market_value,
+            -- Region lives in a different column per country: South African rows
+            -- carry one source per municipality, UK rows share a Price Paid
+            -- vintage and carry their district in the valuation category.
+            CASE
+                WHEN pv.source LIKE 'valuation_roll_%'
+                    THEN replace(pv.source, 'valuation_roll_', '')
+                ELSE lower(pv.category)
+            END AS region_name
         FROM properties p
-        LEFT JOIN suburbs s ON s.code = p.suburb_code
-        LEFT JOIN municipalities m ON m.code = s.municipality_code
-        LEFT JOIN property_valuations pv ON pv.property_id = p.id AND pv.source LIKE 'valuation_roll%'
+        LEFT JOIN property_valuations pv ON pv.property_id = p.id
         ORDER BY p.id
         LIMIT :lim
     """
@@ -44,7 +49,8 @@ def index_properties(db: Session, limit: int = 10000) -> int:
         parts = [
             f"Property at SG code {row['sg_code_21']}",
             f"Type: {row['property_type'] or 'unknown'}",
-            f"In {row['suburb_name'] or 'unknown'}, {row['municipality_name'] or 'unknown'}",
+            f"In {row['region_name'] or 'unknown'}"
+            + (f", {row['postcode']}" if row["postcode"] else ""),
         ]
         if row["bedrooms"]:
             parts.append(f"{row['bedrooms']} bedrooms")
@@ -74,65 +80,8 @@ def index_properties(db: Session, limit: int = 10000) -> int:
                     {
                         "sg_code": row["sg_code_21"],
                         "property_type": row["property_type"],
-                        "suburb": row["suburb_name"],
+                        "region": row["region_name"],
                         "market_value": float(row["market_value"]) if row["market_value"] else None,
-                    }
-                ),
-            }
-        )
-
-    return _store_embeddings(db, documents)
-
-
-def index_suburbs(db: Session) -> int:
-    sql = text(
-        """
-        SELECT
-            s.code,
-            s.name,
-            s.population,
-            s.avg_income,
-            s.walk_score,
-            s.transit_score,
-            s.crime_index,
-            m.name AS municipality_name,
-            p.name AS province_name
-        FROM suburbs s
-        LEFT JOIN municipalities m ON m.code = s.municipality_code
-        LEFT JOIN provinces p ON p.code = s.province_code
-    """
-    )
-    rows = db.execute(sql).mappings().all()
-    logger.info(f"Indexing {len(rows)} suburbs for RAG...")
-
-    documents = []
-    for row in rows:
-        parts = [
-            f"Suburb: {row['name']}",
-            f"Municipality: {row['municipality_name'] or 'unknown'}",
-            f"Province: {row['province_name'] or 'unknown'}",
-        ]
-        if row["population"]:
-            parts.append(f"Population: {row['population']:,}")
-        if row["avg_income"]:
-            parts.append(f"Average income: R{float(row['avg_income']):,.0f}")
-        if row["walk_score"] is not None:
-            parts.append(f"Walk score: {float(row['walk_score']):.0f}/100")
-        if row["transit_score"] is not None:
-            parts.append(f"Transit score: {float(row['transit_score']):.0f}/100")
-        if row["crime_index"] is not None:
-            parts.append(f"Crime index: {float(row['crime_index']):.1f}")
-
-        documents.append(
-            {
-                "source_type": "suburb",
-                "source_id": row["code"],
-                "content": ". ".join(parts),
-                "metadata_json": json.dumps(
-                    {
-                        "name": row["name"],
-                        "municipality": row["municipality_name"],
-                        "population": row["population"],
                     }
                 ),
             }
