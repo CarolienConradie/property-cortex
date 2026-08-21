@@ -219,7 +219,7 @@ def _insert(db, rows: list[dict]) -> int:
                        v.lat, v.lon,
                        ST_SetSRID(ST_MakePoint(v.lon, v.lat), 4326),
                        v.h3_8, v.category, now()
-                FROM jsonb_to_recordset(:payload::jsonb) AS v(
+                FROM jsonb_to_recordset(CAST(:payload AS jsonb)) AS v(
                     osm_id bigint, amenity_type text, name text,
                     lat double precision, lon double precision,
                     h3_8 text, category text)

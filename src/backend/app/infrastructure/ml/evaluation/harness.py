@@ -131,6 +131,18 @@ ENVIRONMENT_FEATURES = [
 # municipality has a single roll year and there was no time dimension to miss.
 TIME_FEATURES = ["sale_year"]
 
+# England and Wales hold ~28m eligible sales. At 0.50 KB a row that is a 13.7 GB
+# DataFrame before the design matrix copies it, before LightGBM builds its own
+# dataset, and before five cross-validation folds — which does not fit in memory
+# and would fail hours into a run.
+#
+# A model does not need 28m rows. The marginal sale stops informing it long
+# before that, and the honest scores are set by how the data is SPLIT rather
+# than by how much of it there is. What matters is that the cap samples rather
+# than truncates: taking the first N rows of an unordered query is exactly the
+# bug that made the original .iloc split meaningless.
+MAX_TRAINING_ROWS = 2_000_000
+
 NUMERIC_FEATURES = [
     "log_erf_size",
     *AMENITY_FEATURES,
@@ -222,7 +234,43 @@ def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def load_evaluation_frame(db: Session, country: str = DEFAULT_COUNTRY) -> pd.DataFrame:
+def _stratified_sample(df: pd.DataFrame, max_rows: int, seed: int) -> pd.DataFrame:
+    """
+    Sample down proportionally within each region and year.
+
+    Stratified rather than uniform so that a small district does not vanish and
+    a large one does not come to define the model — cross-region CV needs every
+    region still represented, and the time feature needs every year.
+    """
+    strata = ["municipality"]
+    if "valuation_date" in df:
+        strata.append(pd.to_datetime(df["valuation_date"]).dt.year.rename("_year"))
+    fraction = max_rows / len(df)
+    rng = np.random.default_rng(seed)
+    # Index selection rather than groupby.apply: apply on the grouping columns is
+    # deprecated, and this makes the "at least one row per stratum" rule — which
+    # keeps a thin region from vanishing entirely — explicit.
+    keep = [
+        rng.choice(idx, size=min(max(1, round(len(idx) * fraction)), len(idx)), replace=False)
+        for idx in df.groupby(strata, observed=True).indices.values()
+    ]
+    sampled = df.iloc[np.concatenate(keep)].reset_index(drop=True)
+    logger.info(
+        "sampled %d of %d rows (%.1f%%) across %d strata",
+        len(sampled),
+        len(df),
+        100 * len(sampled) / len(df),
+        len(keep),
+    )
+    return sampled
+
+
+def load_evaluation_frame(
+    db: Session,
+    country: str = DEFAULT_COUNTRY,
+    max_rows: int | None = MAX_TRAINING_ROWS,
+    seed: int = 42,
+) -> pd.DataFrame:
     if country not in COUNTRY_SOURCES:
         raise ValueError(f"Unknown country '{country}'. Known: {sorted(COUNTRY_SOURCES)}")
     query = text(TRAINING_QUERY_TEMPLATE.format(region_sql=COUNTRY_REGION_SQL[country]))
@@ -231,6 +279,8 @@ def load_evaluation_frame(db: Session, country: str = DEFAULT_COUNTRY) -> pd.Dat
         db.bind,
         params={"country": country, "source_pattern": COUNTRY_SOURCES[country]},
     )
+    if max_rows is not None and len(df) > max_rows:
+        df = _stratified_sample(df, max_rows, seed)
     if df.empty:
         raise ValueError(
             f"No eligible rows for country '{country}'. Run that country's ingest first."

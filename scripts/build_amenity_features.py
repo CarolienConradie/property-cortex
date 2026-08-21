@@ -78,6 +78,20 @@ def main() -> None:
     db.execute(
         text("CREATE INDEX IF NOT EXISTS idx_amenities_loc_gist ON amenities USING gist(location)")
     )
+    # The nearest-neighbour lookups use the geometry index above via `<->`, but
+    # the "amenities within 1km/2km" counts call ST_DWithin on a GEOGRAPHY cast,
+    # and a geometry index cannot serve that. Without this expression index each
+    # count is a sequential scan of the whole amenity table: measured at 189ms
+    # per property against 125k amenities, which is ~10 hours for South Africa
+    # alone and gets worse in proportion to the amenity count. With it, the
+    # planner's estimated cost for one count drops from 1,572,743 to 216.
+    db.execute(
+        text(
+            "CREATE INDEX IF NOT EXISTS idx_amenities_geog "
+            "ON amenities USING gist ((location::geography))"
+        )
+    )
+    db.execute(text("ANALYZE amenities"))
     db.commit()
 
     n_amenities = db.execute(text("SELECT count(*) FROM amenities")).scalar()
@@ -173,6 +187,10 @@ def main() -> None:
     # result is 36 identical rows per cell. A view joins on the H3 column
     # instead, which is a hash join on an indexed key and costs nothing at read
     # time. Consumers see the same columns they always did.
+    # A view definition cannot carry a bind parameter — Postgres has no way to
+    # type it, and the stored definition has to be static. EXACT_COUNTRIES is a
+    # module constant, not user input, so it is inlined as a quoted literal.
+    exact_literal = ", ".join("'" + c.replace("'", "''") + "'" for c in EXACT_COUNTRIES)
     db.execute(
         text(
             f"""
@@ -185,9 +203,9 @@ def main() -> None:
                    h.amenity_count_2km, h.nearest_amenity_m
             FROM properties p
             JOIN h3_amenity_features h ON h.h3_9 = p.h3_9
-            WHERE NOT (p.country_code = ANY(:exact_countries))
+            WHERE NOT (p.country_code = ANY(ARRAY[{exact_literal}]))
             """
-        ).bindparams(exact_countries=EXACT_COUNTRIES)
+        )
     )
     db.commit()
 
