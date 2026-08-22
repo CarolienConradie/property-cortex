@@ -15,19 +15,25 @@ and what is wrong with it.
 
 **96,395 properties, all from published municipal rolls.**
 
-## United Kingdom — recorded sale prices
+## England and Wales — recorded sale prices
 
 | Dataset | Status | Records | Page |
 |---|---|---|---|
-| HM Land Registry Price Paid | Live | 2,437,671 sales | [uk-land-registry-price-paid.md](uk-land-registry-price-paid.md) |
+| HM Land Registry Price Paid | Live | **29,604,634 sales** at 15,701,348 addresses | [uk-land-registry-price-paid.md](uk-land-registry-price-paid.md) |
+| ONS Postcode Directory | Live | 2,723,596 postcodes | geocoding source, `scripts/load_onspd.py` |
+| Properties **for sale** | **Not ingested — no free licensed feed exists** | 0 | [uk-for-sale-listings.md](uk-for-sale-listings.md) |
 | EPC (floor area, energy rating) | **Pipeline written, not yet ingesting** | 0 | — |
+
+Price Paid covers **England and Wales only**. Scotland is Registers of Scotland
+and Northern Ireland is Land & Property Services — separate registries, neither
+free. The map dims those two rather than implying they will fill in later.
 
 ## Both countries — context layers
 
-| Dataset | Covers | Notes |
-|---|---|---|
-| OpenStreetMap amenities (Overpass) | ZA + GB | Schools, hospitals, retail, transport, parks, coastline |
-| Open-Meteo elevation | ZA + GB | Elevation and terrain roughness, free, no key |
+| Dataset | Covers | Records | Notes |
+|---|---|---|---|
+| OpenStreetMap amenities | ZA + GB | 552,631 | Fourteen categories. Geofabrik extracts nationally (`import_osm_pbf.py`); Overpass bounding boxes for single towns — Overpass will not serve a country. |
+| Open-Meteo elevation | ZA + GB | 6,755 cells | Elevation and terrain roughness, free, no key |
 
 ## The two value columns are not the same quantity
 

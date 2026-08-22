@@ -7,9 +7,9 @@
 | **Format** | Single CSV, ~4.5 GB, one row per transfer, 1995 to present |
 | **Licence** | Open Government Licence v3.0. Attribution required; see below. |
 | **Refresh** | Monthly |
-| **Coverage here** | 16 English districts (see below) |
-| **Records** | 2,437,671 sales in scope |
-| **Pipeline** | `orchestrator.run("land_registry")` |
+| **Coverage here** | **All of England and Wales** — 467 districts |
+| **Records** | **29,604,634 sales** at 15,701,348 addresses, 1995-01-01 to 2026-06-30 |
+| **Pipeline** | `scripts/load_price_paid_bulk.py` (national) · `orchestrator.run("land_registry")` (district subset) |
 
 This is the reason the project has a second country. Price Paid is the thing the
 South African rolls are not: **an actual transaction price**, recorded at the
@@ -26,20 +26,36 @@ price**: what one buyer paid one seller on one day. They are not comparable, and
 averaging them would be meaningless. The frontend carries this distinction in
 `useCountryStore` (`valueLabel`, `valueNote`) rather than leaving it to a caption.
 
-## Districts loaded
+## Coverage: England and Wales, not the UK
 
-Chosen for spread across price level and geography rather than completeness —
-the point is that the model meets genuinely different markets, not that it covers
-England.
+**Price Paid covers England and Wales only.** Scotland is Registers of Scotland
+and Northern Ireland is Land & Property Services — separate registries, neither
+free. No amount of work on this source will fill Scotland in, which is why the
+map draws England and Wales solid and dims the other two rather than leaving the
+reader to infer the gap from an absence of dots.
 
-| | |
-|---|---|
-| Coastal / resort | Brighton and Hove; Bournemouth, Christchurch and Poole; Cornwall; Blackpool |
-| Northern cities | Leeds; Sheffield; Liverpool; Bradford; City of Kingston upon Hull |
-| Midlands | Birmingham |
-| Historic / tourism | York |
-| Large rural unitaries | North Yorkshire; County Durham; Somerset; Wiltshire |
-| Commuter belt | Buckinghamshire |
+467 districts appear in the data. That is more than the ~330 current local
+authorities because Price Paid preserves the district recorded at the time of
+sale, and thirty years of boundary reform leaves historic districts in the file
+alongside the unitaries that replaced them. The largest by transaction count:
+
+| District | Sales |
+|---|---:|
+| Birmingham | 423,560 |
+| Leeds | 391,000 |
+| Bradford | 256,267 |
+| Sheffield | 238,885 |
+| City of Bristol | 231,651 |
+| Manchester | 225,978 |
+
+### The earlier sixteen
+
+Before the national load this held sixteen districts chosen for spread across
+price and geography — Brighton and Blackpool deliberately at opposite ends of the
+price range, so distance-to-coast could not trivially work the way it does in the
+Western Cape. That selection is still the default for a fast local run
+(`--history` without `--all-districts`); the reasoning is preserved in
+`DISTRICTS` in `land_registry.py`.
 
 ### District is not county
 
@@ -61,9 +77,20 @@ bias the target downwards.
 
 ## Geocoding
 
-Price Paid ships a postcode, not a coordinate. Postcodes are resolved in bulk
-through **postcodes.io** (Open Government Licence, no key, 100 per request),
-which yields a postcode-centroid position — typically accurate to a street or a
+Price Paid ships a postcode, not a coordinate.
+
+This was originally done by calling **postcodes.io** in batches of 100. That is
+the right tool for sixteen districts — it resolved 156,769 postcodes in about
+forty minutes — and it does not survive contact with a country: England and Wales
+hold ~2.4m live postcodes, which is roughly 24,000 HTTP round trips against a
+free service nobody is paying to hammer.
+
+Geocoding now joins a local copy of the **ONS Postcode Directory** (the same
+underlying Code-Point Open data, Open Government Licence, one 246MB file). All
+2,723,596 UK postcodes load in under a minute, and geocoding becomes an indexed
+join instead of an API call. See `scripts/load_onspd.py`.
+
+Either way the result is a postcode-centroid position — accurate to a street or a
 short terrace, not to a building. Every property geocoded this way is stamped
 `location_accuracy = 'postcode_centroid'` so it can be told apart from South
 Africa's parcel-polygon centroids, which are genuinely per-property.
@@ -74,11 +101,35 @@ amenity build runs per H3 cell for the UK and per property for South Africa.
 
 ## One address, many sales
 
-`_address_key()` hashes `postcode | paon | saon`, so thirty years of transfers on
+An address is keyed on `postcode | paon | saon`, so thirty years of transfers on
 the same dwelling accumulate against **one** property row rather than creating
-thirty. 2,437,671 sales therefore resolve to far fewer properties — and the
-addresses that sold more than once, at least twelve months apart, are exactly the
-repeat-sales pairs the growth index is built from.
+thirty. 29,604,634 sales resolve to 15,701,348 addresses — an average of 1.9
+sales each — and the addresses that sold more than once, at least twelve months
+apart, are exactly the repeat-sales pairs the growth index is built from.
+
+The national loader hashes with md5 rather than sha1, because Postgres ships
+md5() in core and pgcrypto is not installed here; it is a deduplication key, not
+a security primitive. The two loaders therefore produce different keys, which is
+why the bulk path clears prior rows rather than silently duplicating every
+address.
+
+## Loading 29.6 million rows
+
+The ORM pipeline reads the CSV into a list of dicts, transforms that into a
+second list and a DataFrame, then loops row by row — and to deduplicate it pulls
+every existing property into a dict and every existing sale into a set. That is a
+reasonable shape for a few hundred thousand sales and structurally impossible for
+England and Wales: roughly 15GB of Python dicts before the DataFrame exists, plus
+one round trip per row. It died holding 2.9GB, three million sales in.
+
+`scripts/load_price_paid_bulk.py` gives the work to the database instead — COPY
+into an unlogged staging table, derive the address key, coordinates and H3 cells
+in SQL, then `INSERT ... SELECT`. Resident memory during the national load stayed
+at **0.04GB, flat**, because no row is ever held in Python.
+
+It is not fast: the full load took **25 hours**, nearly all of it in the single
+`INSERT ... SELECT` of 29.6m sales joined back to `properties`. It is, however,
+the only shape that finishes at all.
 
 ## Known problems
 

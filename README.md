@@ -23,8 +23,8 @@ near-duplicates. Random k-fold puts one in training and its neighbour in the tes
 so the model is scored on rows it has effectively already seen.
 
 Below are two models — one per country — over **96,395 real municipal valuations** from
-four Western Cape municipalities and **2,420,498 real recorded sales** from sixteen
-English districts. The only thing that changes between rows is **how the data is
+four Western Cape municipalities and **29,604,634 real recorded sales** covering
+all of England and Wales. The only thing that changes between rows is **how the data is
 divided**.
 
 **South Africa** — municipal valuation rolls, 96,395 properties
@@ -111,9 +111,13 @@ them reported average prices of R6.6m–R8.0m against a real median of R230,000.
 that looks like a feature but is powered by invented data is worse than no page.
 
 **Data coverage**: four Western Cape municipalities (96,395 municipal valuations) and
-sixteen English districts (2,420,498 recorded sales), plus OpenStreetMap amenities and
-elevation for both. All real. **Architected for**: more of each — adding a municipality
-or a district is a config entry, not new code.
+all of England and Wales (29,604,634 recorded sales at 15,701,348 addresses, 467
+districts, 1995-2026), plus 552,631 OpenStreetMap amenities and elevation for both.
+All real.
+
+**England and Wales, not the UK.** Scotland is Registers of Scotland and Northern
+Ireland is Land & Property Services — separate registries, neither free. The map dims
+both rather than implying they will fill in later.
 
 ---
 
@@ -158,8 +162,9 @@ or a district is a config entry, not new code.
 
 ### Data
 - Municipal valuation roll integration (four municipalities, 96,395 valuations)
-- HM Land Registry Price Paid (sixteen English districts, 2,420,498 sales)
-- OpenStreetMap amenities via the Overpass API (125,446 loaded)
+- HM Land Registry Price Paid (all of England and Wales, 29,604,634 sales at 15,701,348 addresses)
+- OpenStreetMap amenities from Geofabrik extracts (552,631 loaded)
+- ONS Postcode Directory for offline geocoding (2,723,596 postcodes)
 - Repeat-sales price index, built from 30 years of Price Paid transactions
 
 ### Application
@@ -300,10 +305,10 @@ Per-source detail, including every known data defect, is in
 | Valuation roll — Theewaterskloof | Theewaterskloof Municipality (ArcGIS) | Public | Roll cycle | ✅ 17,105 |
 | Valuation roll — Cape Town | City of Cape Town | Paid licence only | — | ❌ no public value layer |
 | Valuation roll — George | George Municipality | Public | — | ❌ service withdrawn |
-| Price Paid (sold prices) | HM Land Registry | OGL v3.0 | Monthly | ✅ 2,420,498 |
-| Amenities | OpenStreetMap (Overpass) | ODbL | Daily | ✅ 125,446 |
+| Price Paid (sold prices) | HM Land Registry | OGL v3.0 | Monthly | ✅ 29,604,634 |
+| Amenities | OpenStreetMap (Geofabrik) | ODbL | Daily | ✅ 552,631 |
 | Elevation / terrain | Open-Meteo | Free, no key | Static | ✅ 6,755 cells |
-| Postcode geocoding | postcodes.io | OGL v3.0 | Monthly | ✅ 156,769 |
+| Postcode geocoding | ONS Postcode Directory | OGL v3.0 | Quarterly | ✅ 2,723,596 |
 | Crime Statistics | SAPS | Public | Quarterly | ❌ pipeline written, never run |
 | Economic Indicators | SARB | Public | Daily | ❌ pipeline written, never run |
 | Census 2022 (10%) | StatsSA | CC-BY 4.0 | 10-year | ❌ pipeline written, never run |
