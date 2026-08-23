@@ -139,6 +139,30 @@ class AmenityHandler(osmium.SimpleHandler):
         self._add(w, sum(lons) / len(lons), sum(lats) / len(lats), kind=1)
 
 
+def _bounds(paths: list[Path]) -> dict[str, float]:
+    """The lat/lon extent of the rows about to be imported, from their caches."""
+    lats: list[float] = []
+    lons: list[float] = []
+    for path in paths:
+        cache = path if path.suffix == ".ndjson" else path.with_suffix(".amenities.ndjson")
+        if not cache.exists():
+            raise SystemExit(f"{cache} not found; parse first with --parse-only")
+        for line in cache.open():
+            row = json.loads(line)
+            lats.append(row["lat"])
+            lons.append(row["lon"])
+    if not lats:
+        raise SystemExit("no rows to import")
+    # A small margin, so an amenity sitting exactly on the old extent's edge is
+    # still replaced rather than left behind as a duplicate.
+    return {
+        "min_lat": min(lats) - 0.01,
+        "max_lat": max(lats) + 0.01,
+        "min_lon": min(lons) - 0.01,
+        "max_lon": max(lons) + 0.01,
+    }
+
+
 def parse_to_cache(path: Path) -> Path:
     """
     Parse a .pbf to newline-delimited JSON without touching the database.
@@ -172,13 +196,37 @@ def load_cache(db, cache: Path) -> int:
 def run(paths: list[Path], replace: bool = False) -> None:
     db = SessionLocal()
     if replace:
-        # The Overpass path keys rows on the raw OSM id; this one namespaces by
-        # object kind so a way and a node with the same id stay distinct. Mixing
-        # the two would double-count every feature that both paths saw, so a
-        # national import replaces the table rather than merging into it.
-        db.execute(text("TRUNCATE amenities"))
+        # Delete only what this import covers, NOT the whole table.
+        #
+        # This used to TRUNCATE. "National import replaces bbox imports" sounded
+        # reasonable and was wrong: the nation in question was England and Wales,
+        # and the truncate wiped South Africa's amenities too. Every South
+        # African property then measured its nearest school at 9,622km — in
+        # England — because that was the closest one left.
+        #
+        # The bounding box of the incoming rows is the honest definition of what
+        # this import is replacing.
+        bbox = _bounds(paths)
+        deleted = db.execute(
+            text(
+                """
+                DELETE FROM amenities
+                WHERE latitude BETWEEN :min_lat AND :max_lat
+                  AND longitude BETWEEN :min_lon AND :max_lon
+                """
+            ),
+            bbox,
+        ).rowcount
         db.commit()
-        logger.info("cleared amenities (national import replaces bbox imports)")
+        logger.info(
+            "cleared %d amenities within the incoming extent "
+            "(lat %.2f..%.2f, lon %.2f..%.2f); other regions untouched",
+            deleted,
+            bbox["min_lat"],
+            bbox["max_lat"],
+            bbox["min_lon"],
+            bbox["max_lon"],
+        )
     total = 0
     for path in paths:
         if not path.exists():
@@ -248,7 +296,7 @@ def main() -> None:
     parser.add_argument(
         "--replace",
         action="store_true",
-        help="clear the amenities table first (use for a full national import)",
+        help="delete existing amenities within the incoming extent before inserting",
     )
     parser.add_argument(
         "--parse-only",
@@ -270,9 +318,22 @@ def main() -> None:
     if args.from_cache:
         db = SessionLocal()
         if args.replace:
-            db.execute(text("TRUNCATE amenities"))
+            bbox = _bounds(args.paths)
+            deleted = db.execute(
+                text(
+                    """
+                    DELETE FROM amenities
+                    WHERE latitude BETWEEN :min_lat AND :max_lat
+                      AND longitude BETWEEN :min_lon AND :max_lon
+                    """
+                ),
+                bbox,
+            ).rowcount
             db.commit()
-            logger.info("cleared amenities (national import replaces bbox imports)")
+            logger.info(
+                "cleared %d amenities within the incoming extent; other regions untouched",
+                deleted,
+            )
         total = 0
         for path in args.paths:
             cache = path if path.suffix == ".ndjson" else path.with_suffix(".amenities.ndjson")

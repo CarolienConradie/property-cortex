@@ -12,6 +12,7 @@ the test fold. No fold-awareness is required.
     PYTHONPATH=src/backend python scripts/build_amenity_features.py
 """
 
+import argparse
 import logging
 import time
 
@@ -56,16 +57,34 @@ CREATE TABLE property_amenity_exact (
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--only",
+        choices=["exact", "cells"],
+        help="rebuild just one path. 'exact' is the per-property build for "
+        "parcel-accurate countries (ZA); 'cells' is the per-H3-cell build for "
+        "postcode-centroid countries (GB) and takes about an hour. Use this "
+        "when only one country's amenities have changed — rebuilding the other "
+        "recomputes work that is already correct.",
+    )
+    args = parser.parse_args()
+    build_exact = args.only in (None, "exact")
+    build_cells = args.only in (None, "cells")
+
     db = SessionLocal()
+    # Measured at tens of minutes for 298,096 cells and once, before Postgres was
+    # tuned, at over nine hours. property_cortex carries statement_timeout = 4h to
+    # stop a runaway analytical query (scripts/tune_databases.sql); a derived-table
+    # build is not what that guard is for, so it opts out by name.
+    db.execute(text("SET statement_timeout = 0"))
 
     distance_columns = ",\n    ".join(f"dist_{c}_m DOUBLE PRECISION" for c in CATEGORIES)
-    # Dropped rather than IF NOT EXISTS: adding an amenity category adds a
-    # column, and a pre-existing table from an earlier category list would be
-    # missing it. The table is derived data and is rebuilt in full each run.
+
     # property_amenity_features used to be a materialised per-property table and
     # is now a view, so a database built by an older revision still has a TABLE
     # under that name. `DROP VIEW IF EXISTS` does not help there — IF EXISTS
     # suppresses "missing", not "wrong type" — so ask the catalog which it is.
+    # It is recreated at the end either way.
     relkind = db.execute(
         text("SELECT relkind FROM pg_class WHERE relname = 'property_amenity_features'")
     ).scalar()
@@ -73,8 +92,23 @@ def main() -> None:
         db.execute(text("DROP VIEW property_amenity_features CASCADE"))
     elif relkind is not None:
         db.execute(text("DROP TABLE property_amenity_features CASCADE"))
-    db.execute(text("DROP TABLE IF EXISTS property_amenity_exact"))
-    db.execute(text(CREATE_EXACT_TABLE.format(distance_columns=distance_columns)))
+
+    if build_exact:
+        # Dropped rather than IF NOT EXISTS: adding an amenity category adds a
+        # column, and a table left from an earlier category list would be missing
+        # it. Safe here because this path is about to repopulate it in full.
+        db.execute(text("DROP TABLE IF EXISTS property_amenity_exact"))
+        db.execute(text(CREATE_EXACT_TABLE.format(distance_columns=distance_columns)))
+    else:
+        # --only=cells must not touch the other country's data. Create the table
+        # only if it is genuinely absent, so the view has something to union.
+        db.execute(
+            text(
+                CREATE_EXACT_TABLE.format(distance_columns=distance_columns).replace(
+                    "CREATE TABLE", "CREATE TABLE IF NOT EXISTS"
+                )
+            )
+        )
     db.execute(
         text("CREATE INDEX IF NOT EXISTS idx_amenities_loc_gist ON amenities USING gist(location)")
     )
@@ -139,29 +173,31 @@ def main() -> None:
     started = time.time()
 
     # --- exact, for parcel-accurate coordinates -----------------------------
-    exact = db.execute(
-        text(
-            f"""
-            INSERT INTO property_amenity_exact
-                (property_id, {columns}, amenity_count_1km, amenity_count_2km,
-                 nearest_amenity_m)
-            SELECT p.id,
-                {nearest("p.location")},
-                {counts("p.location")}
-            FROM properties p
-            WHERE p.country_code = ANY(:exact_countries)
-            """
-        ),
-        {"exact_countries": EXACT_COUNTRIES},
-    ).rowcount
-    db.commit()
-    logger.info("  %d properties at parcel precision (%.0fs)", exact, time.time() - started)
+    if build_exact:
+        exact = db.execute(
+            text(
+                f"""
+                INSERT INTO property_amenity_exact
+                    (property_id, {columns}, amenity_count_1km, amenity_count_2km,
+                     nearest_amenity_m)
+                SELECT p.id,
+                    {nearest("p.location")},
+                    {counts("p.location")}
+                FROM properties p
+                WHERE p.country_code = ANY(:exact_countries)
+                """
+            ),
+            {"exact_countries": EXACT_COUNTRIES},
+        ).rowcount
+        db.commit()
+        logger.info("  %d properties at parcel precision (%.0fs)", exact, time.time() - started)
 
     # --- per H3-9 cell, for postcode-centroid coordinates -------------------
-    db.execute(text("DROP TABLE IF EXISTS h3_amenity_features"))
-    db.execute(
-        text(
-            f"""
+    if build_cells:
+        db.execute(text("DROP TABLE IF EXISTS h3_amenity_features CASCADE"))
+        db.execute(
+            text(
+                f"""
             CREATE TABLE h3_amenity_features AS
             WITH cells AS (
                 SELECT h3_9,
@@ -175,11 +211,11 @@ def main() -> None:
                 {counts("c.centre")}
             FROM cells c
             """
-        ),
-        {"exact_countries": EXACT_COUNTRIES},
-    )
-    db.execute(text("CREATE UNIQUE INDEX idx_h3_amenity ON h3_amenity_features (h3_9)"))
-    db.commit()
+            ),
+            {"exact_countries": EXACT_COUNTRIES},
+        )
+        db.execute(text("CREATE UNIQUE INDEX idx_h3_amenity ON h3_amenity_features (h3_9)"))
+        db.commit()
 
     # No fan-out. Writing one row per property was what made this job take hours:
     # the geometry is cheap (113k cells at ~0.3ms a lookup) but materialising

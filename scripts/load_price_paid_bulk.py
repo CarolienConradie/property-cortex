@@ -105,6 +105,12 @@ def main() -> None:
         raise SystemExit(f"{args.csv} not found")
 
     db = SessionLocal()
+    # This job legitimately runs for hours — the national Price Paid load took 25.
+    # property_cortex carries statement_timeout = 4h as a guard against a runaway
+    # analytical query (see scripts/tune_databases.sql); a bulk load is exactly
+    # the case that guard is not meant to catch, so it opts out by name rather
+    # than the timeout being lowered for everyone.
+    db.execute(text("SET statement_timeout = 0"))
     if not db.execute(text("SELECT to_regclass('public.postcode_lookup') IS NOT NULL")).scalar():
         raise SystemExit("postcode_lookup is missing. Run scripts/load_onspd.py first.")
 
