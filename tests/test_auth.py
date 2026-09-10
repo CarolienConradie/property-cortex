@@ -1,16 +1,19 @@
 """Tests for auth utilities and schemas (no DB required)."""
 
+from datetime import UTC
+
+import pytest
 from app.core.auth import (
-    hash_password,
-    verify_password,
-    hash_token,
     create_access_token,
     create_refresh_token,
     decode_access_token,
     decode_refresh_token,
     generate_api_key,
+    hash_password,
+    hash_token,
     parse_scopes,
     serialize_scopes,
+    verify_password,
 )
 
 
@@ -128,41 +131,38 @@ def test_parse_serialize_roundtrip():
 
 
 def test_access_token_expiry():
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timedelta
+
     user_id = "test-user"
     token = create_access_token(user_id)
     decoded = decode_access_token(token)
     assert decoded is not None
-    exp = datetime.fromtimestamp(decoded["exp"], tz=timezone.utc)
-    now = datetime.now(timezone.utc)
+    exp = datetime.fromtimestamp(decoded["exp"], tz=UTC)
+    now = datetime.now(UTC)
     assert exp > now
     assert exp < now + timedelta(hours=1)  # should be ~30 minutes
 
 
 def test_message_validation():
     """Test that auth schemas validate properly."""
-    from pydantic import ValidationError
     from app.core.auth_schemas import (
-        RegisterRequest,
-        LoginRequest,
-        ChangePasswordRequest,
         ApiKeyCreateRequest,
+        ChangePasswordRequest,
+        LoginRequest,
+        RegisterRequest,
     )
+    from pydantic import ValidationError
 
-    req = RegisterRequest(email="test@example.com", display_name="Test User", password="password123")
+    req = RegisterRequest(
+        email="test@example.com", display_name="Test User", password="password123"
+    )
     assert req.email == "test@example.com"
 
-    try:
+    with pytest.raises(ValidationError):
         RegisterRequest(email="test@example.com", display_name="Test", password="short")
-        assert False, "Should have raised ValidationError"
-    except ValidationError:
-        pass
 
-    try:
+    with pytest.raises(ValidationError):
         RegisterRequest(email="", display_name="Test", password="password123")
-        assert False, "Should have raised ValidationError"
-    except ValidationError:
-        pass
 
     login = LoginRequest(email="test@example.com", password="password123")
     assert login.email == "test@example.com"

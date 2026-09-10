@@ -55,7 +55,6 @@ dev = [
     "pytest-cov>=5.0.0",
     "pytest-asyncio>=0.23.0",
     "ruff>=0.4.0",
-    "black>=24.0.0",
     "pre-commit>=3.7.0",
     "httpx>=0.27.0",
     "responses>=0.25.0",
@@ -117,10 +116,6 @@ ignore = ["B008"]
 "**/infrastructure/pipelines/*.py" = ["E501"]
 "**/infrastructure/rag/*.py" = ["E501"]
 "scripts/*.py" = ["E501"]
-
-[tool.black]
-line-length = 100
-target-version = ["py312"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -11,7 +11,7 @@ help:
 	@echo "  db-migrate   Run database migrations"
 	@echo "  test         Run tests"
 	@echo "  lint         Run linting (ruff)"
-	@echo "  format       Format code (black)"
+	@echo "  format       Format code (ruff)"
 	@echo "  clean        Clean build artifacts"
 	@echo "  run          Run backend server"
 	@echo "  run-dev      Run backend in dev mode with hot reload"
@@ -43,12 +43,12 @@ test:
 	PYTHONPATH=src/backend .venv/bin/pytest tests/ -v --cov=src/backend --cov-report=term-missing
 
 lint:
-	.venv/bin/ruff check src/backend/
-	.venv/bin/ruff format --check src/backend/
+	.venv/bin/ruff check .
+	.venv/bin/ruff format --check .
 
 format:
-	.venv/bin/black src/backend/
-	.venv/bin/ruff check --fix src/backend/
+	.venv/bin/ruff format .
+	.venv/bin/ruff check --fix .
 
 clean:
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true

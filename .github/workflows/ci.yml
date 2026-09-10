@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [master, develop]
   pull_request:
-    branches: [main]
+    branches: [master]
 
 jobs:
   lint:
@@ -16,11 +16,13 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: |
-          pip install ruff black
+          pip install ruff==0.16.0
+      # The whole repository, not just src/backend/. tests/, scripts/ and
+      # alembic/ were unlinted, and scripts/ alone is 1,700 lines of ingest code.
       - name: Run ruff
-        run: ruff check src/backend/
+        run: ruff check .
       - name: Check formatting
-        run: black --check src/backend/
+        run: ruff format --check .
 
   test:
     runs-on: ubuntu-latest

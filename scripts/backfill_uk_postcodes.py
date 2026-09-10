@@ -53,8 +53,7 @@ def main() -> None:
     for start in range(0, len(rows), 5000):
         db.execute(
             text(
-                "UPDATE properties SET postcode = :p "
-                "WHERE sg_code_21 = :k AND country_code = 'GB'"
+                "UPDATE properties SET postcode = :p WHERE sg_code_21 = :k AND country_code = 'GB'"
             ),
             rows[start : start + 5000],
         )

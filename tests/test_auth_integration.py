@@ -1,6 +1,5 @@
 """Integration tests for auth endpoints (requires DB + TestClient)."""
 
-import pytest
 from app.core.auth import hash_password
 from app.infrastructure.db.models.auth import User
 
@@ -8,7 +7,11 @@ from app.infrastructure.db.models.auth import User
 def test_register_user(client):
     response = client.post(
         "/api/v1/auth/register",
-        json={"email": "newuser@example.com", "display_name": "New User", "password": "securepassword123"},
+        json={
+            "email": "newuser@example.com",
+            "display_name": "New User",
+            "password": "securepassword123",
+        },
     )
     assert response.status_code == 201
     data = response.json()
@@ -18,11 +21,13 @@ def test_register_user(client):
 
 
 def test_register_duplicate_email(client, db_session):
-    db_session.add(User(
-        email="existing@example.com",
-        display_name="Existing",
-        password_hash=hash_password("test1234"),
-    ))
+    db_session.add(
+        User(
+            email="existing@example.com",
+            display_name="Existing",
+            password_hash=hash_password("test1234"),
+        )
+    )
     db_session.commit()
 
     response = client.post(
@@ -34,11 +39,13 @@ def test_register_duplicate_email(client, db_session):
 
 
 def test_login_success(client, db_session):
-    db_session.add(User(
-        email="login@example.com",
-        display_name="Login User",
-        password_hash=hash_password("correct-password"),
-    ))
+    db_session.add(
+        User(
+            email="login@example.com",
+            display_name="Login User",
+            password_hash=hash_password("correct-password"),
+        )
+    )
     db_session.commit()
 
     response = client.post(
@@ -52,11 +59,13 @@ def test_login_success(client, db_session):
 
 
 def test_login_wrong_password(client, db_session):
-    db_session.add(User(
-        email="wrongpw@example.com",
-        display_name="Wrong PW",
-        password_hash=hash_password("correct-password"),
-    ))
+    db_session.add(
+        User(
+            email="wrongpw@example.com",
+            display_name="Wrong PW",
+            password_hash=hash_password("correct-password"),
+        )
+    )
     db_session.commit()
 
     response = client.post(

@@ -31,9 +31,7 @@ _SYSTEM_PROMPT = (
 
 def _build_prompt(query: str, context: str) -> str:
     context_block = context.strip() or "(no relevant data was retrieved)"
-    return (
-        f"{_SYSTEM_PROMPT}\n\n" f"CONTEXT:\n{context_block}\n\n" f"QUESTION: {query}\n\n" f"ANSWER:"
-    )
+    return f"{_SYSTEM_PROMPT}\n\nCONTEXT:\n{context_block}\n\nQUESTION: {query}\n\nANSWER:"
 
 
 def generate(query: str, context: str) -> str | None:
