@@ -55,12 +55,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # postgis/postgis ships no pgvector, so it is installed into the running
+      # service container. From the pgdg apt repository, not compiled from git:
+      # the source build pulled in build-essential and postgresql-server-dev-16
+      # to produce a package that already exists prebuilt.
+      #
+      # Acquire::Check-Valid-Until=false because the image is Debian bullseye,
+      # which is archived — its security Release file expired on 2026-09-08 and
+      # apt refuses it by default. Every PG16 postgis tag is bullseye or alpine,
+      # so there is nothing newer to move to; infra/postgres/Dockerfile carries
+      # the same flag for the same reason.
       - name: Install pgvector extension
         run: |
-          docker exec $(docker ps -q --filter "ancestor=postgis/postgis:16-3.4") apt-get update
-          docker exec $(docker ps -q --filter "ancestor=postgis/postgis:16-3.4") apt-get install -y --no-install-recommends build-essential git postgresql-server-dev-16
-          docker exec $(docker ps -q --filter "ancestor=postgis/postgis:16-3.4") sh -c "cd /tmp && git clone --branch v0.7.4 https://github.com/pgvector/pgvector.git && cd pgvector && make && make install"
-          docker exec $(docker ps -q --filter "ancestor=postgis/postgis:16-3.4") su - postgres -c "psql -d property_cortex_test -c 'CREATE EXTENSION IF NOT EXISTS vector;'"
+          PG=$(docker ps -q --filter "ancestor=postgis/postgis:16-3.4")
+          docker exec "$PG" apt-get -o Acquire::Check-Valid-Until=false update -qq
+          docker exec "$PG" apt-get install -y --no-install-recommends postgresql-16-pgvector
       - name: Install dependencies
         run: |
           pip install -e ".[dev]"
