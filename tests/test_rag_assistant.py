@@ -13,12 +13,6 @@ def test_classify_suburb_query():
     assert _classify_query("suburb population and income") == "suburb"
 
 
-def test_classify_market_query():
-    assert _classify_query("what is the current repo rate") == "market"
-    assert _classify_query("inflation and CPI data") == "market"
-    assert _classify_query("interest rate trends") == "market"
-
-
 def test_classify_general_query():
     assert _classify_query("hello how are you") is None
     assert _classify_query("what can you do") is None
@@ -52,18 +46,6 @@ def test_generate_summary_with_property_results():
     ]
     summary = _generate_summary("find properties", results)
     assert "matching properties" in summary
-
-
-def test_generate_summary_with_market_results():
-    results = [
-        {
-            "source_type": "market",
-            "content": "Repo rate: 8.25% as of 2026-01-15",
-            "metadata": {},
-        }
-    ]
-    summary = _generate_summary("what is the repo rate", results)
-    assert "Market data" in summary
 
 
 def test_generate_summary_fallback():

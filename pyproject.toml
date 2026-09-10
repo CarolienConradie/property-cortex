@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "property-cortex"
 version = "0.1.0"
@@ -67,6 +71,17 @@ notebooks = [
     "matplotlib>=3.8",
     "shap>=0.45",
 ]
+
+# The application package is `app`, and it lives two directories down at
+# src/backend/app. Without this, setuptools' automatic src-layout discovery
+# looks directly under src/ and exposes `backend`, `data` and `tests` as
+# top-level packages — never `app`. Every import in this repository is
+# `from app...`, so an editable install silently produced an environment where
+# nothing could be imported, and only the Makefile's PYTHONPATH hid it. CI does
+# not set PYTHONPATH, which is why its test job could not collect a single test.
+[tool.setuptools.packages.find]
+where = ["src/backend"]
+include = ["app*"]
 
 [tool.ruff]
 target-version = "py312"

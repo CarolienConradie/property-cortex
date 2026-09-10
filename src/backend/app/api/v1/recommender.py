@@ -169,6 +169,23 @@ BENCHMARK_QUERY = """
 MIN_COMPARABLES = 5
 
 
+# `property_amenity_features` is a view built by scripts/build_amenity_features.py
+# from a computation that takes tens of minutes, so it is a build artifact rather
+# than schema and deliberately has no migration. Absent, the candidate query
+# fails with a bare UndefinedTable — which reads as a server fault rather than as
+# "a build step has not been run". api/v1/ml.py answers the same question about
+# an untrained model the same way.
+def _require_amenity_features(db: Session) -> None:
+    exists = db.execute(text("SELECT to_regclass('public.property_amenity_features')")).scalar()
+    if exists is None:
+        raise HTTPException(
+            503,
+            "Amenity features have not been built, and every recommendation is scored "
+            "against them. Build them with: PYTHONPATH=src/backend python "
+            "scripts/build_amenity_features.py",
+        )
+
+
 def _fair_value(df: pd.DataFrame, benchmarks: pd.DataFrame) -> tuple[pd.Series, str]:
     """
     A reference price to judge "cheap for what it is" against.
@@ -237,6 +254,7 @@ async def get_recommendations(payload: PreferencePayload, db: Session = Depends(
         raise HTTPException(
             400, f"Unknown country '{country}'. Expected one of {list(COUNTRY_SOURCES)}."
         )
+    _require_amenity_features(db)
 
     unknown = set(payload.proximity) - set(PROXIMITY_FEATURES)
     if unknown:

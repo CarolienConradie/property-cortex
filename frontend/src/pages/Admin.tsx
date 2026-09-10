@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Database, RefreshCw, Brain, Info, CheckCircle2, AlertTriangle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { apiFetch, formatNumber, formatCurrency } from "@/lib/utils";
+import { apiFetch, formatNumber } from "@/lib/utils";
+import { COUNTRIES, type CountryCode } from "@/stores/useCountryStore";
 import toast from "react-hot-toast";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 
@@ -16,13 +17,6 @@ function relativeTime(iso: string | null): string {
   return d.toLocaleDateString("en-ZA");
 }
 
-function formatBytes(bytes: number | null): string {
-  if (!bytes) return "—";
-  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
-  if (bytes >= 1e3) return `${(bytes / 1e3).toFixed(0)} KB`;
-  return `${bytes} B`;
-}
-
 interface PipelineInfo {
   available: string[];
   recent_runs: Array<{
@@ -35,18 +29,30 @@ interface PipelineInfo {
   }>;
 }
 
+/**
+ * One evaluation artifact, as `/admin/models` returns it.
+ *
+ * This is not a model registry — it is the report each country's harness writes
+ * to data/models/. The endpoint deliberately returns the honest spatial-block
+ * score and the flattering random-k-fold one together, so this card must show
+ * both; an earlier version of this interface described a `ml_predictions` table
+ * that no longer exists, and rendered nothing but em-dashes.
+ */
 interface ModelInfo {
-  name: string;
-  type: string;
-  version: string | null;
-  trained_at: string | null;
-  features: number;
-  prediction_count: number;
-  avg_confidence: number | null;
-  last_run: string | null;
-  metrics: { r2: number | null; mae: number | null; rmse: number | null; mape: number | null } | null;
-  artifact_bytes: number | null;
+  artifact: string;
+  country: CountryCode;
+  generated_at: string | null;
+  training_rows: number | null;
+  regions: number;
+  r2_spatial_block: number | null;
+  r2_random_kfold: number | null;
+  r2_cross_region: number | null;
+  r2_baseline_spatial_block: number | null;
+  median_pct_error: number | null;
 }
+
+const r2 = (v: number | null) => (v == null ? "—" : v.toFixed(3));
+const pct = (v: number | null) => (v == null ? "—" : `${(v * 100).toFixed(0)}%`);
 
 interface DataSource {
   name: string;
@@ -208,47 +214,94 @@ export default function Admin() {
             <TableSkeleton rows={2} />
           ) : (modelData?.models.length ?? 0) === 0 ? (
             <div className="glass-panel p-6 text-surface-400">
-              No trained models found. Run the model-training pipeline to register one.
+              No evaluation report on disk. Generate one with{" "}
+              <code className="font-mono text-surface-300">
+                scripts/generate_evaluation_report.py --country ZA
+              </code>
+              .
             </div>
           ) : (
-            modelData!.models.map((m) => (
-              <div key={m.name} className="glass-panel p-5">
-                <div className="flex items-start justify-between flex-wrap gap-3 mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-brand-600/20 flex items-center justify-center">
-                      <Brain className="w-4 h-4 text-brand-300" />
+            modelData!.models.map((m) => {
+              const meta = COUNTRIES[m.country];
+              const beatsBaseline =
+                m.r2_spatial_block != null &&
+                m.r2_baseline_spatial_block != null &&
+                m.r2_spatial_block > m.r2_baseline_spatial_block;
+              return (
+                <div key={m.artifact} className="glass-panel p-5">
+                  <div className="flex items-start justify-between flex-wrap gap-3 mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-brand-600/20 flex items-center justify-center">
+                        <Brain className="w-4 h-4 text-brand-300" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-white">
+                          {meta ? `${meta.flag} ${meta.name}` : m.country}
+                        </p>
+                        <p className="text-xs text-surface-400 font-mono">{m.artifact}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-sm font-semibold text-white">{m.name}</p>
-                      <p className="text-xs text-surface-400">
-                        {m.type} · {m.features} features · v{m.version ?? "—"}
-                      </p>
-                    </div>
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded-full ${
+                        beatsBaseline
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-amber-500/15 text-amber-300"
+                      }`}
+                    >
+                      {beatsBaseline ? "beats baseline" : "does not beat baseline"}
+                    </span>
                   </div>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">
-                    active
-                  </span>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {[
+                      {
+                        label: "R² spatial block",
+                        value: r2(m.r2_spatial_block),
+                        note: "honest",
+                        strong: true,
+                      },
+                      {
+                        label: "R² random k-fold",
+                        value: r2(m.r2_random_kfold),
+                        note: "leaky split",
+                        strong: false,
+                      },
+                      {
+                        label: "R² cross-region",
+                        value: r2(m.r2_cross_region),
+                        note: `unseen ${meta?.regionLabel.toLowerCase() ?? "region"}`,
+                        strong: false,
+                      },
+                      {
+                        label: "Median error",
+                        value: pct(m.median_pct_error),
+                        note: "on held-out rows",
+                        strong: true,
+                      },
+                    ].map((s) => (
+                      <div key={s.label} className="bg-surface-800/40 rounded-lg p-3">
+                        <p className="text-[11px] text-surface-400">{s.label}</p>
+                        <p
+                          className={`text-sm font-mono mt-0.5 ${
+                            s.strong ? "text-white" : "text-surface-300"
+                          }`}
+                        >
+                          {s.value}
+                        </p>
+                        <p className="text-[10px] text-surface-500 mt-0.5">{s.note}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-4 flex-wrap text-xs text-surface-500 mt-4">
+                    <span>Generated {relativeTime(m.generated_at)}</span>
+                    <span>
+                      {m.training_rows != null ? formatNumber(m.training_rows) : "—"} rows across{" "}
+                      {m.regions} {(meta?.regionLabelPlural ?? "regions").toLowerCase()}
+                    </span>
+                    <span>Cell-median baseline {r2(m.r2_baseline_spatial_block)}</span>
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  {[
-                    { label: "R²", value: m.metrics?.r2 != null ? m.metrics.r2.toFixed(3) : "—" },
-                    { label: "MAE", value: m.metrics?.mae != null ? formatCurrency(m.metrics.mae) : "—" },
-                    { label: "MAPE", value: m.metrics?.mape != null ? `${m.metrics.mape.toFixed(1)}%` : "—" },
-                    { label: "Predictions", value: formatNumber(m.prediction_count) },
-                  ].map((s) => (
-                    <div key={s.label} className="bg-surface-800/40 rounded-lg p-3">
-                      <p className="text-[11px] text-surface-400">{s.label}</p>
-                      <p className="text-sm font-mono text-white mt-0.5">{s.value}</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex items-center gap-4 text-xs text-surface-500 mt-4">
-                  <span>Trained {relativeTime(m.trained_at)}</span>
-                  <span>Last prediction {relativeTime(m.last_run)}</span>
-                  <span>Artifact {formatBytes(m.artifact_bytes)}</span>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}

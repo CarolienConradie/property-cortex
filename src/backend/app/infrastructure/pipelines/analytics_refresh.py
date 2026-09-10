@@ -16,16 +16,16 @@ class AnalyticsRefreshPipeline(BasePipeline):
     """
 
     def extract(self) -> pd.DataFrame:
+        # Only tables that still exist. `property_sales`, `rental_listings`,
+        # `suburbs`, `crime_records` and `economic_indicators` went with
+        # migration 018 — and because a failed statement aborts the surrounding
+        # transaction, the first missing table made every count after it fail
+        # too, all of them swallowed by the except below and reported as zero.
         tables = [
             "properties",
-            "property_sales",
             "property_valuations",
-            "rental_listings",
-            "suburbs",
             "municipalities",
             "amenities",
-            "crime_records",
-            "economic_indicators",
         ]
         counts = {}
         for table in tables:

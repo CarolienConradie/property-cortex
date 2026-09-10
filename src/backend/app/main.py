@@ -8,8 +8,6 @@ from app.core.config import settings
 from app.infrastructure.analytics import analytics
 from app.infrastructure.pipelines.analytics_refresh import AnalyticsRefreshPipeline
 from app.infrastructure.pipelines.data_quality import DataQualityPipeline
-from app.infrastructure.pipelines.features import FeatureEngineeringPipeline, SuburbFeaturePipeline
-from app.infrastructure.pipelines.model_training import ModelTrainingPipeline
 from app.infrastructure.pipelines.orchestrator import orchestrator
 from app.infrastructure.pipelines.osm_import import OSMImportPipeline
 from app.infrastructure.pipelines.rag_indexing import RAGIndexingPipeline
@@ -45,9 +43,15 @@ async def lifespan(app: FastAPI):
             dsn=settings.sentry_dsn,
             environment=settings.environment.value,
         )
-    orchestrator.register("feature_engineering", FeatureEngineeringPipeline)
-    orchestrator.register("suburb_features", SuburbFeaturePipeline)
-    orchestrator.register("model_training", ModelTrainingPipeline)
+    # `feature_engineering`, `suburb_features` and `model_training` are NOT
+    # registered. All three read schema migration 018 removed — the first two
+    # select `properties.suburb_code` and `SELECT code FROM suburbs`, and the
+    # third joins `feature_store`, which is fed by the other two. Every one of
+    # them raised on extract, which meant POST /admin/etl/trigger/all failed
+    # partway through however healthy the surviving pipelines were. The modules
+    # are left on disk because the ensemble trainer behind them is still worth
+    # salvaging; they are not offered as things an operator can run until they
+    # have a data source again.
     orchestrator.register("rag_indexing", RAGIndexingPipeline)
     orchestrator.register("analytics_refresh", AnalyticsRefreshPipeline)
     orchestrator.register("data_quality", DataQualityPipeline)

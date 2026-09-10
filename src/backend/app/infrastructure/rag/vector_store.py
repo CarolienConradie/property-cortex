@@ -90,51 +90,11 @@ def index_properties(db: Session, limit: int = 10000) -> int:
     return _store_embeddings(db, documents)
 
 
-def index_market_data(db: Session) -> int:
-    sql = text(
-        """
-        SELECT
-            ei.indicator_name,
-            ei.indicator_code,
-            ei.value,
-            ei.date,
-            eo.label AS latest_value
-        FROM economic_indicators ei
-        LEFT JOIN LATERAL (
-            SELECT value AS label
-            FROM economic_indicators ei2
-            WHERE ei2.indicator_code = ei.indicator_code
-            ORDER BY ei2.date DESC
-            LIMIT 1
-        ) eo ON true
-        ORDER BY ei.indicator_code, ei.date DESC
-    """
-    )
-    rows = db.execute(sql).mappings().all()
-    logger.info(f"Indexing {len(rows)} market data points for RAG...")
-
-    seen = set()
-    documents = []
-    for row in rows:
-        if row["indicator_code"] in seen:
-            continue
-        seen.add(row["indicator_code"])
-        documents.append(
-            {
-                "source_type": "market",
-                "source_id": row["indicator_code"],
-                "content": f"{row['indicator_name']}: {float(row['value']):.2f} as of {row['date']}",
-                "metadata_json": json.dumps(
-                    {
-                        "indicator": row["indicator_name"],
-                        "value": float(row["value"]),
-                        "date": str(row["date"]),
-                    }
-                ),
-            }
-        )
-
-    return _store_embeddings(db, documents)
+# `index_market_data` lived here and selected from `economic_indicators`, which
+# migration 018 dropped along with the other seventeen tables nothing ever wrote
+# to. It was called unconditionally by POST /assistant/index, so every reindex
+# raised UndefinedTable and rolled the property embeddings back with it. The
+# corpus is properties; there is no market corpus to index.
 
 
 def _store_embeddings(db: Session, documents: list[dict]) -> int:

@@ -10,21 +10,8 @@ logger = logging.getLogger(__name__)
 
 SUITE_TO_TABLE = {
     "property": "properties",
-    "suburb": "suburbs",
-    "crime": "crime_records",
-    "economics": "economic_indicators",
-    "census": "census_data",
     "valuation": "property_valuations",
-    "sales": "property_sales",
     "osm": "amenities",
-}
-
-SUITE_TO_QUERY = {
-    "feature_store": """
-        SELECT * FROM feature_store
-        ORDER BY created_at DESC
-        LIMIT 10000
-    """,
 }
 
 
@@ -37,13 +24,10 @@ class DataQualityPipeline(BasePipeline):
     def extract(self) -> dict:
         results = {}
         for suite_name in self.suite_names:
-            if suite_name in SUITE_TO_QUERY:
-                query = SUITE_TO_QUERY[suite_name]
-            elif suite_name in SUITE_TO_TABLE:
-                table = SUITE_TO_TABLE[suite_name]
-                query = f"SELECT * FROM {table} ORDER BY created_at DESC LIMIT 10000"
-            else:
+            if suite_name not in SUITE_TO_TABLE:
                 continue
+            table = SUITE_TO_TABLE[suite_name]
+            query = f"SELECT * FROM {table} ORDER BY created_at DESC LIMIT 10000"
 
             try:
                 df = pd.read_sql(query, self.db.bind)

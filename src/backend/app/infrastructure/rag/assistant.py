@@ -6,6 +6,12 @@ from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
+# A "market" class used to sit alongside these, routing repo-rate, CPI and
+# inflation questions to source_type="market" — which then filtered retrieval
+# down to documents that no longer exist, because migration 018 dropped
+# `economic_indicators`. Classifying a query into a corpus that is never indexed
+# guarantees "No relevant information found", which is worse than not
+# classifying it at all.
 QUERY_CLASSIFIERS: dict[str, list[str]] = {
     "property": [
         "property",
@@ -29,16 +35,6 @@ QUERY_CLASSIFIERS: dict[str, list[str]] = {
         "amenity",
         "population",
         "income",
-    ],
-    "market": [
-        "interest rate",
-        "repo rate",
-        "cpi",
-        "inflation",
-        "economy",
-        "market trend",
-        "house price",
-        "median price",
     ],
 }
 
@@ -114,10 +110,6 @@ def _generate_summary(query: str, results: list[dict]) -> str:
         prop_results = [r for r in results if r["source_type"] == "property"]
         if prop_results:
             return f"Found {len(prop_results)} matching properties. The best match: {prop_results[0]['content']}"
-
-    market_results = [r for r in results if r["source_type"] == "market"]
-    if market_results:
-        return f"Market data: {market_results[0]['content']}"
 
     return f"Found {len(results)} relevant results. Top match: {results[0]['content']}"
 
