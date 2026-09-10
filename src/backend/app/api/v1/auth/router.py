@@ -116,14 +116,22 @@ async def logout(
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
+    """Revoke the caller's session.
+
+    With a refresh token, revoke that one session. Without, revoke all of them.
+    The old behaviour — revoke only if a token was supplied, otherwise do nothing
+    — meant the frontend's own logout, which sends no body, left the refresh
+    token valid for its full thirty days. Logging out has to actually log you
+    out, so the no-body case now signs the user out everywhere.
+    """
+    query = db.query(SessionModel).filter(
+        SessionModel.user_id == user.id,
+        SessionModel.revoked_at.is_(None),
+    )
     if body and body.refresh_token:
-        token_hash = hash_token(body.refresh_token)
-        db.query(SessionModel).filter(
-            SessionModel.refresh_token_hash == token_hash,
-            SessionModel.user_id == user.id,
-            SessionModel.revoked_at.is_(None),
-        ).update({"revoked_at": datetime.now(UTC)})
-        db.commit()
+        query = query.filter(SessionModel.refresh_token_hash == hash_token(body.refresh_token))
+    query.update({"revoked_at": datetime.now(UTC)})
+    db.commit()
 
 
 @router.get("/me", response_model=UserResponse)
@@ -152,6 +160,13 @@ async def change_password(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect"
         )
     user.password_hash = hash_password(body.new_password)
+    # Changing a password is how someone responds to a credential they think is
+    # compromised, so every existing session goes with it. Leaving them live
+    # means the new password changes nothing for whoever already had the old one.
+    db.query(SessionModel).filter(
+        SessionModel.user_id == user.id,
+        SessionModel.revoked_at.is_(None),
+    ).update({"revoked_at": datetime.now(UTC)})
     db.commit()
 
 
@@ -179,6 +194,11 @@ async def create_api_key(
         key_hash=key_hash,
         name=body.name,
         scopes=serialize_scopes(body.scopes),
+        expires_at=(
+            datetime.now(UTC) + timedelta(days=body.expires_in_days)
+            if body.expires_in_days
+            else None
+        ),
     )
     db.add(api_key)
     db.commit()

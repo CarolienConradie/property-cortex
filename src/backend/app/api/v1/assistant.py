@@ -1,18 +1,21 @@
-from app.api.v1.auth.dependencies import require_user
+from app.api.v1.auth.dependencies import require_superuser, require_user
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.auth import User
 from app.infrastructure.rag import vector_store
 from app.infrastructure.rag.assistant import get_context_for_prompt, query_assistant
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 router = APIRouter()
 
 
 class AssistantQuery(BaseModel):
-    query: str
-    top_k: int = 5
+    # Bounded to match the GET route, which has always carried ge=1, le=50. The
+    # POST body carried neither, so top_k was an unauthenticated-cost dial on an
+    # endpoint that runs a vector search and then feeds every hit to an LLM.
+    query: str = Field(..., min_length=1, max_length=2000)
+    top_k: int = Field(5, ge=1, le=50)
 
 
 class AssistantResponse(BaseModel):
@@ -57,7 +60,7 @@ async def get_context(
 @router.post("/index")
 async def trigger_indexing(
     db: Session = Depends(get_db),
-    _: User = Depends(require_user),
+    _: User = Depends(require_superuser),
 ):
     total = vector_store.index_properties(db)
     return {"status": "indexed", "total_documents": total}
@@ -66,7 +69,7 @@ async def trigger_indexing(
 @router.delete("/index")
 async def clear_index(
     db: Session = Depends(get_db),
-    _: User = Depends(require_user),
+    _: User = Depends(require_superuser),
 ):
     count = vector_store.delete_all(db)
     return {"status": "cleared", "deleted": count}

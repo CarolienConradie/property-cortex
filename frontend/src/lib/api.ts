@@ -90,9 +90,14 @@ export const auth = {
       method: "POST",
       body: JSON.stringify({ refresh_token: useAuthStore.getState().refreshToken }),
     }),
+  // The refresh token has to travel with the request: without it the server
+  // cannot identify which session to revoke.
   logout: () =>
     apiRequest<void>("/api/v1/auth/logout", {
       method: "POST",
+      body: JSON.stringify({
+        refresh_token: useAuthStore.getState().refreshToken,
+      }),
     }),
   me: () => apiRequest<User>("/api/v1/auth/me"),
   changePassword: (currentPassword: string, newPassword: string) =>

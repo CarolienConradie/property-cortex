@@ -54,6 +54,9 @@ class ApiKeyResponse(BaseModel):
 class ApiKeyCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     scopes: list[str] = Field(default_factory=list)
+    # `ApiKey.expires_at` existed on the model and in the response but nothing
+    # could set it, so every key was immortal. Null still means "no expiry".
+    expires_in_days: int | None = Field(None, ge=1, le=3650)
 
 
 class ApiKeyCreatedResponse(ApiKeyResponse):

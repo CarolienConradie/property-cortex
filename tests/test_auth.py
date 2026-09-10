@@ -173,3 +173,39 @@ def test_message_validation():
 
     cp = ChangePasswordRequest(current_password="old", new_password="new-password-123")
     assert len(cp.new_password) >= 8
+
+
+def test_effective_scopes_without_an_api_key_are_the_users_own():
+    from app.api.v1.auth.dependencies import effective_scopes
+    from app.infrastructure.db.models.auth import User
+
+    user = User(scopes="properties:read,ml:predict")
+    assert effective_scopes(user) == ["properties:read", "ml:predict"]
+
+
+def test_an_api_key_can_only_narrow_its_owners_scopes():
+    """The whole point of scoping a key: it must not inherit the account."""
+    from app.api.v1.auth.dependencies import API_KEY_SCOPES, effective_scopes
+    from app.infrastructure.db.models.auth import User
+
+    user = User(scopes="properties:read,ml:predict,admin")
+    setattr(user, API_KEY_SCOPES, ["properties:read"])
+    assert effective_scopes(user) == ["properties:read"]
+
+
+def test_an_api_key_cannot_widen_its_owners_scopes():
+    from app.api.v1.auth.dependencies import API_KEY_SCOPES, effective_scopes
+    from app.infrastructure.db.models.auth import User
+
+    user = User(scopes="properties:read")
+    setattr(user, API_KEY_SCOPES, ["properties:read", "admin"])
+    assert effective_scopes(user) == ["properties:read"]
+
+
+def test_an_unscoped_api_key_inherits_the_user():
+    from app.api.v1.auth.dependencies import API_KEY_SCOPES, effective_scopes
+    from app.infrastructure.db.models.auth import User
+
+    user = User(scopes="properties:read,ml:predict")
+    setattr(user, API_KEY_SCOPES, [])
+    assert effective_scopes(user) == ["properties:read", "ml:predict"]
