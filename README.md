@@ -7,7 +7,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB)](https://react.dev/)
 [![PostGIS](https://img.shields.io/badge/PostGIS-16-336791)](https://postgis.net/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 > Find where to buy, weighted by what *you* care about — and an argument about how
 > to evaluate the model underneath it honestly.
