@@ -54,7 +54,7 @@ export default function Home() {
 
   if (isLoading) {
     return (
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3">
         <StatCardSkeleton />
         <StatCardSkeleton />
         <StatCardSkeleton />
@@ -75,8 +75,8 @@ export default function Home() {
       </header>
 
       {/* Headline */}
-      <section className="grid gap-4 sm:grid-cols-3">
-        <div className="glass-panel p-5">
+      <section className="grid gap-4 lg:grid-cols-3">
+        <div className="glass-panel stat-tile p-5">
           {/* This counts properties, not price records — one row per property in
               the coverage summary. That is effectively one valuation each in South
               Africa, but the UK holds 29.6m sales across 15.7m addresses, so the
@@ -85,7 +85,7 @@ export default function Home() {
           <p className="text-xs uppercase tracking-wide text-surface-400">
             {country === "GB" ? "Addresses sold" : "Real valuations"}
           </p>
-          <p className="mt-1 text-3xl font-bold text-white">
+          <p className="mt-1 stat-figure font-bold text-white">
             {coverage?.total_properties.toLocaleString() ?? "—"}
           </p>
           <p className="mt-1 text-xs text-surface-500">
@@ -93,9 +93,9 @@ export default function Home() {
             {countryMeta.regionLabelPlural.toLowerCase()} · {totalCells} H3 cells
           </p>
         </div>
-        <div className="glass-panel p-5">
+        <div className="glass-panel stat-tile p-5">
           <p className="text-xs uppercase tracking-wide text-surface-400">Honest model accuracy</p>
-          <p className="mt-1 text-3xl font-bold text-emerald-400">
+          <p className="mt-1 stat-figure font-bold text-emerald-400">
             {honest ? honest.r2.toFixed(3) : "not yet"}
           </p>
           <p className="mt-1 text-xs text-surface-500">
@@ -112,9 +112,9 @@ export default function Home() {
             )}
           </p>
         </div>
-        <div className="glass-panel p-5">
+        <div className="glass-panel stat-tile p-5">
           <p className="text-xs uppercase tracking-wide text-surface-400">Median error</p>
-          <p className="mt-1 text-3xl font-bold text-amber-400">
+          <p className="mt-1 stat-figure font-bold text-amber-400">
             {evaluation
               ? `${Math.round(evaluation.residuals.overall_median_pct_error * 100)}%`
               : "not yet"}

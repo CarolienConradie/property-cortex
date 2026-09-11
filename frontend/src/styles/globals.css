@@ -41,6 +41,26 @@
     @apply glass-panel p-6 transition-all duration-200 hover:border-brand-500/30;
   }
 
+  /* A headline figure sized by its tile, not by the viewport.
+     The dashboard's figure tiles used to go three-across at `sm` (640px), but
+     the sidebar is always visible, so at that width each tile had 57px of room
+     for a "15,701,348" that is 106px at 20px and ~160px at text-3xl. It ran out
+     of its tile and under the next one, reading as "15,701,3". No font size
+     makes a ten-character headline legible in 57px, so the grid now waits for
+     `lg` before going three-across (Home.tsx) — that is the actual fix.
+     This is the second half: between breakpoints a tile's width still varies
+     with the pane, and measuring the tile rather than the viewport keeps the
+     figure inside it. 15cqi puts a ten-character figure at roughly 80% of the
+     tile's width, capped at the old text-3xl size. */
+  .stat-tile {
+    container-type: inline-size;
+  }
+
+  .stat-figure {
+    font-size: clamp(1.25rem, 15cqi, 1.875rem);
+    line-height: 1.2;
+  }
+
   .btn-primary {
     @apply px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-lg font-medium transition-all duration-200 active:scale-95;
   }
