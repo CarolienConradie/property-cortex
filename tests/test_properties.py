@@ -131,3 +131,53 @@ def test_missing_property_is_a_real_404(client):
 
     response = client.get(f"/api/v1/properties/{uuid.uuid4()}/valuation")
     assert response.status_code == 404
+
+
+def test_coverage_is_a_clear_503_before_the_summary_is_built(client):
+    """Not a fallback to the live query: that query is the one that hangs."""
+    response = client.get("/api/v1/properties/coverage?country=ZA")
+    assert response.status_code == 503
+    assert "build_coverage_summary.py" in response.json()["detail"]
+
+
+def test_coverage_reads_the_summary_scoped_to_one_country(client, db_session):
+    from sqlalchemy import text
+
+    db_session.execute(
+        text(
+            """
+            CREATE TABLE coverage_by_region (
+                country_code text, municipality text, properties bigint, h3_cells bigint,
+                min_value numeric, median_value double precision, max_value numeric,
+                roll_year int
+            )
+            """
+        )
+    )
+    db_session.execute(
+        text(
+            "CREATE TABLE coverage_by_type "
+            "(country_code text, property_type text, n bigint, median_value double precision)"
+        )
+    )
+    db_session.execute(
+        text(
+            """
+            INSERT INTO coverage_by_region VALUES
+                ('ZA', 'mosselbay', 41572, 900, 5000, 885000, 90000000, 2022),
+                ('ZA', 'hessequa',  19875, 400, 4000, 483000, 20000000, 2022),
+                ('GB', 'brighton and hove', 120000, 300, 50000, 350000, 9000000, NULL)
+            """
+        )
+    )
+    db_session.execute(text("INSERT INTO coverage_by_type VALUES ('ZA', 'house', 50000, 700000)"))
+    db_session.commit()
+
+    body = client.get("/api/v1/properties/coverage?country=za").json()
+
+    assert [m["municipality"] for m in body["municipalities"]] == ["mosselbay", "hessequa"]
+    assert body["total_properties"] == 41572 + 19875
+    assert body["municipalities"][0]["median_value"] == 885000.0
+    assert body["property_types"] == [
+        {"property_type": "house", "n": 50000, "median_value": 700000.0}
+    ]

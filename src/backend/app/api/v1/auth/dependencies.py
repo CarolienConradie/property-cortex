@@ -24,7 +24,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 API_KEY_SCOPES = "_request_api_key_scopes"
 
 
-async def get_current_user(
+def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User | None:
@@ -61,7 +61,7 @@ def effective_scopes(user: User) -> list[str]:
     return [scope for scope in granted if scope in key_scopes]
 
 
-async def require_user(
+def require_user(
     user: User | None = Depends(get_current_user),
 ) -> User:
     if user is None:
@@ -73,7 +73,7 @@ async def require_user(
     return user
 
 
-async def require_superuser(
+def require_superuser(
     user: User = Depends(require_user),
 ) -> User:
     if not user.is_superuser:
@@ -92,7 +92,7 @@ async def require_superuser(
 
 
 def require_scope(scope: str):
-    async def scope_checker(
+    def scope_checker(
         user: User = Depends(require_user),
     ) -> User:
         scopes = effective_scopes(user)

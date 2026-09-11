@@ -241,7 +241,7 @@ def _fair_value(df: pd.DataFrame, benchmarks: pd.DataFrame) -> tuple[pd.Series, 
 
 
 @router.post("/recommendations")
-async def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db)):
+def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db)):
     """
     Rank properties against stated preferences.
 
@@ -456,7 +456,7 @@ async def get_recommendations(payload: PreferencePayload, db: Session = Depends(
 
 
 @router.get("/preferences")
-async def list_preferences():
+def list_preferences():
     """What can be asked for, so the UI need not hardcode a list that drifts."""
     return {
         "proximity": sorted(PROXIMITY_FEATURES),
@@ -495,7 +495,7 @@ class AppraisalPayload(BaseModel):
 
 
 @router.post("/appraise")
-async def appraise(payload: AppraisalPayload, db: Session = Depends(get_db)):
+def appraise(payload: AppraisalPayload, db: Session = Depends(get_db)):
     """
     Judge an asking price against what comparable properties actually sold for.
 

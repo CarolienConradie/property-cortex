@@ -28,7 +28,7 @@ class AssistantResponse(BaseModel):
 
 
 @router.post("/ask", response_model=AssistantResponse)
-async def ask_assistant(
+def ask_assistant(
     body: AssistantQuery,
     db: Session = Depends(get_db),
     _: User = Depends(require_user),
@@ -37,7 +37,7 @@ async def ask_assistant(
 
 
 @router.get("/ask")
-async def ask_assistant_get(
+def ask_assistant_get(
     q: str = Query(..., description="Natural language question"),
     top_k: int = Query(5, ge=1, le=50),
     db: Session = Depends(get_db),
@@ -47,7 +47,7 @@ async def ask_assistant_get(
 
 
 @router.get("/context")
-async def get_context(
+def get_context(
     q: str = Query(..., description="Question to build context for"),
     top_k: int = Query(10, ge=1, le=50),
     db: Session = Depends(get_db),
@@ -58,7 +58,7 @@ async def get_context(
 
 
 @router.post("/index")
-async def trigger_indexing(
+def trigger_indexing(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
@@ -67,7 +67,7 @@ async def trigger_indexing(
 
 
 @router.delete("/index")
-async def clear_index(
+def clear_index(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):

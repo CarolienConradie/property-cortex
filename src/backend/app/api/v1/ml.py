@@ -21,7 +21,7 @@ def _evaluation_path(country: str) -> Path:
 
 
 @router.get("/evaluation")
-async def get_evaluation_report(country: str = Query("ZA")):
+def get_evaluation_report(country: str = Query("ZA")):
     """
     Honest model performance: the same model scored under progressively harder splits.
 
@@ -69,7 +69,7 @@ def _valuation_model():
 
 
 @router.get("/valuation/{property_id}")
-async def explain_valuation(
+def explain_valuation(
     property_id: uuid.UUID,
     db: Session = Depends(get_db),
 ):

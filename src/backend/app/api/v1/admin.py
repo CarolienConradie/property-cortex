@@ -14,7 +14,7 @@ router = APIRouter()
 
 
 @router.get("/stats")
-async def get_admin_stats(
+def get_admin_stats(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
@@ -45,7 +45,7 @@ async def get_admin_stats(
 
 
 @router.get("/pipelines")
-async def list_pipelines(
+def list_pipelines(
     _: User = Depends(require_superuser),
 ):
     return {
@@ -55,7 +55,7 @@ async def list_pipelines(
 
 
 @router.get("/quality")
-async def get_quality_summary(
+def get_quality_summary(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
@@ -125,7 +125,7 @@ async def get_quality_summary(
 
 
 @router.get("/models")
-async def list_registered_models(
+def list_registered_models(
     _: User = Depends(require_superuser),
 ):
     """
@@ -174,7 +174,7 @@ async def list_registered_models(
 
 
 @router.get("/data-sources")
-async def list_data_sources(
+def list_data_sources(
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
@@ -259,7 +259,7 @@ async def list_data_sources(
 
 
 @router.get("/logs")
-async def get_system_logs(
+def get_system_logs(
     limit: int = Query(40, ge=1, le=500),
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
@@ -283,7 +283,7 @@ async def get_system_logs(
 
 
 @router.post("/etl/trigger/{pipeline_name}")
-async def trigger_etl_pipeline(
+def trigger_etl_pipeline(
     pipeline_name: str,
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),

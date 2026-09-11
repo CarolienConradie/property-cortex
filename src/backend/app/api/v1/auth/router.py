@@ -35,7 +35,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-async def register(
+def register(
     body: RegisterRequest,
     request: Request,
     db: Session = Depends(get_db),
@@ -55,7 +55,7 @@ async def register(
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(
+def login(
     body: LoginRequest,
     request: Request,
     db: Session = Depends(get_db),
@@ -67,7 +67,7 @@ async def login(
 
 
 @router.post("/refresh", response_model=TokenResponse)
-async def refresh(
+def refresh(
     body: RefreshRequest,
     db: Session = Depends(get_db),
 ):
@@ -111,7 +111,7 @@ async def refresh(
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(
+def logout(
     body: RefreshRequest | None = None,
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
@@ -135,7 +135,7 @@ async def logout(
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(
+def get_me(
     user: User = Depends(require_user),
 ):
     return UserResponse(
@@ -150,7 +150,7 @@ async def get_me(
 
 
 @router.put("/me/password", status_code=status.HTTP_204_NO_CONTENT)
-async def change_password(
+def change_password(
     body: ChangePasswordRequest,
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
@@ -171,7 +171,7 @@ async def change_password(
 
 
 @router.get("/api-keys", response_model=list[ApiKeyResponse])
-async def list_api_keys(
+def list_api_keys(
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
@@ -182,7 +182,7 @@ async def list_api_keys(
 
 
 @router.post("/api-keys", response_model=ApiKeyCreatedResponse, status_code=status.HTTP_201_CREATED)
-async def create_api_key(
+def create_api_key(
     body: ApiKeyCreateRequest,
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
@@ -208,7 +208,7 @@ async def create_api_key(
 
 
 @router.delete("/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_api_key(
+def delete_api_key(
     key_id: uuid.UUID,
     user: User = Depends(require_user),
     db: Session = Depends(get_db),

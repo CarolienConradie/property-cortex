@@ -11,6 +11,16 @@ statistics.
 The same argument that removed five pages from the app applies to an API: an
 endpoint that looks like a feature but returns an empty list is worse than an
 endpoint that does not exist, because a reader has to run it to find out.
+
+Every handler here is a plain `def`, and that is load-bearing. FastAPI runs an
+`async def` handler on the event loop and a `def` handler in a threadpool. All
+thirty-six used to be `async def`, none of them awaited anything, and all of
+them call a synchronous SQLAlchemy session — so each database call blocked the
+loop, and the server handled one request at a time whatever the worker count.
+Against the full dataset this was not theoretical: one slow coverage query ran
+for eight minutes, and for all eight `/recommender/preferences`, which touches no
+database and returns a constant, timed out behind it. Do not make a handler
+`async` unless it awaits real async I/O all the way down.
 """
 
 from app.api.v1 import (

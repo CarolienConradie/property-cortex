@@ -21,7 +21,7 @@ MAX_AMENITY_FEATURES = 2000
 
 
 @router.get("/properties")
-async def get_map_properties(
+def get_map_properties(
     sw_lat: float = Query(...),
     sw_lng: float = Query(...),
     ne_lat: float = Query(...),
@@ -92,7 +92,7 @@ async def get_map_properties(
 
 
 @router.get("/amenities")
-async def get_map_amenities(
+def get_map_amenities(
     sw_lat: float = Query(...),
     sw_lng: float = Query(...),
     ne_lat: float = Query(...),
@@ -132,7 +132,7 @@ async def get_map_amenities(
 
 
 @router.get("/coverage")
-async def get_municipality_coverage(db: Session = Depends(get_db)):
+def get_municipality_coverage(db: Session = Depends(get_db)):
     """
     The data footprint of each municipality, with its value distribution.
 

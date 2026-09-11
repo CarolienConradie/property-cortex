@@ -247,6 +247,16 @@ def main() -> None:
         summary.last,
     )
 
+    # The dashboard reads a precomputed coverage summary, and a load this size
+    # changes every figure in it. build_coverage_summary.py's docstring has
+    # always said this loader calls it; until now nothing did, so the summary
+    # went stale — or, on a database where it had never been built, stayed absent
+    # and the dashboard returned 503 — after every ingest.
+    logger.info("rebuilding the coverage summary the dashboard reads...")
+    from build_coverage_summary import build as build_coverage_summary
+
+    build_coverage_summary()
+
 
 if __name__ == "__main__":
     main()

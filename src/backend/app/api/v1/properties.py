@@ -11,83 +11,75 @@ from sqlalchemy.orm import Session
 router = APIRouter()
 
 
-# Region lives in a different column per country: South African rows carry one
-# valuation source per municipality, UK rows all share a Price Paid vintage and
-# name their district in the valuation category instead.
-COUNTRY_REGION_SQL = {
-    "ZA": "replace(v.source, 'valuation_roll_', '')",
-    "GB": "lower(v.category)",
-}
+# The coverage summary is materialised by scripts/build_coverage_summary.py into
+# these two tables, rebuilt after each ingest. They are build artifacts, like the
+# amenity features, so they have no migration and are absent until the script
+# has run once.
+COVERAGE_TABLES = ("coverage_by_region", "coverage_by_type")
 
 
 @router.get("/coverage")
-async def get_coverage(
+def get_coverage(
     country: str = Query("ZA", description="ISO country code, e.g. ZA or GB"),
     db: Session = Depends(get_db),
 ):
     """
     What real data this platform actually holds.
 
-    Every figure comes from published municipal valuation rolls. The synthetic
-    seed dataset that previously backed these numbers has been purged, so an
-    empty section here means the data genuinely does not exist yet rather than
-    that a query failed.
+    Every figure comes from published municipal valuation rolls and HM Land
+    Registry Price Paid. An empty section means the data genuinely does not exist
+    yet rather than that a query failed.
+
+    Read from a precomputed summary, not computed per request. The live version
+    ran a DISTINCT ON over every valuation to find the latest per property — and
+    ran it twice, once per breakdown. At 2.4m sales that was slow; at 29.7m it ran
+    for over eight minutes without returning, and because the handler was
+    `async def` over a synchronous session, it froze every other request on the
+    server while it did, including ones that touch no database at all. The
+    dashboard calls this on load. Nothing in the answer changes between ingests,
+    so it does not belong in a request.
     """
     country = country.upper()
-    region_sql = COUNTRY_REGION_SQL.get(country, COUNTRY_REGION_SQL["ZA"])
 
-    # One row per property: a UK address with many sales must not be counted
-    # once per sale, which is what a plain join to property_valuations does.
-    # Inlined as a CTE — Postgres has no CREATE TEMP VIEW IF NOT EXISTS, and a
-    # per-request temp view would need managing across pooled connections.
-    latest = """
-        WITH latest_valuation_per_property AS (
-            SELECT DISTINCT ON (property_id)
-                   property_id, market_value, source, category, roll_year
-            FROM property_valuations
-            ORDER BY property_id, valuation_date DESC
+    missing = [
+        table
+        for table in COVERAGE_TABLES
+        if db.execute(text("SELECT to_regclass(:t)"), {"t": f"public.{table}"}).scalar() is None
+    ]
+    if missing:
+        # Deliberately not a fallback to the live query: that query is the one
+        # that hangs, so falling back would reproduce the bug this table fixes.
+        raise HTTPException(
+            503,
+            "The coverage summary has not been built. Build it with: "
+            "PYTHONPATH=src/backend python scripts/build_coverage_summary.py",
         )
-    """
 
     rows = (
         db.execute(
             text(
-                latest
-                + f"""
-            SELECT
-                {region_sql} AS municipality,
-                count(*) AS properties,
-                count(DISTINCT p.h3_8) AS h3_cells,
-                min(v.market_value) AS min_value,
-                percentile_cont(0.5) WITHIN GROUP (ORDER BY v.market_value) AS median_value,
-                max(v.market_value) AS max_value,
-                min(v.roll_year) AS roll_year
-            FROM properties p
-            JOIN latest_valuation_per_property v ON v.property_id = p.id
-            WHERE p.country_code = :country
-            GROUP BY 1
-            ORDER BY 2 DESC
-            """
+                """
+                SELECT municipality, properties, h3_cells, min_value, median_value,
+                       max_value, roll_year
+                FROM coverage_by_region
+                WHERE country_code = :country
+                ORDER BY properties DESC
+                """
             ),
             {"country": country},
         )
         .mappings()
         .all()
     )
-
     types = (
         db.execute(
             text(
-                latest
-                + """
-            SELECT p.property_type,
-                   count(*) AS n,
-                   percentile_cont(0.5) WITHIN GROUP (ORDER BY v.market_value) AS median_value
-            FROM properties p
-            JOIN latest_valuation_per_property v ON v.property_id = p.id
-            WHERE p.country_code = :country
-            GROUP BY 1 ORDER BY 2 DESC
-            """
+                """
+                SELECT property_type, n, median_value
+                FROM coverage_by_type
+                WHERE country_code = :country
+                ORDER BY n DESC
+                """
             ),
             {"country": country},
         )
@@ -97,7 +89,10 @@ async def get_coverage(
 
     return {
         "municipalities": [
-            {k: (float(val) if k.endswith("value") else val) for k, val in row.items()}
+            {
+                k: (float(val) if k.endswith("value") and val is not None else val)
+                for k, val in row.items()
+            }
             for row in rows
         ],
         "property_types": [
@@ -126,7 +121,7 @@ SORTABLE = {
 
 
 @router.get("/search")
-async def search_properties(
+def search_properties(
     q: str | None = Query(None),
     country: str | None = Query(None, description="ISO country code, e.g. ZA or GB"),
     property_type: str | None = Query(None),
@@ -241,7 +236,7 @@ async def search_properties(
 
 
 @router.get("/{property_id}")
-async def get_property(
+def get_property(
     property_id: uuid.UUID,
     db: Session = Depends(get_db),
 ):
@@ -252,7 +247,7 @@ async def get_property(
 
 
 @router.get("/{property_id}/valuation")
-async def get_property_valuation(
+def get_property_valuation(
     property_id: uuid.UUID,
     db: Session = Depends(get_db),
 ):

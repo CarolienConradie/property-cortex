@@ -31,6 +31,9 @@ UNMODELLED_TABLES = {
     "property_amenity_exact",
     "feature_store",
     "coastline",
+    # scripts/build_coverage_summary.py
+    "coverage_by_region",
+    "coverage_by_type",
     "alembic_version",
 }
 
