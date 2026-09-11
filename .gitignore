@@ -88,3 +88,6 @@ data/raw/uk/*.csv
 data/raw/uk/*.zip
 data/raw/osm/*.pbf
 data/raw/osm/*.ndjson
+
+# AI tool configs
+.claude/
