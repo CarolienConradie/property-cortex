@@ -33,3 +33,101 @@ def test_property_search_endpoint(client):
     data = response.json()
     assert "total" in data
     assert "results" in data
+
+
+def _property(db_session, *, sg_code: str, value: str, bedrooms: int, lon: str, lat: str):
+    """One property with one valuation, so search has something to rank."""
+    from datetime import date
+
+    from app.infrastructure.db.models.property import PropertyValuation
+
+    prop = Property(
+        id=uuid.uuid4(),
+        sg_code_21=sg_code,
+        country_code="ZA",
+        property_type="house",
+        latitude=Decimal(lat),
+        longitude=Decimal(lon),
+        location=f"SRID=4326;POINT({lon} {lat})",
+        bedrooms=bedrooms,
+        erf_size_sq_m=Decimal("500.00"),
+    )
+    db_session.add(prop)
+    db_session.flush()
+    db_session.add(
+        PropertyValuation(
+            property_id=prop.id,
+            valuation_date=date(2024, 1, 1),
+            market_value=Decimal(value),
+            source="valuation_roll_testtown",
+        )
+    )
+    db_session.commit()
+    return prop
+
+
+def test_search_price_filters_are_applied(client, db_session):
+    """They were declared, documented in the schema, and ignored entirely."""
+    _property(db_session, sg_code="PRICE-LOW", value="500000", bedrooms=2, lon="18.1", lat="-33.1")
+    _property(
+        db_session, sg_code="PRICE-HIGH", value="9000000", bedrooms=5, lon="18.2", lat="-33.2"
+    )
+
+    codes = lambda r: {x["sg_code_21"] for x in r.json()["results"]}  # noqa: E731
+
+    assert codes(client.get("/api/v1/properties/search?max_price=1000000")) == {"PRICE-LOW"}
+    assert codes(client.get("/api/v1/properties/search?min_price=1000000")) == {"PRICE-HIGH"}
+
+
+def test_search_sorts_by_the_requested_column(client, db_session):
+    _property(db_session, sg_code="SORT-A", value="500000", bedrooms=2, lon="18.3", lat="-33.3")
+    _property(db_session, sg_code="SORT-B", value="9000000", bedrooms=5, lon="18.4", lat="-33.4")
+
+    asc = client.get("/api/v1/properties/search?sort_by=market_value&sort_order=asc")
+    assert [r["sg_code_21"] for r in asc.json()["results"]] == ["SORT-A", "SORT-B"]
+
+    desc = client.get("/api/v1/properties/search?sort_by=market_value&sort_order=desc")
+    assert [r["sg_code_21"] for r in desc.json()["results"]] == ["SORT-B", "SORT-A"]
+
+
+def test_search_rejects_an_unknown_sort_column():
+    """The value reaches ORDER BY, so it is a whitelist rather than a passthrough."""
+    from app.api.v1.properties import SORTABLE
+
+    assert "created_at" in SORTABLE
+    assert "; DROP TABLE properties" not in SORTABLE
+
+
+def test_search_rejects_an_unknown_sort_column_over_http(client):
+    response = client.get("/api/v1/properties/search?sort_by=1;DROP+TABLE+properties")
+    assert response.status_code == 400
+    assert "Cannot sort by" in response.json()["detail"]
+
+
+def test_search_paginates_deterministically(client, db_session):
+    """Without a total ordering, LIMIT/OFFSET may repeat and skip rows."""
+    for i in range(6):
+        _property(
+            db_session,
+            sg_code=f"PAGE-{i}",
+            value=str(100000 * (i + 1)),
+            bedrooms=i,
+            lon=f"18.{50 + i}",
+            lat=f"-33.{50 + i}",
+        )
+
+    seen = []
+    for page in (1, 2, 3):
+        response = client.get(f"/api/v1/properties/search?page={page}&page_size=2&sort_by=bedrooms")
+        seen += [r["sg_code_21"] for r in response.json()["results"]]
+
+    assert len(seen) == len(set(seen)), f"pagination repeated a row: {seen}"
+
+
+def test_missing_property_is_a_real_404(client):
+    """It used to `return {...}, 404`, which FastAPI serialises as a 200 array."""
+    response = client.get(f"/api/v1/properties/{uuid.uuid4()}")
+    assert response.status_code == 404
+
+    response = client.get(f"/api/v1/properties/{uuid.uuid4()}/valuation")
+    assert response.status_code == 404

@@ -53,7 +53,10 @@ class AnalyticsEngine:
         try:
             conn_str = str(settings.database_url)
             col_clause = ", ".join(columns) if columns else "*"
-            self._conn.execute(
+            # self.conn, not self._conn: the underscore attribute is None until
+            # the property has opened the connection, so calling this before any
+            # other analytics work raised AttributeError.
+            self.conn.execute(
                 f"""
                 INSTALL 'postgres_scanner';
                 LOAD 'postgres_scanner';
@@ -64,12 +67,16 @@ class AnalyticsEngine:
             )
             logger.info(f"Refreshed {table} from PostgreSQL")
         except Exception as e:
-            logger.warning(f"Postgres scan failed for {table}: {e}")
+            # Only the exception type. settings.database_url carries the password
+            # and is interpolated into the statement above, and DuckDB echoes the
+            # offending statement in its error text — which the WARNING handler
+            # then persists to system_logs.
+            logger.warning("Postgres scan failed for %s: %s", table, type(e).__name__)
 
     def refresh_feature_store(self, parquet_path: str | None = None):
         path = parquet_path or "data/feature_store/property_features.parquet"
         if Path(path).exists():
-            self._conn.execute(
+            self.conn.execute(
                 f"""
                 CREATE OR REPLACE VIEW feature_store_view AS
                 SELECT * FROM read_parquet('{path}')

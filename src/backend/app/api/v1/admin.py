@@ -1,9 +1,14 @@
+import logging
+
 from app.api.v1.auth.dependencies import require_superuser
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.auth import User
 from app.infrastructure.pipelines.orchestrator import orchestrator
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -121,7 +126,6 @@ async def get_quality_summary(
 
 @router.get("/models")
 async def list_registered_models(
-    db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):
     """
@@ -190,18 +194,29 @@ async def list_data_sources(
     def count(model) -> int:
         return db.query(func.count()).select_from(model).scalar() or 0
 
+    # db.rollback() in both handlers, and None rather than 0 on failure.
+    #
+    # A failed statement aborts the surrounding transaction in Postgres, so
+    # without the rollback the first missing table made every query after it
+    # raise InFailedSqlTransaction — each one caught here and reported as zero.
+    # One absent table silently zeroed the entire panel, which is
+    # indistinguishable from an empty database and considerably less true.
     def latest(table: str) -> str | None:
         try:
             ts = db.execute(text(f"SELECT max(created_at) FROM {table}")).scalar()
             return ts.isoformat() if ts else None
-        except Exception:
+        except SQLAlchemyError:
+            logger.warning("data-sources: could not read max(created_at) from %s", table)
+            db.rollback()
             return None
 
-    def raw_count(table: str) -> int:
+    def raw_count(table: str) -> int | None:
         try:
             return db.execute(text(f"SELECT count(*) FROM {table}")).scalar() or 0
-        except Exception:
-            return 0
+        except SQLAlchemyError:
+            logger.warning("data-sources: could not count %s", table)
+            db.rollback()
+            return None
 
     sources = [
         {
@@ -245,7 +260,7 @@ async def list_data_sources(
 
 @router.get("/logs")
 async def get_system_logs(
-    limit: int = 40,
+    limit: int = Query(40, ge=1, le=500),
     db: Session = Depends(get_db),
     _: User = Depends(require_superuser),
 ):

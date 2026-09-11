@@ -58,8 +58,9 @@ interface DataSource {
   name: string;
   provider: string;
   table: string;
-  records: number;
-  status: string;
+  // null when the table could not be read at all, which is not the same as
+  // holding no rows — the backend used to report both as 0.
+  records: number | null;
   last_updated: string | null;
 }
 
@@ -329,18 +330,30 @@ export default function Admin() {
                     <td className="p-4 text-surface-200 font-medium">{s.name}</td>
                     <td className="p-4 text-surface-400">{s.provider}</td>
                     <td className="p-4 text-right font-mono text-surface-200">
-                      {formatNumber(s.records)}
+                      {s.records == null ? (
+                        <span className="text-amber-300" title="This table could not be read">
+                          unavailable
+                        </span>
+                      ) : (
+                        formatNumber(s.records)
+                      )}
                     </td>
                     <td className="p-4 text-surface-400">{relativeTime(s.last_updated)}</td>
                     <td className="p-4">
+                      {/* Derived from the row count rather than read from the
+                          response: /admin/data-sources returns no status field,
+                          so this column rendered the string "undefined" in an
+                          grey pill for every source. */}
                       <span
                         className={`text-xs px-2 py-0.5 rounded-full ${
-                          s.status === "active"
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-surface-700 text-surface-400"
+                          s.records == null
+                            ? "bg-amber-500/15 text-amber-300"
+                            : s.records > 0
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-surface-700 text-surface-400"
                         }`}
                       >
-                        {s.status}
+                        {s.records == null ? "unreadable" : s.records > 0 ? "populated" : "empty"}
                       </span>
                     </td>
                   </tr>

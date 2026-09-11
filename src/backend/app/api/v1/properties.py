@@ -1,9 +1,10 @@
 import uuid
 
+from app.api.v1.valuations import latest_valuation_lateral
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.property import Property, PropertyValuation
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, or_, text
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import String, asc, desc, or_, text
 from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Session
 
@@ -111,21 +112,17 @@ async def get_coverage(
     }
 
 
-def _latest_valuation_lateral():
-    """Most recent valuation per property, as a LATERAL subquery."""
-    from sqlalchemy import select
-
-    return (
-        select(
-            PropertyValuation.market_value,
-            PropertyValuation.source,
-            PropertyValuation.category,
-        )
-        .where(PropertyValuation.property_id == Property.id)
-        .order_by(PropertyValuation.valuation_date.desc())
-        .limit(1)
-        .lateral("latest_valuation")
-    )
+# Sort keys a caller may name, mapped to what they sort on. A whitelist because
+# the value reaches ORDER BY: anything not in here is rejected rather than
+# interpolated. `market_value` sorts on the lateral's column, not the table's.
+SORTABLE = {
+    "created_at": Property.created_at,
+    "market_value": None,  # resolved from the lateral below
+    "erf_size_sq_m": Property.erf_size_sq_m,
+    "floor_area_sq_m": Property.floor_area_sq_m,
+    "bedrooms": Property.bedrooms,
+    "year_built": Property.year_built,
+}
 
 
 @router.get("/search")
@@ -144,11 +141,11 @@ async def search_properties(
     is_estate: bool | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    sort_by: str = Query("created_at"),
-    sort_order: str = Query("desc"),
+    sort_by: str = Query("created_at", description=f"One of: {', '.join(SORTABLE)}"),
+    sort_order: str = Query("desc", pattern="^(asc|desc)$"),
     db: Session = Depends(get_db),
 ):
-    latest_valuation = _latest_valuation_lateral()
+    latest_valuation = latest_valuation_lateral()
     query = (
         db.query(
             Property,
@@ -195,6 +192,25 @@ async def search_properties(
         query = query.filter(Property.has_solar == has_solar)
     if is_estate is not None:
         query = query.filter(Property.is_estate == is_estate)
+    # Price filters run against the latest valuation, the same figure the result
+    # carries. They were declared, documented in the OpenAPI schema, and never
+    # applied — a caller setting a ceiling got the unfiltered set back with
+    # nothing to say so.
+    if min_price is not None:
+        query = query.filter(latest_valuation.c.market_value >= min_price)
+    if max_price is not None:
+        query = query.filter(latest_valuation.c.market_value <= max_price)
+
+    if sort_by not in SORTABLE:
+        raise HTTPException(400, f"Cannot sort by '{sort_by}'. Expected one of {sorted(SORTABLE)}.")
+    column = latest_valuation.c.market_value if sort_by == "market_value" else SORTABLE[sort_by]
+    direction = desc if sort_order == "desc" else asc
+    # Property.id breaks ties. Without a total ordering Postgres makes no
+    # guarantee about which rows a LIMIT/OFFSET page returns, so paging through
+    # 1.46m properties could repeat some and skip others — and these two
+    # parameters were accepted and then ignored entirely, so every page was
+    # unordered.
+    query = query.order_by(direction(column).nullslast(), Property.id)
 
     total = query.count()
     rows = query.offset((page - 1) * page_size).limit(page_size).all()
@@ -231,7 +247,7 @@ async def get_property(
 ):
     property = db.query(Property).filter(Property.id == property_id).first()
     if not property:
-        return {"error": "Property not found"}, 404
+        raise HTTPException(404, "Property not found")
     return property
 
 
@@ -240,11 +256,9 @@ async def get_property_valuation(
     property_id: uuid.UUID,
     db: Session = Depends(get_db),
 ):
-    from app.infrastructure.db.models.property import PropertyValuation
-
     property = db.query(Property).filter(Property.id == property_id).first()
     if not property:
-        return {"error": "Property not found"}, 404
+        raise HTTPException(404, "Property not found")
     valuations = (
         db.query(PropertyValuation)
         .filter(PropertyValuation.property_id == property_id)

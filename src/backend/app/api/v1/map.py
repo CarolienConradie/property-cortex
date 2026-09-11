@@ -1,14 +1,23 @@
 import json
 
+from app.api.v1.valuations import latest_valuation_lateral
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.amenity import Amenity
-from app.infrastructure.db.models.property import Property, PropertyValuation
+from app.infrastructure.db.models.property import Property
 from fastapi import APIRouter, Depends, Query
 from geoalchemy2 import functions as geo_func
 from sqlalchemy import text
+from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Session
 
 router = APIRouter()
+
+# Zoomed out, points are decorative and 5,000 is plenty. Zoomed in, a viewport
+# covers a neighbourhood rather than a country, so a higher cap still bounds the
+# response.
+MAX_MAP_FEATURES = 5000
+MAX_MAP_FEATURES_DETAILED = 20000
+MAX_AMENITY_FEATURES = 2000
 
 
 @router.get("/properties")
@@ -24,6 +33,7 @@ async def get_map_properties(
     db: Session = Depends(get_db),
 ):
     bbox = f"POLYGON(({sw_lng} {sw_lat}, {ne_lng} {sw_lat}, {ne_lng} {ne_lat}, {sw_lng} {ne_lat}, {sw_lng} {sw_lat}))"
+    latest = latest_valuation_lateral()
     # The roll value and its municipality are what make a point meaningful — a
     # bare erf size tells the reader nothing about what they are looking at.
     query = (
@@ -38,21 +48,22 @@ async def get_map_properties(
             Property.floor_area_sq_m,
             Property.h3_10,
             Property.location_accuracy,
-            PropertyValuation.market_value,
-            PropertyValuation.source,
+            latest.c.market_value.label("market_value"),
+            latest.c.source.label("source"),
         )
-        .join(PropertyValuation, PropertyValuation.property_id == Property.id)
+        .outerjoin(latest, sa_true())
         .filter(geo_func.ST_Intersects(Property.location, geo_func.ST_GeomFromText(bbox, 4326)))
     )
     if property_type:
         query = query.filter(Property.property_type == property_type)
     if min_price is not None:
-        query = query.filter(PropertyValuation.market_value >= min_price)
+        query = query.filter(latest.c.market_value >= min_price)
     if max_price is not None:
-        query = query.filter(PropertyValuation.market_value <= max_price)
-    if zoom < 14:
-        query = query.limit(5000)
-    properties = query.all()
+        query = query.filter(latest.c.market_value <= max_price)
+    # Capped at every zoom, not only below 14. Above it the query was unbounded,
+    # so one request with a country-sized bounding box would stream the whole
+    # table into memory and serialise it to GeoJSON.
+    properties = query.limit(MAX_MAP_FEATURES if zoom < 14 else MAX_MAP_FEATURES_DETAILED).all()
     return {
         "type": "FeatureCollection",
         "features": [
@@ -98,7 +109,7 @@ async def get_map_amenities(
         query = query.filter(Amenity.amenity_type == amenity_type)
     if category:
         query = query.filter(Amenity.category == category)
-    amenities = query.limit(2000).all()
+    amenities = query.limit(MAX_AMENITY_FEATURES).all()
     return {
         "type": "FeatureCollection",
         "features": [
