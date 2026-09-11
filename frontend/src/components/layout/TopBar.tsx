@@ -8,9 +8,10 @@ interface TopBarProps {
   menuButtonRef?: Ref<HTMLButtonElement>;
 }
 
-// There used to be a search box, a refresh button and an alerts bell here. None
-// of the three was wired to anything: the search had no handler, the refresh
-// button refreshed nothing, and the bell's unread dot was permanent. Controls
+// There used to be a search box, a refresh button, an alerts bell and a "LIVE"
+// badge here. None was wired to anything: the search had no handler, the
+// refresh button refreshed nothing, the bell's unread dot was permanent, and
+// LIVE was fixed text asserting a live connection that nothing checked. Things
 // that look live and do nothing are the UI version of an endpoint that returns
 // an empty list, so they were removed rather than left as decoration.
 export default function TopBar({ menuButtonRef }: TopBarProps) {
@@ -40,9 +41,9 @@ export default function TopBar({ menuButtonRef }: TopBarProps) {
       </div>
       <div className="flex items-center gap-3 shrink-0">
         <CountrySwitcher />
-        {/* Below `sm` the clock and LIVE badge are dropped: on the narrowest
-            phones they do not fit beside the menu button and country switcher,
-            and neither is something anyone acts on. */}
+        {/* Below `sm` the clock is dropped: on the narrowest phones it does not
+            fit beside the menu button and country switcher, and it is not
+            something anyone acts on. */}
         <div className="hidden sm:flex items-center gap-3">
           <div className="h-6 w-px bg-surface-700" />
           <div className="flex items-center gap-2 text-xs text-surface-500">
@@ -51,8 +52,6 @@ export default function TopBar({ menuButtonRef }: TopBarProps) {
               {time.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}
             </span>
           </div>
-          <div className="h-6 w-px bg-surface-700" />
-          <span className="text-xs text-surface-400 font-mono">LIVE</span>
         </div>
       </div>
     </header>
