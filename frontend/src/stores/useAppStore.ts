@@ -2,6 +2,9 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 interface AppState {
+  /** Whether the navigation drawer is open on narrow screens. From `md` up the
+   *  sidebar is always in the layout and this is ignored. Not persisted, so a
+   *  reload never opens onto a drawer covering the page. */
   sidebarOpen: boolean;
   selectedSuburb: string | null;
   selectedProperty: string | null;
@@ -20,7 +23,7 @@ interface AppState {
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
-      sidebarOpen: true,
+      sidebarOpen: false,
       selectedSuburb: null,
       selectedProperty: null,
       mapViewport: {

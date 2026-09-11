@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
   Home,
@@ -12,6 +13,7 @@ import {
   Key,
   FlaskConical,
   Compass,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -31,9 +33,22 @@ const protectedNav = [
   { name: "Admin", href: "/admin", icon: Settings },
 ];
 
-export default function Sidebar() {
+interface SidebarProps {
+  /** Drawer state below `md`. From `md` up the sidebar is always shown. */
+  open: boolean;
+  onClose: () => void;
+}
+
+export default function Sidebar({ open, onClose }: SidebarProps) {
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuthStore();
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  // Opening the drawer moves focus into it, so a keyboard user is not left
+  // tabbing through the page underneath.
+  useEffect(() => {
+    if (open) closeButton.current?.focus();
+  }, [open]);
 
   const handleLogout = async () => {
     try {
@@ -46,16 +61,46 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="w-64 bg-surface-900 border-r border-surface-700/50 flex flex-col">
+    <aside
+      id="app-sidebar"
+      aria-label="Main navigation"
+      className={cn(
+        "w-64 shrink-0 bg-surface-900 border-r border-surface-700/50 flex flex-col",
+        // Below md the sidebar is an off-canvas drawer over the page, because a
+        // 256px column on a 375px phone leaves 119px for the page itself. From
+        // md up it sits in the layout as before, whatever `open` says.
+        "fixed inset-y-0 left-0 z-40 md:static md:z-auto md:translate-x-0",
+        "duration-200 ease-out motion-reduce:transition-none",
+        // `invisible` when closed takes the off-screen links out of the tab
+        // order and the accessibility tree. A transition takes its properties
+        // from the state it is moving TO, so visibility is transitioned only on
+        // the way closed — it stays visible until the slide-out finishes — and
+        // not on the way open, where it must flip at once: an element that is
+        // still `hidden` cannot take focus, and the close button is focused the
+        // moment the drawer opens.
+        open
+          ? "translate-x-0 shadow-2xl shadow-black/50 transition-transform"
+          : "-translate-x-full max-md:invisible transition-[transform,visibility]",
+      )}
+    >
       <div className="p-5 border-b border-surface-700/50">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center">
             <Shield className="w-4 h-4 text-white" />
           </div>
-          <div>
+          <div className="flex-1 min-w-0">
             <h1 className="text-sm font-semibold text-white">Property Cortex</h1>
             <p className="text-[10px] text-surface-400 font-mono">v0.1.0 · Intelligence</p>
           </div>
+          <button
+            ref={closeButton}
+            type="button"
+            onClick={onClose}
+            aria-label="Close navigation"
+            className="md:hidden p-2 -mr-2 rounded-lg text-surface-400 hover:text-surface-100 hover:bg-surface-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       </div>
       <nav className="flex-1 overflow-y-auto p-3 space-y-1">
