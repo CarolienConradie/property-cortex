@@ -21,12 +21,20 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # Only what is used. This list also asked for postgis_topology, h3, pg_trgm
+    # and uuid-ossp, and nothing in the codebase touches any of them: H3 indexing
+    # is done by the Python `h3` library writing varchar columns, there is no
+    # trigram index anywhere, and primary keys use gen_random_uuid(), which is
+    # built into Postgres 13+.
+    #
+    # They were not free. `h3` is the reason infra/postgres/Dockerfile installs
+    # postgresql-16-h3, and requiring it meant a fresh database could only be
+    # built on an image carrying a third-party extension for a feature nobody
+    # uses. Removing them here is a relaxation: a database that already has them
+    # is unaffected, and one built from scratch now needs less.
     op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
-    op.execute("CREATE EXTENSION IF NOT EXISTS postgis_topology")
-    op.execute("CREATE EXTENSION IF NOT EXISTS h3")
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
-    op.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
+    # osm_import runs osm2pgsql with --hstore; it created this itself at runtime.
     op.execute("CREATE EXTENSION IF NOT EXISTS hstore")
 
     op.create_table(

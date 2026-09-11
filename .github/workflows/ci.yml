@@ -26,20 +26,16 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    # Postgres is NOT a service container: `services:` can only pull an image,
+    # and this project needs PostGIS and pgvector together, which no published
+    # image provides. Installing pgvector into a running service container —
+    # what this workflow used to do — upgrades the postgresql-16 package while
+    # the old server binary is still running, so the freshly installed .so files
+    # no longer match it and `CREATE EXTENSION hstore` dies with
+    # "undefined symbol: pg_mblen_cstr". Building infra/postgres/Dockerfile puts
+    # the upgrade at build time, where it belongs, and reuses the image
+    # definition docker-compose already uses rather than duplicating it here.
     services:
-      postgres:
-        image: postgis/postgis:16-3.4
-        env:
-          POSTGRES_DB: property_cortex_test
-          POSTGRES_USER: property_cortex
-          POSTGRES_PASSWORD: property_cortex
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
       redis:
         image: redis:7-alpine
         ports:
@@ -55,30 +51,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # postgis/postgis ships no pgvector, so it is installed into the running
-      # service container. From the pgdg apt repository, not compiled from git:
-      # the source build pulled in build-essential and postgresql-server-dev-16
-      # to produce a package that already exists prebuilt.
-      #
-      # Acquire::Check-Valid-Until=false because the image is Debian bullseye,
-      # which is archived — its security Release file expired on 2026-09-08 and
-      # apt refuses it by default. Every PG16 postgis tag is bullseye or alpine,
-      # so there is nothing newer to move to; infra/postgres/Dockerfile carries
-      # the same flag for the same reason.
-      - name: Install pgvector extension
+      - name: Start PostGIS + pgvector
         run: |
-          PG=$(docker ps -q --filter "ancestor=postgis/postgis:16-3.4")
-          docker exec "$PG" apt-get -o Acquire::Check-Valid-Until=false update -qq
-          docker exec "$PG" apt-get install -y --no-install-recommends postgresql-16-pgvector
+          docker build -t property-cortex-postgres infra/postgres
+          docker run -d --name postgres \
+            -e POSTGRES_DB=property_cortex_test \
+            -e POSTGRES_USER=property_cortex \
+            -e POSTGRES_PASSWORD=property_cortex \
+            -p 5432:5432 property-cortex-postgres
+          for i in $(seq 1 60); do
+            docker exec postgres pg_isready -U property_cortex && exit 0
+            sleep 1
+          done
+          echo "postgres did not become ready"; docker logs postgres; exit 1
       - name: Install dependencies
         run: |
           pip install -e ".[dev]"
+      # conftest.py drops and recreates this database and runs `alembic upgrade
+      # head` against it, so the schema under test is the one a migration
+      # produces rather than one create_all invents.
       - name: Run tests
         env:
-          DATABASE_URL: postgresql+psycopg://property_cortex:property_cortex@localhost:5432/property_cortex_test
+          TEST_DATABASE_URL: postgresql+psycopg://property_cortex:property_cortex@localhost:5432/property_cortex_test
           REDIS_URL: redis://localhost:6379/0
         run: |
-          psql "$DATABASE_URL" -c "CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS vector;" 2>/dev/null || true
           pytest tests/ -v --cov=src/backend --cov-report=xml --ignore=tests/test_embeddings.py
       - name: Upload coverage
         uses: codecov/codecov-action@v4

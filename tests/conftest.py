@@ -1,15 +1,25 @@
+import os
+from pathlib import Path
+
 import pytest
 from app.infrastructure.analytics import analytics as _analytics_engine
-from app.infrastructure.db.base import Base, get_db
+from app.infrastructure.db.base import get_db
 from app.main import app
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
-TEST_DATABASE_URL = (
-    "postgresql+psycopg://property_cortex:property_cortex@localhost:5432/property_cortex_test"
+# Overridable, because the port is not always free: 5432 usually belongs to
+# whatever else is running locally, and the suite drops and recreates its
+# database, which is not something to point at a server by accident.
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+psycopg://property_cortex:property_cortex@localhost:5432/property_cortex_test",
 )
-ADMIN_DB_URL = "postgresql+psycopg://property_cortex:property_cortex@localhost:5432/postgres"
+# Same server, the `postgres` maintenance database, for the DROP/CREATE.
+ADMIN_DB_URL = TEST_DATABASE_URL.rsplit("/", 1)[0] + "/postgres"
+TEST_DATABASE_NAME = TEST_DATABASE_URL.rsplit("/", 1)[1]
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -31,23 +41,51 @@ def isolated_duckdb(tmp_path_factory):
         _analytics_engine._conn = None
 
 
+def alembic_config(url: str):
+    """An Alembic config pointed at `url`, resolved from the repo root.
+
+    Built here rather than read from alembic.ini's `sqlalchemy.url`, which names
+    the development database — running the suite must never touch it.
+    """
+    from alembic.config import Config
+
+    config = Config(str(REPO_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(REPO_ROOT / "alembic"))
+    config.set_main_option("sqlalchemy.url", url)
+    return config
+
+
 @pytest.fixture(scope="session")
 def db_engine():
+    """A test database built the way a real one is: by running the migrations.
+
+    This used to call `Base.metadata.create_all`, which meant no test ever
+    executed a migration. Model and migration could then drift apart
+    indefinitely, and they had: five tables the API queries existed in neither,
+    because each was created ad hoc by whichever script happened to run first.
+    Building from `alembic upgrade head` makes that drift a test failure.
+    """
+    from alembic import command
+
     admin = create_engine(ADMIN_DB_URL, isolation_level="AUTOCOMMIT")
     with admin.connect() as conn:
-        conn.execute(text("DROP DATABASE IF EXISTS property_cortex_test"))
-        conn.execute(text("CREATE DATABASE property_cortex_test"))
+        conn.execute(text(f'DROP DATABASE IF EXISTS "{TEST_DATABASE_NAME}"'))
+        conn.execute(text(f'CREATE DATABASE "{TEST_DATABASE_NAME}"'))
     admin.dispose()
 
     engine = create_engine(TEST_DATABASE_URL)
     with engine.connect() as conn:
+        # postgis and vector only: migration 001 creates what it needs, but
+        # both are extensions the image must already provide, so failing here
+        # gives a clearer error than failing inside a migration.
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
-        conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis_topology"))
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         conn.commit()
-    Base.metadata.create_all(bind=engine)
+
+    command.upgrade(alembic_config(TEST_DATABASE_URL), "head")
+
     yield engine
-    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
 
 
 @pytest.fixture

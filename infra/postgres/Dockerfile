@@ -9,7 +9,6 @@ RUN set -eux \
     && apt-get -o Acquire::Check-Valid-Until=false update \
     && apt-get install -y --no-install-recommends \
         postgresql-16-pgvector \
-        postgresql-16-h3 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN echo "shared_preload_libraries = 'vector'" >> /usr/share/postgresql/postgresql.conf.sample
