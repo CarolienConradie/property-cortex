@@ -77,8 +77,13 @@ export default function Home() {
       {/* Headline */}
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="glass-panel p-5">
+          {/* This counts properties, not price records — one row per property in
+              the coverage summary. That is effectively one valuation each in South
+              Africa, but the UK holds 29.6m sales across 15.7m addresses, so the
+              old "Recorded sales" label understated the sales and misnamed the
+              number by half. */}
           <p className="text-xs uppercase tracking-wide text-surface-400">
-            {country === "GB" ? "Recorded sales" : "Real valuations"}
+            {country === "GB" ? "Addresses sold" : "Real valuations"}
           </p>
           <p className="mt-1 text-3xl font-bold text-white">
             {coverage?.total_properties.toLocaleString() ?? "—"}
