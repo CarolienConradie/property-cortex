@@ -25,6 +25,45 @@ def test_infer_property_type():
     assert p._infer_property_type("") == "other"
 
 
+@pytest.mark.parametrize(
+    "category",
+    [
+        # Each names a use AND says the plot is empty. The use words used to
+        # win, so 6,006 plots were loaded as built — 5,706 of them as houses.
+        "VACANT LAND - RESIDENTIAL",
+        "Residential Vacant",
+        "VACANT LAND - BUSINESS",
+        "Business & Commercial Vacant",
+        "Industrial Vacant",
+    ],
+)
+def test_a_vacant_plot_is_vacant_land_whatever_use_it_names(category):
+    assert make_pipeline()._infer_property_type(category) == "vacant_land"
+
+
+def test_a_vacant_rating_category_is_not_overruled_by_the_land_use_name():
+    """A "PUBLIC" in the land-use name must not read as a PUB code first."""
+    p = make_pipeline()
+    assert p._infer_property_type("VACANT LAND - RESIDENTIAL", "Public Open Space") == (
+        "vacant_land"
+    )
+
+
+def test_vacancy_in_the_land_use_name_alone_does_not_overrule_a_built_category():
+    """Only the rating category is decisive; that is what migration 020 can see."""
+    p = make_pipeline()
+    assert p._infer_property_type("RESIDENTIAL PROPERTIES", "Vacant") == "house"
+    assert p._infer_property_type("", "Vacant Erf") == "vacant_land"
+
+
+def test_a_built_plot_is_still_read_by_its_use():
+    p = make_pipeline()
+    assert p._infer_property_type("RESIDENTIAL PROPERTIES") == "house"
+    assert p._infer_property_type("Residential") == "house"
+    assert p._infer_property_type("RESIMP") == "house"
+    assert p._infer_property_type("RESVAC") == "vacant_land"
+
+
 def test_infer_property_type_handles_afrikaans_use_categories():
     """Theewaterskloof's use_category column is in Afrikaans."""
     p = make_pipeline("theewaterskloof")

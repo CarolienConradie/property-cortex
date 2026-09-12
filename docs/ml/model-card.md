@@ -58,9 +58,9 @@ hide — and without the baseline in the report it would have gone unnoticed.
 - Lending, insurance, or investment decisions
 - Any municipality or district outside the sixteen UK districts and four South
   African municipalities listed in [docs/datasets/](../datasets/README.md)
-- Any use where a 44–82% median error would cause harm
+- Any use where a 44–80% median error would cause harm
 
-A median absolute error of **82% (ZA)** and **44% (GB)** makes individual valuation
+A median absolute error of **80% (ZA)** and **44% (GB)** makes individual valuation
 indefensible. This is stated first rather than buried, because it is the single most
 important fact about both models.
 
@@ -91,12 +91,25 @@ Full provenance, including known data defects, is in
 
 ### Features
 
-`log(erf size)`, property type, rates category, municipality, a leave-one-out
-neighbourhood price level (mean log value of the surrounding H3 cell, computed
+`log(erf size)`, property type, rates category, municipality, use class,
+development state, a leave-one-out neighbourhood price level (mean log value of the surrounding H3 cell, computed
 from training rows only), and twelve OpenStreetMap amenity features: log distance
 to the nearest education, health, retail, food, recreation, transport, finance,
 safety and community amenity, distance to the nearest of any kind, and counts
 within 1 km and 2 km.
+
+**Use class and development state** are the rates category read in one vocabulary
+across all four rolls. Each municipality names its categories differently —
+Hessequa codes `RESIMP`/`RESVAC`, Mossel Bay writes `VACANT LAND - RESIDENTIAL`,
+Theewaterskloof `Residential Vacant` — so "residential, built on" was four
+unrelated labels and nothing learned from one town's wording applied to another's.
+Mapping them onto a shared use class (residential, agricultural, business,
+industrial, municipal, public service, community, protected, unregistered) and a
+development state (vacant, improved, unknown) raised spatial-block R² from 0.400
+to 0.416 and cross-town R² from 0.151 to 0.200, measured across three seeds.
+`improved` is stated outright by Hessequa's codes and inferred for the long-form
+rolls, which each carry a separate vacant category for those uses. See
+[`ml/evaluation/roll_categories.py`](../../src/backend/app/infrastructure/ml/evaluation/roll_categories.py).
 
 **Raw latitude and longitude are deliberately excluded.** A tree that splits on
 latitude learns nothing transferable when the test town sits at different
@@ -137,16 +150,16 @@ neighbourhood encoder change.
 
 | Evaluation | R² | Median abs. error | Interpretation |
 |---|---|---|---|
-| Leaky features + random k-fold | 0.822 | 21% | The number a careless analysis publishes |
-| Correct features + random k-fold | 0.801 | 22% | Still wrong — the split is the larger leak |
-| **Correct features + spatial blocks** | **0.484** ±0.091 | **63%** | **Honest: an unseen neighbourhood** |
-| Correct features + cross-town | −0.143 ±0.123 | 178% | An unseen town (3 leave-one-town-out folds) |
+| Leaky features + random k-fold | 0.829 ±0.005 | 22% | The number a careless analysis publishes |
+| Correct features + random k-fold | 0.807 ±0.006 | 23% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.416** ±0.175 | **80%** | **Honest: an unseen neighbourhood** |
+| Correct features + cross-town | 0.200 ±0.136 | 110% | An unseen town (4 leave-one-town-out folds) |
 
 Error figures in this table are averaged across folds. Pooled across all
-out-of-fold predictions, the spatial-block median error is **62%**; that pooled
+out-of-fold predictions, the spatial-block median error is **70%**; that pooled
 figure is the one used in the failure-mode analysis below.
 
-Baselines (cell-median): 0.391 under random k-fold, −0.097 under spatial blocking.
+Baselines (cell-median): 0.374 under random k-fold, −0.349 under spatial blocking.
 The model beats the baseline under both, so it is doing real work.
 
 **Spatial blocking** holds out whole H3 resolution-6 blocks, so no test property has
@@ -183,9 +196,12 @@ Measured out-of-fold under spatial blocking. Detail in
 3. **One roll year per town.** No temporal holdout is possible, so nothing here
    measures how the model ages. This was a planned part of the analysis that the
    data could not support.
-4. **No building attributes.** The rolls carry land extent and use category only —
-   no floor area, age, or condition. Extent alone cannot separate a cottage from a
-   mansion on the same erf.
+4. **Almost no building attributes.** Whether a plot is built on at all is now read
+   from the rates category, and that alone cut vacant-land error from 82% to 66%.
+   Beyond it the rolls carry nothing: no floor area, age or condition. Extent plus a
+   built/vacant flag still cannot separate a cottage from a mansion on the same erf,
+   which is why the model compresses its predictions toward the middle of the
+   market — over-predicting the cheapest properties and under-predicting the dearest.
 5. **Municipal values are not market prices.** A roll value is an administrative
    estimate for rating, produced on a mass-valuation basis. It correlates with
    market price but is not the same quantity.

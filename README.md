@@ -1,4 +1,4 @@
-# Property Cortex 🏠
+# Property Cortex
 
 ### Property Intelligence for South Africa and the United Kingdom
 
@@ -31,10 +31,10 @@ divided**.
 
 | Evaluation | R² | Median error | What it means |
 |---|---:|---:|---|
-| Leaky features + random k-fold | **0.828** | 22% | The number a careless analysis publishes |
-| Correct features + random k-fold | **0.807** | 24% | Still wrong — the split is the larger leak |
-| **Correct features + spatial blocks** | **0.402** | **82%** | **Honest: performance in an unseen neighbourhood** |
-| Correct features + cross-town | **0.049** | 140% | Barely better than the mean, in an unseen town |
+| Leaky features + random k-fold | **0.829** | 22% | The number a careless analysis publishes |
+| Correct features + random k-fold | **0.807** | 23% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.416** | **80%** | **Honest: performance in an unseen neighbourhood** |
+| Correct features + cross-town | **0.200** | 110% | Weak but no longer near-useless, in an unseen town |
 
 **United Kingdom** — HM Land Registry Price Paid, 931,898 sales
 
@@ -50,7 +50,7 @@ k-fold, 100% of test neighbourhoods also appear in training; under spatial block
 none do. Both models are also scored against a cell-median baseline, and beating it is
 not automatic — see below.
 
-A median error of 44–82% means **neither model may be used to value an individual
+A median error of 44–80% means **neither model may be used to value an individual
 property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
 in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
 back towards the random-split score.
@@ -188,7 +188,7 @@ both rather than implying they will fill in later.
 | shadcn/ui + Radix | Component library |
 | TanStack Query | Data fetching |
 | Framer Motion | Animations |
-| Deck.gl + Mapbox GL | Geospatial visualisation |
+| Deck.gl + MapLibre GL | Geospatial visualisation |
 | Recharts | Charts |
 | Zustand | State management |
 | React Router | Routing |
@@ -200,7 +200,7 @@ both rather than implying they will fill in later.
 | SQLAlchemy 2.0 | ORM |
 | PostgreSQL 16 + PostGIS | Database |
 | DuckDB | Analytics engine |
-| Redis | Caching |
+| Redis | Provisioned (docker-compose, CI) — not yet used by the code |
 | Alembic | Migrations |
 | GeoAlchemy2 | Spatial ORM |
 | H3 | Hexagonal indexing |
@@ -220,10 +220,10 @@ both rather than implying they will fill in later.
 |-----------|---------|
 | Docker + Compose | Containerisation |
 | GitHub Actions | CI/CD |
-| Ruff + Black | Linting / Formatting |
+| Ruff | Linting + formatting (`ruff format`) |
 | Pytest | Testing |
 | Pre-commit | Git hooks |
-| MkDocs | Documentation |
+| Markdown in `docs/` | Documentation |
 
 ---
 
@@ -486,7 +486,7 @@ the [model card](docs/ml/model-card.md).
 
 | Model | Algorithm | Target | Honest R² | Median error |
 |---|---|---|---:|---:|
-| Valuation (ZA) | LightGBM on `log(value)` | Municipal market value | **0.402** | **82%** |
+| Valuation (ZA) | LightGBM on `log(value)` | Municipal market value | **0.416** | **80%** |
 | Baseline (ZA) | H3 cell median | Municipal market value | −0.349 | 155% |
 | Valuation (GB) | LightGBM on `log(price)` | Recorded sale price | **0.431** | **44%** |
 | Baseline (GB) | H3 cell median | Recorded sale price | 0.319 | 37% |

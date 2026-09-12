@@ -34,6 +34,7 @@ from ..evaluation.harness import (
     NUMERIC_FEATURES,
     _design_matrix,
     add_derived_features,
+    add_roll_category_features,
     load_evaluation_frame,
 )
 
@@ -56,6 +57,7 @@ SINGLE_PROPERTY_QUERY = text(
         p.longitude,
         p.h3_8,
         p.location_accuracy,
+        p.country_code,
         v.category,
         v.market_value,
         v.valuation_date,
@@ -167,6 +169,8 @@ class ValuationModel:
         df["log_erf_size"] = (
             np.log(max(float(row["erf_size_sq_m"]), 1.0)) if row.get("erf_size_sq_m") else 0.0
         )
+        # Before the categorical cast, from the raw label — as in training.
+        df = add_roll_category_features(df)
         for col in CATEGORICAL_FEATURES:
             df[col] = df[col].fillna("unknown").astype(str).astype("category")
         # Same derivation as training, or the design matrix will not line up.

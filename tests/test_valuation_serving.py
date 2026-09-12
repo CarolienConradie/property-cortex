@@ -10,6 +10,7 @@ from app.infrastructure.ml.evaluation.harness import (  # noqa: E402
     AMENITY_FEATURES,
     ENVIRONMENT_FEATURES,
     TIME_FEATURES,
+    add_roll_category_features,
 )
 from app.infrastructure.ml.serving.valuation_model import (  # noqa: E402
     LOWER_QUANTILE,
@@ -49,6 +50,9 @@ def make_frame(n_per_town=120, seed=0):
                 }
             )
     df = pd.DataFrame(rows)
+    # The loader derives these from the raw category before casting it, so the
+    # fixture does the same.
+    df = add_roll_category_features(df)
     for col in ("property_type", "category", "municipality"):
         df[col] = df[col].astype("category")
     # Amenity and environment features are part of the design matrix; give the

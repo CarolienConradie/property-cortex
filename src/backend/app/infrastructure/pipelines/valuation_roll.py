@@ -476,7 +476,7 @@ class ValuationRollPipeline(BasePipeline):
                     "scheme_base": scheme_base,
                     "is_unit": is_unit,
                     "property_type": self._infer_property_type(
-                        f"{category} {attrs.get(fields.get('use_category', ''), '') or ''}"
+                        category, str(attrs.get(fields.get("use_category", ""), "") or "")
                     ),
                     "latitude": Decimal(str(round(lat, 7))),
                     "longitude": Decimal(str(round(lon, 7))),
@@ -532,8 +532,19 @@ class ValuationRollPipeline(BasePipeline):
         except (ValueError, TypeError, InvalidOperation):
             return None
 
-    def _infer_property_type(self, category: str) -> str:
-        cat = category.upper()
+    def _infer_property_type(self, category: str, use_category: str = "") -> str:
+        # A rating category that says the plot is vacant settles it, before codes
+        # or use words. "VACANT LAND - RESIDENTIAL" and "Residential Vacant" name a
+        # use AND say the plot is empty, and when vacancy was checked last the use
+        # words claimed them first: 6,006 plots were loaded as built — 5,706
+        # empty stands as houses (3,031 Mossel Bay, 2,675 Theewaterskloof) and
+        # 300 vacant business and industrial plots as built ones. Only the rating category is read here —
+        # it is what the database stores, so migration 020 can apply exactly this
+        # rule to rows already loaded. The land-use name joins in below, as before.
+        if "VACANT" in category.upper().split():
+            return "vacant_land"
+
+        cat = f"{category} {use_category}".upper()
         words = set(cat.split())
 
         # Coded categories are unambiguous, so read them before falling back to

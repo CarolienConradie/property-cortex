@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .features import NeighbourhoodPriceEncoder, leaky_neighbourhood_feature
+from .roll_categories import classify_roll_category
 from .splits import cross_town_splits, random_kfold, spatial_block_kfold
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,7 @@ TRAINING_QUERY_TEMPLATE = """
         p.longitude,
         p.h3_8,
         p.location_accuracy,
+        p.country_code,
         v.category,
         v.market_value,
         v.valuation_date,
@@ -149,7 +151,36 @@ NUMERIC_FEATURES = [
     *ENVIRONMENT_FEATURES,
     *TIME_FEATURES,
 ]
-CATEGORICAL_FEATURES = ["property_type", "category", "municipality"]
+# Whether a plot is built on, and what it is used for, read from the roll's
+# category in one vocabulary across all four municipalities. The raw `category`
+# stays alongside: within a town its finer labels still carry information, while
+# these two are what transfers between towns. See roll_categories.py.
+ROLL_CATEGORY_FEATURES = ["use_class", "development"]
+CATEGORICAL_FEATURES = ["property_type", "category", "municipality", *ROLL_CATEGORY_FEATURES]
+
+
+def add_roll_category_features(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Derive `use_class` and `development` from the valuation-roll category.
+
+    Shared by training and serving, like add_derived_features, so a served row
+    and a trained row cannot disagree about what a category means. Only South
+    African rows carry a roll category; a UK row's `category` is its district,
+    so UK rows get the neutral values rather than a misreading of a place name.
+    """
+    raw = df["category"].astype("object")
+    is_roll = (
+        df["country_code"].astype("object").eq("ZA")
+        if "country_code" in df
+        else pd.Series(True, index=df.index)
+    )
+    pairs = [
+        classify_roll_category(cat) if roll else ("unspecified", "unknown")
+        for cat, roll in zip(raw.where(raw.notna(), None), is_roll, strict=True)
+    ]
+    df["use_class"] = [use for use, _ in pairs]
+    df["development"] = [dev for _, dev in pairs]
+    return df
 
 
 # Value drivers differ sharply by class. A farm's worth turns on water rights and
@@ -291,6 +322,8 @@ def load_evaluation_frame(
     # error on a shack and on a wine farm then cost the same.
     df["log_value"] = np.log(df["market_value"])
     df["log_erf_size"] = np.log(df["erf_size_sq_m"].clip(lower=1)).fillna(0)
+    # Before `category` is filled and cast: the classifier reads the raw label.
+    df = add_roll_category_features(df)
     df["property_type"] = df["property_type"].fillna("unknown").astype("category")
     df["category"] = df["category"].fillna("unknown").astype("category")
     df["municipality"] = df["municipality"].astype("category")
