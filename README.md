@@ -329,7 +329,7 @@ Per-source detail, including every known data defect, is in
 
 - **Docker & Docker Compose** — runs PostgreSQL (PostGIS + pgvector + H3) and Redis
 - **Python 3.12+**
-- **Node.js 18+** — 20 LTS recommended; a `.nvmrc` is provided (`cd frontend && nvm use`)
+- **Node.js 22** — pinned in `.nvmrc` (`cd frontend && nvm use`)
 - *(Optional)* **[Ollama](https://ollama.com)** — powers the AI assistant with a free, local LLM
 
 ### 1. Clone and set up
@@ -352,7 +352,7 @@ make db-start
 
 ```bash
 make dev                              # Python venv + dev extras
-cd frontend && nvm use && npm install # Frontend (Node 18+)
+cd frontend && nvm use && npm install # Frontend (Node 22)
 ```
 
 ### 4. Run migrations and seed demo data
