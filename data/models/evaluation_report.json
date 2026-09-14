@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-14T06:10:18.096054+00:00",
+  "generated_at": "2026-09-14T07:02:23.020556+00:00",
   "country": "ZA",
   "dataset": {
     "valuations": 89837,
@@ -25,13 +25,13 @@
     "rows_all": 96395,
     "rows_excluded": 6558,
     "all_rows_model": {
-      "median_pct_error_all_parcels": 0.7027,
-      "median_pct_error_market_rows": 0.6921,
-      "median_pct_error_administrative_rows": 0.8818,
-      "r2_pooled_all_parcels": 0.437,
-      "r2_pooled_market_rows": 0.3405
+      "median_pct_error_all_parcels": 0.6976,
+      "median_pct_error_market_rows": 0.6838,
+      "median_pct_error_administrative_rows": 0.866,
+      "r2_pooled_all_parcels": 0.4894,
+      "r2_pooled_market_rows": 0.4018
     },
-    "market_model_r2_pooled": 0.4192
+    "market_model_r2_pooled": 0.5252
   },
   "cross_validation": [
     {
@@ -71,10 +71,10 @@
       "index": 3,
       "model": "lightgbm",
       "strategy": "cross_town",
-      "r2": 0.1296,
-      "r2_sd": 0.2665,
-      "mae_log": 1.1172,
-      "median_ape": 1.2912,
+      "r2": 0.0533,
+      "r2_sd": 0.2579,
+      "mae_log": 1.1367,
+      "median_ape": 1.3753,
       "n_test": 89837,
       "folds": 4
     },
@@ -82,10 +82,10 @@
       "index": 4,
       "model": "lightgbm",
       "strategy": "random_kfold",
-      "r2": 0.8179,
-      "r2_sd": 0.0113,
-      "mae_log": 0.3635,
-      "median_ape": 0.2169,
+      "r2": 0.8547,
+      "r2_sd": 0.0085,
+      "mae_log": 0.3254,
+      "median_ape": 0.1953,
       "n_test": 89837,
       "folds": 5
     },
@@ -93,10 +93,10 @@
       "index": 5,
       "model": "lightgbm",
       "strategy": "spatial_block",
-      "r2": 0.3857,
-      "r2_sd": 0.1523,
-      "mae_log": 0.9718,
-      "median_ape": 0.6798,
+      "r2": 0.4967,
+      "r2_sd": 0.122,
+      "mae_log": 0.8537,
+      "median_ape": 0.6142,
       "n_test": 89837,
       "folds": 5
     },
@@ -104,10 +104,10 @@
       "index": 6,
       "model": "lightgbm_leaky_features",
       "strategy": "random_kfold",
-      "r2": 0.8423,
-      "r2_sd": 0.0127,
-      "mae_log": 0.3248,
-      "median_ape": 0.1973,
+      "r2": 0.8741,
+      "r2_sd": 0.0092,
+      "mae_log": 0.2944,
+      "median_ape": 0.1775,
       "n_test": 89837,
       "folds": 5
     }
@@ -115,67 +115,67 @@
   "feature_ablation": [
     {
       "strategy": "random_kfold",
-      "current": 0.8179,
+      "current": 0.8547,
       "without_amenities": 0.8088,
       "with_raw_coordinates": 0.8213
     },
     {
       "strategy": "spatial_block",
-      "current": 0.3857,
+      "current": 0.4967,
       "without_amenities": 0.262,
       "with_raw_coordinates": 0.3951
     },
     {
       "strategy": "cross_town",
-      "current": 0.1296,
+      "current": 0.0533,
       "without_amenities": -0.3249,
       "with_raw_coordinates": 0.1093
     }
   ],
   "residuals": {
-    "overall_median_pct_error": 0.6727,
+    "overall_median_pct_error": 0.6241,
     "by_property_type": [
       {
         "property_type": "house",
         "n": 73678,
         "median_value": 365000.0,
-        "median_pct_error": 0.6879,
-        "median_residual": -0.1034
+        "median_pct_error": 0.6316,
+        "median_residual": 0.0076
       },
       {
         "property_type": "vacant_land",
         "n": 8449,
         "median_value": 265500.0,
-        "median_pct_error": 0.5724,
-        "median_residual": -0.5106
+        "median_pct_error": 0.6385,
+        "median_residual": -0.6141
       },
       {
         "property_type": "farm",
         "n": 4572,
         "median_value": 1509750.0,
-        "median_pct_error": 0.6369,
-        "median_residual": -0.2033
+        "median_pct_error": 0.5929,
+        "median_residual": -0.1726
       },
       {
         "property_type": "commercial",
         "n": 1862,
         "median_value": 1348500.0,
-        "median_pct_error": 0.5498,
-        "median_residual": -0.4224
+        "median_pct_error": 0.5112,
+        "median_residual": -0.3118
       },
       {
         "property_type": "other",
         "n": 730,
         "median_value": 1134500.0,
-        "median_pct_error": 0.577,
-        "median_residual": -0.3455
+        "median_pct_error": 0.4949,
+        "median_residual": -0.271
       },
       {
         "property_type": "industrial",
         "n": 546,
         "median_value": 1902500.0,
-        "median_pct_error": 0.4796,
-        "median_residual": -0.5021
+        "median_pct_error": 0.3807,
+        "median_residual": -0.2989
       }
     ],
     "by_value_decile": [
@@ -184,98 +184,98 @@
         "n": 9609,
         "lowest": 500.0,
         "highest": 60000.0,
-        "median_pct_error": 2.4849,
-        "median_residual": 1.2484
+        "median_pct_error": 2.3883,
+        "median_residual": 1.2203
       },
       {
         "value_decile": 1,
         "n": 8535,
         "lowest": 60500.0,
         "highest": 90000.0,
-        "median_pct_error": 1.2864,
-        "median_residual": 0.827
+        "median_pct_error": 1.2466,
+        "median_residual": 0.8094
       },
       {
         "value_decile": 2,
         "n": 9171,
         "lowest": 90500.0,
         "highest": 150000.0,
-        "median_pct_error": 1.5809,
-        "median_residual": 0.9481
+        "median_pct_error": 1.4266,
+        "median_residual": 0.8865
       },
       {
         "value_decile": 3,
         "n": 8621,
         "lowest": 150500.0,
         "highest": 233500.0,
-        "median_pct_error": 1.1672,
-        "median_residual": 0.7734
+        "median_pct_error": 1.1147,
+        "median_residual": 0.7489
       },
       {
         "value_decile": 4,
         "n": 8986,
         "lowest": 234000.0,
         "highest": 434000.0,
-        "median_pct_error": 0.5406,
-        "median_residual": 0.3354
+        "median_pct_error": 0.6087,
+        "median_residual": 0.4119
       },
       {
         "value_decile": 5,
         "n": 8991,
         "lowest": 434500.0,
         "highest": 827000.0,
-        "median_pct_error": 0.4125,
-        "median_residual": -0.2775
+        "median_pct_error": 0.395,
+        "median_residual": -0.2016
       },
       {
         "value_decile": 6,
         "n": 9145,
         "lowest": 827500.0,
         "highest": 1375000.0,
-        "median_pct_error": 0.4869,
-        "median_residual": -0.628
+        "median_pct_error": 0.4221,
+        "median_residual": -0.4821
       },
       {
         "value_decile": 7,
         "n": 8834,
         "lowest": 1375500.0,
         "highest": 1900000.0,
-        "median_pct_error": 0.5736,
-        "median_residual": -0.8403
+        "median_pct_error": 0.4435,
+        "median_residual": -0.567
       },
       {
         "value_decile": 8,
         "n": 8986,
         "lowest": 1901000.0,
         "highest": 2725000.0,
-        "median_pct_error": 0.6314,
-        "median_residual": -0.9918
+        "median_pct_error": 0.4898,
+        "median_residual": -0.6623
       },
       {
         "value_decile": 9,
         "n": 8959,
         "lowest": 2725500.0,
         "highest": 387800000.0,
-        "median_pct_error": 0.7265,
-        "median_residual": -1.2901
+        "median_pct_error": 0.6283,
+        "median_residual": -0.9636
       }
     ],
     "by_geocode_accuracy": [
       {
         "location_accuracy": "parcel_centroid",
         "n": 89512,
-        "median_pct_error": 0.6721
+        "median_pct_error": 0.6233
       },
       {
         "location_accuracy": "parent_parcel",
         "n": 325,
-        "median_pct_error": 0.898
+        "median_pct_error": 0.9234
       }
     ]
   },
   "prediction_intervals": {
     "nominal": 0.8,
-    "empirical": 0.5437,
-    "median_width_ratio": 6.262
+    "empirical": 0.55,
+    "median_width_ratio": 5.121
   }
 }

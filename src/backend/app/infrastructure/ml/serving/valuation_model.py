@@ -77,11 +77,16 @@ SINGLE_PROPERTY_QUERY = text(
         af.amenity_count_2km,
         ef.dist_coast_m,
         ef.elevation_m,
-        ef.terrain_roughness_m
+        ef.terrain_roughness_m,
+        bf.building_count,
+        bf.building_footprint_m2,
+        bf.largest_building_m2,
+        bf.footprint_ratio
     FROM properties p
     INNER JOIN property_valuations v ON v.property_id = p.id
     LEFT JOIN property_amenity_features af ON af.property_id = p.id
     LEFT JOIN property_environment_features ef ON ef.property_id = p.id
+    LEFT JOIN property_building_features bf ON bf.property_id = p.id
     WHERE p.id = :property_id
       AND v.source LIKE 'valuation_roll_%'
     ORDER BY v.valuation_date DESC
@@ -268,7 +273,11 @@ class ValuationModel:
 
 def _readable(value: Any) -> Any:
     if isinstance(value, float | np.floating):
-        return round(float(value), 4)
+        # A missing feature value is None, not NaN. FastAPI renders JSON with
+        # allow_nan=False, so a single NaN turns the whole explanation into a 500
+        # — and elevation is missing for every South African property, which made
+        # this endpoint fail for all of them until it was caught.
+        return round(float(value), 4) if np.isfinite(value) else None
     if isinstance(value, np.integer):
         return int(value)
     return str(value)

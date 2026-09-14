@@ -58,9 +58,9 @@ hide — and without the baseline in the report it would have gone unnoticed.
 - Lending, insurance, or investment decisions
 - Any municipality or district outside the sixteen UK districts and four South
   African municipalities listed in [docs/datasets/](../datasets/README.md)
-- Any use where a 44–68% median error would cause harm
+- Any use where a 44–61% median error would cause harm
 
-A median absolute error of **68% (ZA)** and **44% (GB)** makes individual valuation
+A median absolute error of **61% (ZA)** and **44% (GB)** makes individual valuation
 indefensible. This is stated first rather than buried, because it is the single most
 important fact about both models.
 
@@ -112,6 +112,26 @@ parcels, before the scoping described under Evaluation.
 rolls, which each carry a separate vacant category for those uses. See
 [`ml/evaluation/roll_categories.py`](../../src/backend/app/infrastructure/ml/evaluation/roll_categories.py).
 
+**Building features** come from Google Open Buildings footprints (CC BY 4.0 / ODbL)
+inside each parcel's cadastral outline: the number of buildings, their total and
+largest footprint, and the share of the plot they cover. A footprint belongs to the
+parcel its centre falls inside. The rolls describe land only, so this is the model's
+first information about what stands on a plot — and it is the largest single
+improvement measured in this project: median error fell 6.1–7.0 points and spatial-block
+R² rose 0.100–0.128 at each of three seeds, on identical rows and folds. The gain
+lands at both ends of the market, where the model was worst: 15–39 points in the four
+cheapest deciles, 9–15 in the three dearest, almost nothing in the middle.
+
+The footprints are checked against something they never saw: 85% of residential plots
+the roll rates as improved show a building, against 15% of those it rates as vacant, and
+footprint area tracks roll value with a Spearman correlation of 0.76. They are not clean.
+Features are built at the tile's 80%-precision confidence floor, because its published
+90% floor keeps 1,145 buildings of 3.29 million; so perhaps one detection in five is not
+a building. Oudtshoorn has no parcel outlines at all — its ArcGIS service was emptied in
+August 2026 — so its 17,843 properties reach the model with these features missing,
+deliberately unimputed. Its error still fell, by 6–13 points across seeds. See
+[`docs/datasets/open-buildings.md`](../datasets/open-buildings.md).
+
 **Raw latitude and longitude are deliberately excluded.** A tree that splits on
 latitude learns nothing transferable when the test town sits at different
 coordinates. Amenity distances carry the same "where is this" information in a
@@ -151,13 +171,13 @@ neighbourhood encoder change.
 
 | Evaluation | R² | Median abs. error | Interpretation |
 |---|---|---|---|
-| Leaky features + random k-fold | 0.842 ±0.013 | 20% | The number a careless analysis publishes |
-| Correct features + random k-fold | 0.818 ±0.011 | 22% | Still wrong — the split is the larger leak |
-| **Correct features + spatial blocks** | **0.386** ±0.152 | **68%** | **Honest: an unseen neighbourhood** |
-| Correct features + cross-town | 0.130 ±0.267 | 129% | An unseen town (4 leave-one-town-out folds) |
+| Leaky features + random k-fold | 0.874 ±0.009 | 18% | The number a careless analysis publishes |
+| Correct features + random k-fold | 0.855 ±0.009 | 20% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.497** ±0.122 | **61%** | **Honest: an unseen neighbourhood** |
+| Correct features + cross-town | 0.053 ±0.258 | 138% | An unseen town (4 leave-one-town-out folds) |
 
 Error figures in this table are averaged across folds. Pooled across all
-out-of-fold predictions, the spatial-block median error is **67%**; that pooled
+out-of-fold predictions, the spatial-block median error is **62%**; that pooled
 figure is the one used in the failure-mode analysis below.
 
 Baselines (cell-median): 0.572 under random k-fold, −0.155 under spatial blocking.
@@ -176,22 +196,28 @@ published in `evaluation_report.json` under `scope`, from the same run:
 
 | Model | Scored on | Median error | Pooled R² |
 |---|---|---:|---:|
-| Trained on all parcels | all 96,395 parcels | 70.3% | 0.437 |
-| Trained on all parcels | the 89,837 market rows | 69.2% | 0.341 |
-| Trained on all parcels | the 6,558 administrative rows | 88.2% | — |
-| **Trained on market property** | **the 89,837 market rows** | **67.3%** | **0.419** |
+| Trained on all parcels | all 96,395 parcels | 69.8% | 0.489 |
+| Trained on all parcels | the 89,837 market rows | 68.4% | 0.402 |
+| Trained on all parcels | the 6,558 administrative rows | 86.6% | — |
+| **Trained on market property** | **the 89,837 market rows** | **62.4%** | **0.525** |
 
-Rows two and four score the same properties, so the gap between them — 1.9 points of
-median error and 0.079 of R² — is what excluding nominal values from *training* bought.
-It held at each of three seeds (1.4–1.9 points). The gap between rows one and two is
-pure denominator: no model changed.
+Rows two and four score the same properties, so the gap between them — 6.0 points of
+median error and 0.123 of R² — is what excluding nominal values from *training* bought.
+The gap between rows one and two is pure denominator: no model changed.
 
-Two consequences to read carefully. The fold-averaged spatial-block R² falls from 0.416
-to 0.386 on scoping, though the model improved: administrative parcels widen the target's
-variance (3.21 against 2.56 in log space), and R² over a wider target is higher for the
-same quality of model. Cross-town R² falls from 0.200 to 0.130 for the same reason, but
-no like-for-like comparison was run for it and its fold spread is ±0.267, so that change
-is reported as not comparable rather than as either a gain or a loss.
+That gap was 1.9 points before building features were added, and held at each of three
+seeds (1.4–1.9) then. It has roughly tripled since, in this single-seed report. A likely
+reason is that municipal and unregistered land often carries buildings alongside a
+nominal value, which teaches exactly the new features that buildings can mean cheap —
+but that is an explanation, not a measurement, and the three-seed check has not been
+repeated with building features.
+
+One consequence to read carefully. Scoping alone lowered fold-averaged spatial-block R²
+(0.416 to 0.386, before building features) though the model improved: administrative
+parcels widen the target's variance (3.21 against 2.56 in log space), and R² over a wider
+target is higher for the same quality of model. Cross-town R² has a fold spread of
+±0.26 — it moved 0.130 → 0.053 with building features at this seed, but ranged
+0.086–0.239 across three seeds — so it is reported, not interpreted.
 
 The served model is trained on this scope, and `/ml/valuation/{id}` refuses an
 administrative parcel with a 422 rather than extrapolating to property it never saw.
@@ -231,12 +257,12 @@ Measured out-of-fold under spatial blocking. Detail in
 3. **One roll year per town.** No temporal holdout is possible, so nothing here
    measures how the model ages. This was a planned part of the analysis that the
    data could not support.
-4. **Almost no building attributes.** Whether a plot is built on at all is now read
-   from the rates category, and that alone cut vacant-land error from 82% to 66%.
-   Beyond it the rolls carry nothing: no floor area, age or condition. Extent plus a
-   built/vacant flag still cannot separate a cottage from a mansion on the same erf,
-   which is why the model compresses its predictions toward the middle of the
-   market — over-predicting the cheapest properties and under-predicting the dearest.
+4. **Building size, but not building quality.** Footprints now give the model how much
+   is built on a plot, which is what separated a cottage from a mansion. Nothing gives
+   it age, condition, storeys or finish: two houses of the same footprint on the same
+   street are still identical to it. The footprints are satellite detections of varying
+   imagery date, not a survey, and Oudtshoorn has none. The model still compresses toward
+   the middle of the market, less than before.
 5. **Municipal values are not market prices.** A roll value is an administrative
    estimate for rating, produced on a mass-valuation basis. It correlates with
    market price but is not the same quantity.

@@ -31,10 +31,10 @@ divided**.
 
 | Evaluation | R² | Median error | What it means |
 |---|---:|---:|---|
-| Leaky features + random k-fold | **0.842** | 20% | The number a careless analysis publishes |
-| Correct features + random k-fold | **0.818** | 22% | Still wrong — the split is the larger leak |
-| **Correct features + spatial blocks** | **0.386** | **68%** | **Honest: performance in an unseen neighbourhood** |
-| Correct features + cross-town | **0.130** | 129% | Weak, in an unseen town |
+| Leaky features + random k-fold | **0.874** | 18% | The number a careless analysis publishes |
+| Correct features + random k-fold | **0.855** | 20% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.497** | **61%** | **Honest: performance in an unseen neighbourhood** |
+| Correct features + cross-town | **0.053** | 138% | Near zero, in an unseen town |
 
 The South African model is scored on **market property only**. 6,558 administrative
 parcels — municipal, public-service, unregistered and protected land — are left out,
@@ -42,11 +42,17 @@ because their roll values are administrative figures (median R1,000–R25,000) r
 than prices. That changes what the table measures, so the cost is published beside it:
 kept in, the headline median error reads 70%. And leaving them out is not just a smaller
 denominator. Scored on the *same* market properties, the model trained with them does
-worse — 69% error against 67%, R² 0.341 against 0.419 — so the exclusion improved the
-model, not only the number. The spatial-block R² above is lower than the all-parcels
-figure (0.416) for a different reason: R² over a narrower target reads lower for the
-same quality of model. Every figure here is in
+worse — 68% error against 62%, R² 0.402 against 0.525 — so the exclusion improved the
+model, not only the number. Every figure here is in
 [`evaluation_report.json`](data/models/evaluation_report.json) under `scope`.
+
+The largest single gain came from **building footprints**. The rolls describe land, not
+what stands on it, so a cottage and a mansion on the same size of erf looked identical
+and the model squeezed its predictions toward the middle of the market. Google Open
+Buildings footprints inside each parcel's outline cut median error by 6–7 points and
+raised spatial-block R² by 0.10–0.13 at each of three seeds, most of it at the cheap and
+expensive ends. See the [model card](docs/ml/model-card.md) and
+[docs/datasets/open-buildings.md](docs/datasets/open-buildings.md).
 
 **United Kingdom** — HM Land Registry Price Paid, 931,898 sales
 
@@ -62,7 +68,7 @@ k-fold, 100% of test neighbourhoods also appear in training; under spatial block
 none do. Both models are also scored against a cell-median baseline, and beating it is
 not automatic — see below.
 
-A median error of 44–68% means **neither model may be used to value an individual
+A median error of 44–61% means **neither model may be used to value an individual
 property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
 in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
 back towards the random-split score.
@@ -498,7 +504,7 @@ the [model card](docs/ml/model-card.md).
 
 | Model | Algorithm | Target | Honest R² | Median error |
 |---|---|---|---:|---:|
-| Valuation (ZA) | LightGBM on `log(value)` | Municipal market value | **0.386** | **68%** |
+| Valuation (ZA) | LightGBM on `log(value)` | Municipal market value | **0.497** | **61%** |
 | Baseline (ZA) | H3 cell median | Municipal market value | −0.155 | 78% |
 | Valuation (GB) | LightGBM on `log(price)` | Recorded sale price | **0.431** | **44%** |
 | Baseline (GB) | H3 cell median | Recorded sale price | 0.319 | 37% |
@@ -509,7 +515,7 @@ baseline runs: a cell median is a strong competitor when you have two million sa
 one district, and the report keeps it visible for that reason.
 
 Prediction intervals come from quantile regression and are **honestly miscalibrated**:
-built for 80% coverage, they achieve 54% in South Africa while already 6.3× wide, and 76%
+built for 80% coverage, they achieve 55% in South Africa while already 5.1× wide, and 76%
 in the UK at 3.6× wide. Reported rather
 than hidden, because an over-confident interval is more dangerous than a wide one.
 

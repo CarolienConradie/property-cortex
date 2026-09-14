@@ -10,6 +10,7 @@
 | **Roll year** | 2023 |
 | **Records** | 33,117 parcels total; 18,605 carry a market value; **17,843 load after cleaning** |
 | **Pipeline** | `orchestrator.run("valuation_roll_oudtshoorn")` |
+| **Status** | **Source emptied.** Checked 2026-09-14: the layer still exists but holds 0 features (last edited 2026-08-25). The 17,843 rows already loaded are unaffected; a re-ingest today would load nothing. |
 
 ## Fields requested
 
@@ -27,6 +28,14 @@ parcel rings.
 
 ## Known problems
 
+- **The service no longer serves the roll.** `Oudtshoorn_Valuation_Spatial/FeatureServer/0`
+  returns a count of zero. The same publisher's `Oudtshoorn_Valuations` service holds
+  22,688 roll rows, but as a table with no geometry — so neither a parcel centroid nor
+  an outline can be derived from it — and it carries an owner-name column, which the
+  field denylist would refuse to request. Consequences here: Oudtshoorn cannot be
+  re-ingested, and it has no parcel outlines, so its properties have no building
+  features (see [open-buildings.md](open-buildings.md)). Re-check before assuming
+  either is permanent; municipal services are republished without notice.
 - **Mixed units in `Extent__M2_`.** Agricultural parcels appear at both 221 m² and
   23,357,213 m². 62 values outside a plausible range are nulled at ingest rather
   than guessed at.

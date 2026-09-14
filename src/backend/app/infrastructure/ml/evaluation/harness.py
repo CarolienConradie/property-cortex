@@ -74,12 +74,17 @@ TRAINING_QUERY_TEMPLATE = """
         af.amenity_count_2km,
         ef.dist_coast_m,
         ef.elevation_m,
-        ef.terrain_roughness_m
+        ef.terrain_roughness_m,
+        bf.building_count,
+        bf.building_footprint_m2,
+        bf.largest_building_m2,
+        bf.footprint_ratio
     FROM properties p
     INNER JOIN property_valuations v ON v.property_id = p.id
     -- LEFT so the model still trains if amenity features have not been built.
     LEFT JOIN property_amenity_features af ON af.property_id = p.id
     LEFT JOIN property_environment_features ef ON ef.property_id = p.id
+    LEFT JOIN property_building_features bf ON bf.property_id = p.id
     WHERE p.country_code = :country
       AND v.source LIKE :source_pattern
       AND v.market_value > 0
@@ -124,6 +129,25 @@ ENVIRONMENT_FEATURES = [
     "terrain_roughness_m",
 ]
 
+# What stands on the plot, from Google Open Buildings footprints inside the parcel
+# outline (see scripts/build_building_features.py). The rolls give extent and
+# location only, so a cottage and a mansion on the same size of erf looked
+# identical — the reason the model compressed its predictions toward the middle.
+# Footprint area tracks roll value with a Spearman correlation of 0.76 on built
+# residential plots, and agrees with the roll's own built/vacant flag (85% of
+# improved plots show a building, 15% of vacant ones).
+#
+# Deliberately NOT imputed. A property without a parcel outline — all of
+# Oudtshoorn, whose service was emptied in August 2026 — is unknown, which is not
+# the same as having no buildings; LightGBM handles the missing value natively,
+# and filling it with a median would tell the model something false.
+BUILDING_FEATURES = [
+    "log_building_footprint_m2",
+    "log_largest_building_m2",
+    "building_count",
+    "footprint_ratio",
+]
+
 # When the price was recorded. The UK data spans 1995-2024 of NOMINAL prices, so
 # two identical houses differ by roughly 5-7% per year of compounding purely from
 # when they sold. Without this the model is asked to fit differences that are
@@ -149,6 +173,7 @@ NUMERIC_FEATURES = [
     "log_erf_size",
     *AMENITY_FEATURES,
     *ENVIRONMENT_FEATURES,
+    *BUILDING_FEATURES,
     *TIME_FEATURES,
 ]
 # Whether a plot is built on, and what it is used for, read from the roll's
@@ -272,7 +297,7 @@ def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
     their effect is multiplicative — 100m vs 200m from a school matters far more
     than 8km vs 8.1km — so they are log-scaled.
     """
-    for column in AMENITY_FEATURES + ENVIRONMENT_FEATURES:
+    for column in AMENITY_FEATURES + ENVIRONMENT_FEATURES + BUILDING_FEATURES:
         if column.startswith("log_"):
             raw = column[4:]
             df[column] = np.log1p(df[raw].astype(float)) if raw in df else np.nan

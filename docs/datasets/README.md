@@ -9,7 +9,7 @@ and what is wrong with it.
 |---|---|---|---|
 | Mossel Bay valuation roll | Live | 41,572 | [mosselbay-valuation-roll.md](mosselbay-valuation-roll.md) |
 | Hessequa valuation roll | Live | 19,875 | [hessequa-valuation-roll.md](hessequa-valuation-roll.md) |
-| Oudtshoorn valuation roll | Live | 17,843 | [oudtshoorn-valuation-roll.md](oudtshoorn-valuation-roll.md) |
+| Oudtshoorn valuation roll | **Loaded; source emptied Aug 2026** — cannot currently be re-ingested | 17,843 | [oudtshoorn-valuation-roll.md](oudtshoorn-valuation-roll.md) |
 | Theewaterskloof valuation roll | Live | 17,105 | [theewaterskloof-valuation-roll.md](theewaterskloof-valuation-roll.md) |
 | Cape Town / George valuation rolls | **Unavailable** | — | [unavailable-sources.md](unavailable-sources.md) |
 
@@ -34,6 +34,7 @@ free. The map dims those two rather than implying they will fill in later.
 |---|---|---|---|
 | OpenStreetMap amenities | ZA + GB | 552,631 | Fourteen categories. Geofabrik extracts nationally (`import_osm_pbf.py`); Overpass bounding boxes for single towns — Overpass will not serve a country. |
 | Open-Meteo elevation | ZA + GB | 6,755 cells | Elevation and terrain roughness, free, no key |
+| Google Open Buildings v3 | ZA | 370,683 footprints; outlines for 78,546 parcels | Building footprints for the four roll municipalities (not Oudtshoorn's parcels — no outlines). [open-buildings.md](open-buildings.md) |
 
 ## The two value columns are not the same quantity
 

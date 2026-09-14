@@ -59,6 +59,14 @@ def make_frame(n_per_town=120, seed=0):
     # fixture plausible values so the model sees the columns it does in production.
     for i, feature in enumerate(AMENITY_FEATURES + ENVIRONMENT_FEATURES):
         df[feature] = rng.lognormal(6.0 + (i % 3) * 0.4, 0.5, size=len(df))
+    # Building features, with a sixth of rows missing — as for a municipality
+    # without parcel outlines — so the fixture exercises the unimputed NaN path.
+    footprint = rng.lognormal(4.8, 0.6, size=len(df))
+    missing = rng.random(len(df)) < 1 / 6
+    df["building_count"] = np.where(missing, np.nan, rng.integers(0, 4, size=len(df)))
+    df["log_building_footprint_m2"] = np.where(missing, np.nan, np.log1p(footprint))
+    df["log_largest_building_m2"] = np.where(missing, np.nan, np.log1p(footprint * 0.8))
+    df["footprint_ratio"] = np.where(missing, np.nan, footprint / df["erf_size_sq_m"])
     # Sale year spread across a decade, as the UK data genuinely is.
     for feature in TIME_FEATURES:
         df[feature] = rng.integers(2014, 2025, size=len(df)).astype(float)
@@ -152,7 +160,31 @@ def test_output_is_json_serialisable(fitted):
     import json
 
     model, df = fitted
-    json.dumps(model.explain(df.iloc[0]))  # raises TypeError on numpy types
+    json.dumps(model.explain(df.iloc[0]), allow_nan=False)  # raises TypeError on numpy types
+
+
+def test_a_missing_feature_value_still_renders_as_strict_json(fitted):
+    """
+    FastAPI renders with allow_nan=False, so one NaN in the payload is a 500.
+    This test used plain json.dumps, which allows NaN, and so passed while the
+    endpoint failed for every South African property (elevation is missing for
+    all of them). A row with missing features must render, with those values null.
+    """
+    import json
+
+    from fastapi.responses import JSONResponse
+
+    model, df = fitted
+    row = df.iloc[0].copy()
+    for feature in ("building_count", "log_building_footprint_m2", "elevation_m"):
+        row[feature] = np.nan
+
+    out = model.explain(row)
+    # Renders in the constructor, and raises ValueError on NaN exactly as the endpoint does.
+    assert JSONResponse(out).body
+    json.dumps(out, allow_nan=False)
+    values = {c["feature"]: c["value"] for c in out["explanation"]["contributions"]}
+    assert values["building_count"] is None
 
 
 def test_round_trip_through_disk(fitted, tmp_path):

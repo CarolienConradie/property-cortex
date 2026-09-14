@@ -43,6 +43,12 @@ const FEATURE_LABELS: Record<string, string> = {
   property_type: "Property type",
   category: "Rates category",
   municipality: "Municipality",
+  use_class: "Use class",
+  development: "Built or vacant",
+  log_building_footprint_m2: "Building footprint",
+  log_largest_building_m2: "Largest building",
+  building_count: "Buildings on the plot",
+  footprint_ratio: "Share of plot built on",
 };
 
 const label = (feature: string) => FEATURE_LABELS[feature] ?? feature.replace(/_/g, " ");

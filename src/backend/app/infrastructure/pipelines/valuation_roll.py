@@ -252,7 +252,10 @@ class ValuationRollPipeline(BasePipeline):
         where: str,
         order_by: str,
         want_centroid: bool,
+        want_geometry: bool = False,
     ) -> list[dict]:
+        # Every request goes through here, geometry included, so the owner-data
+        # denylist cannot be bypassed by a second HTTP path.
         _assert_fields_permitted(out_fields)
         url = self._layer_url(layer) + "/query"
         results: list[dict] = []
@@ -273,6 +276,12 @@ class ValuationRollPipeline(BasePipeline):
                 # asking the server for it avoids downloading full parcel rings.
                 params["returnCentroid"] = "true"
                 params["outSR"] = "4326"
+            if want_geometry:
+                # Full parcel outlines, for matching building footprints to the
+                # parcel they stand on. 7 decimal places is ~1 cm.
+                params["returnGeometry"] = "true"
+                params["outSR"] = "4326"
+                params["geometryPrecision"] = "7"
 
             resp = self.http_client.get(url, params=params)
             resp.raise_for_status()
