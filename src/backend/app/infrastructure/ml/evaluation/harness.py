@@ -8,6 +8,7 @@ divided and how the neighbourhood feature was built.
 
 import logging
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 import numpy as np
@@ -53,6 +54,7 @@ TRAINING_QUERY_TEMPLATE = """
         p.latitude,
         p.longitude,
         p.h3_8,
+        p.h3_9,
         p.location_accuracy,
         p.country_code,
         v.category,
@@ -94,6 +96,7 @@ TRAINING_QUERY_TEMPLATE = """
       AND v.market_value > 0
       AND p.h3_8 IS NOT NULL
       {region_filter}
+      {since_filter}
     ORDER BY p.id
 """
 
@@ -362,6 +365,7 @@ def load_evaluation_frame(
     seed: int = 42,
     scope: str = "market",
     regions: list[str] | None = None,
+    since: date | None = None,
 ) -> pd.DataFrame:
     """
     Load one country's evaluation frame.
@@ -381,7 +385,17 @@ def load_evaluation_frame(
     if regions:
         region_filter = f"AND {region_sql} = ANY(:regions)"
         params["regions"] = [r.lower() for r in regions]
-    query = text(TRAINING_QUERY_TEMPLATE.format(region_sql=region_sql, region_filter=region_filter))
+    since_filter = ""
+    if since is not None:
+        # Sales on or after `since` only: the recommender prices recent sales, and a
+        # model for that job is trained on the same window.
+        since_filter = "AND v.valuation_date >= :since"
+        params["since"] = since
+    query = text(
+        TRAINING_QUERY_TEMPLATE.format(
+            region_sql=region_sql, region_filter=region_filter, since_filter=since_filter
+        )
+    )
     df = pd.read_sql(query, db.bind, params=params)
     if max_rows is not None and len(df) > max_rows:
         df = _stratified_sample(df, max_rows, seed)
@@ -389,14 +403,7 @@ def load_evaluation_frame(
         raise ValueError(
             f"No eligible rows for country '{country}'. Run that country's ingest first."
         )
-    df["market_value"] = df["market_value"].astype(float)
-    df["erf_size_sq_m"] = df["erf_size_sq_m"].astype(float)
-    # Values span R500 to R209m, so the model is fitted in log space; a 10%
-    # error on a shack and on a wine farm then cost the same.
-    df["log_value"] = np.log(df["market_value"])
-    df["log_erf_size"] = np.log(df["erf_size_sq_m"].clip(lower=1)).fillna(0)
-    # Before `category` is filled and cast: the classifier reads the raw label.
-    df = add_roll_category_features(df)
+    df = prepare_target_and_categories(df)
     # Before the categorical casts and the imputation medians below, so neither
     # is computed over rows that are about to be dropped.
     if scope == "market":
@@ -408,6 +415,40 @@ def load_evaluation_frame(
                 len(df),
             )
             df = df[~administrative].reset_index(drop=True)
+    df = prepare_model_columns(df)
+    df[IMPUTED_FEATURES] = df[IMPUTED_FEATURES].fillna(df[IMPUTED_FEATURES].median())
+
+    logger.info(
+        "Loaded %d %s rows across %d regions", len(df), country, df["municipality"].nunique()
+    )
+    return df.reset_index(drop=True)
+
+
+# Filled with the training median when missing. Building features are deliberately
+# not in this list; see BUILDING_FEATURES.
+IMPUTED_FEATURES = AMENITY_FEATURES + ENVIRONMENT_FEATURES
+
+
+def prepare_target_and_categories(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    First half of turning query rows into model rows: target, size, roll category.
+
+    Split from prepare_model_columns so the market-scope filter can sit between
+    them, and shared with the recommender so the rows it prices are derived exactly
+    as the rows the model was trained on.
+    """
+    df["market_value"] = df["market_value"].astype(float)
+    df["erf_size_sq_m"] = df["erf_size_sq_m"].astype(float)
+    # Values span R500 to R209m, so the model is fitted in log space; a 10%
+    # error on a shack and on a wine farm then cost the same.
+    df["log_value"] = np.log(df["market_value"])
+    df["log_erf_size"] = np.log(df["erf_size_sq_m"].clip(lower=1)).fillna(0)
+    # Before `category` is filled and cast: the classifier reads the raw label.
+    return add_roll_category_features(df)
+
+
+def prepare_model_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Second half: categorical casts, Price Paid attributes, sale year, derived features."""
     df["property_type"] = df["property_type"].fillna("unknown").astype("category")
     df["category"] = df["category"].fillna("unknown").astype("category")
     df["municipality"] = df["municipality"].astype("category")
@@ -418,14 +459,7 @@ def load_evaluation_frame(
 
     df["sale_year"] = pd.to_datetime(df["valuation_date"]).dt.year.astype(float)
 
-    df = add_derived_features(df)
-    derived = AMENITY_FEATURES + ENVIRONMENT_FEATURES
-    df[derived] = df[derived].fillna(df[derived].median())
-
-    logger.info(
-        "Loaded %d %s rows across %d regions", len(df), country, df["municipality"].nunique()
-    )
-    return df.reset_index(drop=True)
+    return add_derived_features(df)
 
 
 def _uses_price_paid(df: pd.DataFrame) -> bool:
@@ -464,33 +498,10 @@ def _score(y_true: np.ndarray, y_pred: np.ndarray, **meta: Any) -> dict:
     }
 
 
-def _fit_predict(train: pd.DataFrame, test: pd.DataFrame, leaky: bool, seed: int):
+def _regressor(seed: int):
     import lightgbm as lgb
 
-    y_train = train["log_value"].to_numpy()
-    y_test = test["log_value"].to_numpy()
-
-    if leaky:
-        # The wrong way: neighbourhood means computed across train and test
-        # together, each property included in its own average.
-        combined = pd.concat([train, test], ignore_index=True)
-        all_y = np.concatenate([y_train, y_test])
-        feature = leaky_neighbourhood_feature(combined, all_y)
-        n_train = len(train)
-        train_nb = pd.DataFrame({"neighbourhood_log_value": feature.iloc[:n_train].to_numpy()})
-        test_nb = pd.DataFrame({"neighbourhood_log_value": feature.iloc[n_train:].to_numpy()})
-        train_nb["neighbourhood_level"] = 8
-        test_nb["neighbourhood_level"] = 8
-    else:
-        encoder = NeighbourhoodPriceEncoder().fit(train, y_train)
-        train_nb = encoder.transform(train, y_train)  # leave-one-out
-        test_nb = encoder.transform(test)  # no target passed
-
-    X_train = _design_matrix(train, train_nb)
-    X_test = _design_matrix(test, test_nb)
-    X_test = X_test[X_train.columns]
-
-    model = lgb.LGBMRegressor(
+    return lgb.LGBMRegressor(
         n_estimators=400,
         learning_rate=0.05,
         num_leaves=31,
@@ -500,6 +511,46 @@ def _fit_predict(train: pd.DataFrame, test: pd.DataFrame, leaky: bool, seed: int
         random_state=seed,
         verbosity=-1,
     )
+
+
+def fit_honest_model(train: pd.DataFrame, seed: int = 42):
+    """
+    Fit the evaluated model on one training set: the encoder, then LightGBM on top.
+
+    Returns (encoder, model, feature_columns). To predict other rows, encode them
+    WITHOUT a target, build the design matrix and select `feature_columns`.
+    """
+    y_train = train["log_value"].to_numpy()
+    encoder = NeighbourhoodPriceEncoder().fit(train, y_train)
+    X_train = _design_matrix(train, encoder.transform(train, y_train))  # leave-one-out
+    model = _regressor(seed)
+    model.fit(X_train, y_train)
+    return encoder, model, list(X_train.columns)
+
+
+def _fit_predict(train: pd.DataFrame, test: pd.DataFrame, leaky: bool, seed: int):
+    y_train = train["log_value"].to_numpy()
+    y_test = test["log_value"].to_numpy()
+
+    if not leaky:
+        encoder, model, columns = fit_honest_model(train, seed)
+        X_test = _design_matrix(test, encoder.transform(test))[columns]  # no target passed
+        return y_test, model.predict(X_test)
+
+    # The wrong way: neighbourhood means computed across train and test together,
+    # each property included in its own average.
+    combined = pd.concat([train, test], ignore_index=True)
+    all_y = np.concatenate([y_train, y_test])
+    feature = leaky_neighbourhood_feature(combined, all_y)
+    n_train = len(train)
+    train_nb = pd.DataFrame({"neighbourhood_log_value": feature.iloc[:n_train].to_numpy()})
+    test_nb = pd.DataFrame({"neighbourhood_log_value": feature.iloc[n_train:].to_numpy()})
+    train_nb["neighbourhood_level"] = 8
+    test_nb["neighbourhood_level"] = 8
+
+    X_train = _design_matrix(train, train_nb)
+    X_test = _design_matrix(test, test_nb)[X_train.columns]
+    model = _regressor(seed)
     model.fit(X_train, y_train)
     return y_test, model.predict(X_test)
 

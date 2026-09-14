@@ -68,14 +68,55 @@ important fact about both models.
 
 ### How the recommender uses this
 
-The preference recommender at `/recommend` deliberately does **not** use these
-models for its fair-value reference. It uses the H3-cell median of same-type
-properties instead — a choice made when the cell median outscored the trained model
-under spatial cross-validation on UK data, and because it behaves identically in both
-countries. **That reason no longer holds.** With build form and tenure the UK model
-scores 0.679 against the baseline's 0.223, and South Africa's 0.497 against −0.155, so
-the recommender's fair-value reference is now the weaker estimator. It has not yet been
-switched; doing so is a design change to the recommender, not a documentation fix.
+The preference recommender at `/recommend` scores "is this cheap for what it is?" as
+the ratio of a fair-value estimate to the recorded price. That estimate is this model.
+
+It used to be the H3-cell median of same-type properties, chosen when the cell median
+outscored the trained model under spatial cross-validation on UK data. With build form
+and tenure that stopped being true, so the reference was measured again — this time
+the way the recommender actually uses it — and switched.
+
+**The recommender prices its own training rows.** Every South African candidate is a
+roll entry and every UK candidate a recent sale, so a single model fitted on everything
+would be asked to price properties it had memorised, and would call each one roughly
+fairly priced. Instead each country has five models fitted on folds grouped by
+property (`crc32(property_id) % 5`), and a candidate is always priced by the model
+whose fold it belongs to — one that never saw it. Grouping by property rather than
+sale stops a UK model that trained on an address's 2021 sale from pricing its 2024
+sale. Spatial blocking is not needed here: the recommender prices properties inside
+neighbourhoods the data covers, so the question is "does the model know this
+property", not "does it know this area".
+
+Both references were held out from the property being priced (the cell median built
+from the other four folds only):
+
+| | Median error | Within ±20% | Log R² | Flagged implausible (estimate > 2× price) |
+|---|---|---|---|---|
+| **GB** model (600,008 sales since Sept 2021) | **16.9%** | **56.9%** | **0.760** | **1.9%** |
+| GB cell median | 23.2% | 44.5% | 0.553 | 3.5% |
+| **ZA** model (89,837 market-scope valuations) | 19.3% | 51.3% | **0.854** | **4.3%** |
+| ZA cell median | **16.8%** | **55.0%** | 0.676 | 6.4% |
+
+The UK result is unambiguous. South Africa's is not: the cell median's *typical* error
+is lower, because roll values are themselves mass appraisals that move in lockstep
+within a block. South Africa was switched anyway, because the recommender does not act
+on the typical property — it surfaces the extremes. Among the 2,000 candidates each
+reference calls the best value, the model's median error is 85% against the cell
+median's 112%, and it flags a third fewer properties as implausibly cheap.
+
+These figures are **not** comparable to the spatial-CV numbers above. They answer an
+easier question — a property whose neighbours the model has seen — which is the
+question the recommender asks. Unlike the evaluated UK model, the UK bundle is trained
+on every district, because the recommender searches all of England and Wales. The
+served bundles carry their own held-out figures (GB trained on 2,000,000 sales sampled
+from the 3.68m since September 2021: 16.5% median error, log R² 0.771; ZA: 19.3%,
+0.854), and every recommendation response returns them under
+`scoring.fair_value_model`.
+
+Administrative parcels (see *Scope: market property only*) are dropped from the
+candidate set: the model is not trained on them, and nobody can buy them. If a bundle
+has not been built the endpoint returns 503 rather than falling back to a cruder
+reference.
 
 ---
 
@@ -365,6 +406,7 @@ and this card cannot drift apart.
 | Artifact | `data/models/valuation_serving.joblib` |
 | Rebuild | `PYTHONPATH=src/backend python scripts/train_valuation_model.py` |
 | UI | "How the model valued this property" on the property page |
+| Recommender fair value | `POST /api/v1/recommender/recommendations`, from `data/models/fair_value_{ZA,GB}.joblib` — rebuild with `PYTHONPATH=src/backend python scripts/train_fair_value_models.py` (about 10 minutes, mostly the UK) |
 
 Three properties of the serving path are deliberate:
 

@@ -370,14 +370,16 @@ export default function Recommender() {
                       </p>
                       <p className="text-xs text-surface-500">
                         fair value estimate {money(r.fair_value_estimate)}
+                        {/* Both measured against the estimate: a price at half of it is
+                            50% below, not "100% below" as (estimate/price - 1) read. */}
                         {r.fair_value_estimate > r.market_value ? (
                           <span className="ml-1 text-emerald-400">
-                            · {Math.round((r.fair_value_estimate / r.market_value - 1) * 100)}%
+                            · {Math.round((1 - r.market_value / r.fair_value_estimate) * 100)}%
                             below
                           </span>
                         ) : (
                           <span className="ml-1 text-surface-500">
-                            · {Math.round((1 - r.fair_value_estimate / r.market_value) * 100)}%
+                            · {Math.round((r.market_value / r.fair_value_estimate - 1) * 100)}%
                             above
                           </span>
                         )}

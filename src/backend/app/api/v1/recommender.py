@@ -19,7 +19,12 @@ from datetime import date
 import pandas as pd
 from app.infrastructure.db.base import get_db
 from app.infrastructure.ml.appraisal import find_comparables, split_postcode, verdict
-from app.infrastructure.ml.evaluation.harness import COUNTRY_REGION_SQL, COUNTRY_SOURCES
+from app.infrastructure.ml.evaluation.harness import (
+    ADMINISTRATIVE_USE_CLASSES,
+    COUNTRY_REGION_SQL,
+    COUNTRY_SOURCES,
+    add_roll_category_features,
+)
 from app.infrastructure.ml.growth import growth_by_region_lookup
 from app.infrastructure.ml.recommender import (
     IMPLAUSIBLE_RATIO,
@@ -29,6 +34,7 @@ from app.infrastructure.ml.recommender import (
     flag_suspicious_value,
     recommend,
 )
+from app.infrastructure.ml.serving.fair_value import FairValueModel, load_fair_value_model
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -57,8 +63,8 @@ MINIMUM_PLAUSIBLE_PRICE = {"ZA": 50_000.0, "GB": 20_000.0}
 
 # How stale a price may be and still describe what a property is worth now.
 # Price Paid runs from 1995, and a 1998 Brighton sale at £90,000 is not a bargain
-# — it is simply thirty years old. Recommending on it would be nonsense, and
-# leaving it in also poisons the fair-value benchmark for everything around it.
+# — it is simply thirty years old. Recommending on it would be nonsense. The UK
+# fair-value models are trained on this same window (scripts/train_fair_value_models.py).
 # South African rolls have one valuation per property, all current, so no cutoff
 # applies there.
 MAX_PRICE_AGE_YEARS = {"GB": 5}
@@ -75,55 +81,76 @@ CANDIDATE_QUERY = """
     -- property" pass runs over that small set instead of all 2.4m rows.
     WITH latest AS (
         SELECT DISTINCT ON (pv.property_id)
-            pv.property_id, pv.market_value, pv.category, pv.source, pv.valuation_date
+            pv.id AS valuation_id, pv.property_id, pv.market_value, pv.category,
+            pv.source, pv.valuation_date
         FROM property_valuations pv
         WHERE pv.source LIKE :source_pattern
           AND pv.market_value > 0
           {recency}
         ORDER BY pv.property_id, pv.valuation_date DESC
+    ),
+    sampled AS (
+        SELECT
+            p.id AS property_id,
+            v.valuation_id,
+            p.property_type,
+            p.erf_size_sq_m,
+            p.latitude,
+            p.longitude,
+            p.h3_8,
+            p.country_code,
+            v.market_value,
+            v.category,
+            v.valuation_date,
+            {region_sql} AS municipality,
+            af.dist_education_m,
+            af.dist_health_m,
+            af.dist_retail_m,
+            af.dist_food_m,
+            af.dist_recreation_m,
+            af.dist_transport_m,
+            af.dist_finance_m,
+            af.dist_safety_m,
+            af.dist_community_m,
+            af.dist_rail_m,
+            af.dist_beach_m,
+            af.dist_viewpoint_m,
+            af.dist_waterfront_m,
+            af.dist_nature_m,
+            af.nearest_amenity_m,
+            af.amenity_count_1km,
+            af.amenity_count_2km,
+            ef.dist_coast_m,
+            ef.elevation_m,
+            ef.terrain_roughness_m
+        -- Driven from the amenity table because a property without features cannot
+        -- be scored on any stated preference; it would rank neutral beside properties
+        -- that were genuinely measured, which is worse than being absent.
+        FROM property_amenity_features af
+        JOIN properties p ON p.id = af.property_id
+        JOIN latest v ON v.property_id = p.id
+        LEFT JOIN property_environment_features ef ON ef.property_id = p.id
+        WHERE p.latitude IS NOT NULL
+          -- The fair-value model's neighbourhood feature is keyed on it.
+          AND p.h3_8 IS NOT NULL
+          {filters}
+        ORDER BY random()
+        LIMIT :limit
     )
+    -- The rest of what the fair-value model reads, joined to the sample rather than
+    -- to every eligible sale, which in the UK is millions of rows.
     SELECT
-        p.id AS property_id,
-        p.property_type,
-        p.erf_size_sq_m,
-        p.latitude,
-        p.longitude,
-        p.h3_9,
-        v.market_value,
-        v.category,
-        v.valuation_date,
-        {region_sql} AS municipality,
-        af.dist_education_m,
-        af.dist_health_m,
-        af.dist_retail_m,
-        af.dist_food_m,
-        af.dist_recreation_m,
-        af.dist_transport_m,
-        af.dist_finance_m,
-        af.dist_safety_m,
-        af.dist_community_m,
-        af.dist_rail_m,
-        af.dist_beach_m,
-        af.dist_viewpoint_m,
-        af.dist_waterfront_m,
-        af.dist_nature_m,
-        af.nearest_amenity_m,
-        af.amenity_count_1km,
-        af.amenity_count_2km,
-        ef.dist_coast_m,
-        ef.elevation_m,
-        ef.terrain_roughness_m
-    -- Driven from the amenity table because a property without features cannot be
-    -- scored on any stated preference; it would rank neutral beside properties
-    -- that were genuinely measured, which is worse than being absent.
-    FROM property_amenity_features af
-    JOIN properties p ON p.id = af.property_id
-    JOIN latest v ON v.property_id = p.id
-    LEFT JOIN property_environment_features ef ON ef.property_id = p.id
-    WHERE p.latitude IS NOT NULL
-      {filters}
-    ORDER BY random()
-    LIMIT :limit
+        s.*,
+        bf.building_count,
+        bf.building_footprint_m2,
+        bf.largest_building_m2,
+        bf.footprint_ratio,
+        pa.build_form,
+        pa.tenure,
+        pa.new_build
+    FROM sampled s
+    LEFT JOIN property_building_features bf ON bf.property_id = s.property_id
+    LEFT JOIN price_paid_attributes pa ON pa.valuation_id = s.valuation_id
 """
 
 
@@ -144,31 +171,6 @@ class PreferencePayload(BaseModel):
     include_implausible: bool = False
 
 
-# The benchmark has to be measured over every property, not over the sample. An
-# H3-9 cell covers roughly a city block, so in a 4,000-row sample drawn from a
-# whole country almost no cell holds five comparable properties and nearly
-# everything falls back to a town-wide median — which then reads every ordinary
-# house as far below "fair value". This fetches the medians for exactly the cells
-# the sample touches, computed across the full table.
-BENCHMARK_QUERY = """
-    SELECT
-        p.h3_9,
-        p.property_type,
-        count(*) AS n,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY v.market_value) AS median_value,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY p.erf_size_sq_m) AS median_size
-    FROM properties p
-    JOIN property_valuations v ON v.property_id = p.id
-    WHERE v.source LIKE :source_pattern
-      AND v.market_value > 0
-      AND p.h3_9 = ANY(:cells)
-      {recency}
-    GROUP BY p.h3_9, p.property_type
-"""
-
-MIN_COMPARABLES = 5
-
-
 # `property_amenity_features` is a view built by scripts/build_amenity_features.py
 # from a computation that takes tens of minutes, so it is a build artifact rather
 # than schema and deliberately has no migration. Absent, the candidate query
@@ -186,58 +188,31 @@ def _require_amenity_features(db: Session) -> None:
         )
 
 
-def _fair_value(df: pd.DataFrame, benchmarks: pd.DataFrame) -> tuple[pd.Series, str]:
-    """
-    A reference price to judge "cheap for what it is" against.
-
-    The median of comparable properties nearby, adjusted for land extent. This is
-    a baseline rather than the LightGBM model. When this was written the cell
-    median *beat* the trained model under spatial cross-validation on UK data
-    (R² 0.264 against 0.124). That no longer holds — the model now scores 0.679
-    against the baseline's 0.223 in the UK and 0.497 against -0.155 in South
-    Africa — so this is now the weaker reference, kept only until the recommender
-    is switched over. It does still work identically in both countries.
-
-    "Comparable" means same H3-9 cell *and same property type*. Cell alone is not
-    enough: a vacant plot benchmarked against the houses around it reads as 90%
-    under-priced when it is simply a different thing to buy.
-    """
-    keys = ["h3_9", "property_type"]
-    columns = [*keys, "median_value", "median_size"]
-    usable = (
-        benchmarks[benchmarks["n"] >= MIN_COMPARABLES][columns]
-        if not benchmarks.empty
-        else pd.DataFrame(columns=columns)
-    )
-    # A left merge preserves df's row order, so the result lines up positionally.
-    merged = df.merge(usable, on=keys, how="left")
-
-    cell_median = pd.to_numeric(merged["median_value"], errors="coerce").set_axis(df.index)
-    # Fall back through progressively coarser comparables rather than to nothing.
-    region_type_median = df.groupby(["municipality", "property_type"])["market_value"].transform(
-        "median"
-    )
-    region_median = df.groupby("municipality")["market_value"].transform("median")
-    reference = cell_median.fillna(region_type_median).fillna(region_median)
-
-    size = df["erf_size_sq_m"].astype(float)
-    if size.notna().sum() > len(df) * 0.5:
-        cell_size = (
-            pd.to_numeric(merged["median_size"], errors="coerce")
-            .set_axis(df.index)
-            .fillna(df.groupby(keys)["erf_size_sq_m"].transform("median"))
+def _require_fair_value_model(country: str) -> FairValueModel:
+    # No fallback to a cruder reference: a value score that silently changes what it
+    # measures depending on which files are on disk is not a score anyone can read.
+    model = load_fair_value_model(country)
+    if model is None:
+        raise HTTPException(
+            503,
+            f"The {country} fair-value model has not been trained, and every value score is "
+            "measured against it. Train it with: PYTHONPATH=src/backend python "
+            f"scripts/train_fair_value_models.py --country {country}",
         )
-        # A property twice the size of its neighbours should cost more than they
-        # do; the exponent keeps that sublinear, as land value per m² falls with
-        # extent.
-        ratio = (size / cell_size).clip(0.25, 4.0).fillna(1.0)
-        reference = reference * (ratio**0.5)
+    return model
 
-    coverage = float(cell_median.notna().mean())
-    return reference, (
-        f"median of same-type properties in the same H3-9 cell across the whole dataset, "
-        f"size-adjusted ({coverage:.0%} of results had {MIN_COMPARABLES}+ local comparables; "
-        "the rest fall back to a region median)"
+
+def _value_basis(model: FairValueModel, country: str) -> str:
+    error = model.held_out_metrics.get("median_abs_pct_error")
+    measured = (
+        f"; {error:.0%} median error on {'sales' if country == 'GB' else 'valuations'} "
+        "it was not trained on"
+        if error is not None
+        else ""
+    )
+    return (
+        f"valuation model's estimate, each property priced by one of {len(model.folds)} "
+        f"models fitted without it{measured}"
     )
 
 
@@ -256,6 +231,7 @@ def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db
             400, f"Unknown country '{country}'. Expected one of {list(COUNTRY_SOURCES)}."
         )
     _require_amenity_features(db)
+    fair_value = _require_fair_value_model(country)
 
     unknown = set(payload.proximity) - set(PROXIMITY_FEATURES)
     if unknown:
@@ -308,6 +284,17 @@ def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db
     )
     df = pd.read_sql(text(query), db.bind, params=params)
 
+    # The fair-value model is trained on market property only, so it has nothing to
+    # say about municipal land, public infrastructure, unregistered or protected
+    # parcels — whose roll values are not prices, and which nobody can buy. UK rows
+    # are never administrative.
+    administrative_excluded = 0
+    if not df.empty:
+        df = add_roll_category_features(df)
+        administrative = df["use_class"].isin(ADMINISTRATIVE_USE_CLASSES)
+        administrative_excluded = int(administrative.sum())
+        df = df[~administrative].reset_index(drop=True)
+
     if df.empty:
         return {
             "country": country,
@@ -335,22 +322,7 @@ def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db
         )
 
     df["market_value"] = df["market_value"].astype(float)
-    benchmark_recency = (
-        " AND v.valuation_date >= (CURRENT_DATE - make_interval(years => :max_age))"
-        if max_age is not None
-        else ""
-    )
-    benchmark_params: dict[str, object] = {
-        "source_pattern": COUNTRY_SOURCES[country],
-        "cells": df["h3_9"].dropna().unique().tolist(),
-    }
-    if max_age is not None:
-        benchmark_params["max_age"] = max_age
-    benchmarks = pd.read_sql(
-        text(BENCHMARK_QUERY.format(recency=benchmark_recency)), db.bind, params=benchmark_params
-    )
-
-    df["predicted_value"], value_basis = _fair_value(df, benchmarks)
+    df["predicted_value"] = fair_value.predict(df)
 
     growth = growth_by_region_lookup(db, country=country)
 
@@ -404,16 +376,17 @@ def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db
             "max_price": payload.max_price,
             "min_size_sq_m": payload.min_size_sq_m,
             "max_price_age_years": max_age,
+            "administrative_excluded": administrative_excluded,
             "implausible_excluded": None if payload.include_implausible else excluded,
             "implausible_note": (
                 None
                 if payload.include_implausible
                 else (
                     f"{excluded} of {len(df)} candidates were priced below "
-                    f"1/{IMPLAUSIBLE_RATIO:.0f} of what comparable properties on the same "
-                    "block fetch. That is not a discount anyone can act on — it is a "
-                    "short lease, a family transfer, or a bad row — so they are left out. "
-                    "Set include_implausible to see them."
+                    f"1/{IMPLAUSIBLE_RATIO:.0f} of what the valuation model estimates for "
+                    "them. That is not a discount anyone can act on — it is a short lease, "
+                    "a family transfer, or a bad row — so they are left out. Set "
+                    "include_implausible to see them."
                 )
             ),
             # Both defaults are opinions, so they are stated rather than assumed.
@@ -440,7 +413,13 @@ def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db
         ),
         "scoring": {
             "relative_to": "the sampled candidate set, not the whole market",
-            "value_basis": value_basis,
+            "value_basis": _value_basis(fair_value, country),
+            "fair_value_model": {
+                "trained_at": fair_value.trained_at,
+                "training_rows": fair_value.n_training_rows,
+                "trained_on_sales_since": fair_value.trained_on_sales_since,
+                "held_out_metrics": fair_value.held_out_metrics,
+            },
             "growth_available": bool(growth),
             "growth_note": (
                 None
