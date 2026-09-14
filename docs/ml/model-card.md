@@ -15,7 +15,7 @@ Two separate models, because the two countries predict **different quantities**:
 |---|---|---|
 | Target | Municipal market value (a rating estimate) | Recorded sale price (what someone paid) |
 | Source | Four Western Cape valuation rolls | HM Land Registry Price Paid |
-| Rows | 96,395 | 931,898 |
+| Rows | 89,837 market-valued (of 96,395) | 931,898 |
 | Time span | One roll year per municipality | 1995–2024 |
 
 They are never trained together, never averaged, and never shown under one heading.
@@ -58,9 +58,9 @@ hide — and without the baseline in the report it would have gone unnoticed.
 - Lending, insurance, or investment decisions
 - Any municipality or district outside the sixteen UK districts and four South
   African municipalities listed in [docs/datasets/](../datasets/README.md)
-- Any use where a 44–80% median error would cause harm
+- Any use where a 44–68% median error would cause harm
 
-A median absolute error of **80% (ZA)** and **44% (GB)** makes individual valuation
+A median absolute error of **68% (ZA)** and **44% (GB)** makes individual valuation
 indefensible. This is stated first rather than buried, because it is the single most
 important fact about both models.
 
@@ -106,7 +106,8 @@ unrelated labels and nothing learned from one town's wording applied to another'
 Mapping them onto a shared use class (residential, agricultural, business,
 industrial, municipal, public service, community, protected, unregistered) and a
 development state (vacant, improved, unknown) raised spatial-block R² from 0.400
-to 0.416 and cross-town R² from 0.151 to 0.200, measured across three seeds.
+to 0.416 and cross-town R² from 0.151 to 0.200, measured across three seeds on all
+parcels, before the scoping described under Evaluation.
 `improved` is stated outright by Hessequa's codes and inferred for the long-form
 rolls, which each carry a separate vacant category for those uses. See
 [`ml/evaluation/roll_categories.py`](../../src/backend/app/infrastructure/ml/evaluation/roll_categories.py).
@@ -150,16 +151,50 @@ neighbourhood encoder change.
 
 | Evaluation | R² | Median abs. error | Interpretation |
 |---|---|---|---|
-| Leaky features + random k-fold | 0.829 ±0.005 | 22% | The number a careless analysis publishes |
-| Correct features + random k-fold | 0.807 ±0.006 | 23% | Still wrong — the split is the larger leak |
-| **Correct features + spatial blocks** | **0.416** ±0.175 | **80%** | **Honest: an unseen neighbourhood** |
-| Correct features + cross-town | 0.200 ±0.136 | 110% | An unseen town (4 leave-one-town-out folds) |
+| Leaky features + random k-fold | 0.842 ±0.013 | 20% | The number a careless analysis publishes |
+| Correct features + random k-fold | 0.818 ±0.011 | 22% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.386** ±0.152 | **68%** | **Honest: an unseen neighbourhood** |
+| Correct features + cross-town | 0.130 ±0.267 | 129% | An unseen town (4 leave-one-town-out folds) |
 
 Error figures in this table are averaged across folds. Pooled across all
-out-of-fold predictions, the spatial-block median error is **70%**; that pooled
+out-of-fold predictions, the spatial-block median error is **67%**; that pooled
 figure is the one used in the failure-mode analysis below.
 
-Baselines (cell-median): 0.374 under random k-fold, −0.349 under spatial blocking.
+Baselines (cell-median): 0.572 under random k-fold, −0.155 under spatial blocking.
+
+### Scope: market property only
+
+The table is scored on 89,837 market-valued properties. 6,558 administrative parcels —
+municipal, public-service, unregistered and protected land — are excluded, by what the
+property *is* rather than by how cheap it is. Their roll values sit at a median of
+R1,000–R25,000, with up to 53% under R5,000: administrative figures, not prices. A price
+floor was rejected because it would also cut ~6,000 genuinely low-value residential
+stands (median R35,000), which are exactly the properties the model is worst at.
+
+Scoping a target is how an evaluation starts to flatter itself, so the decomposition is
+published in `evaluation_report.json` under `scope`, from the same run:
+
+| Model | Scored on | Median error | Pooled R² |
+|---|---|---:|---:|
+| Trained on all parcels | all 96,395 parcels | 70.3% | 0.437 |
+| Trained on all parcels | the 89,837 market rows | 69.2% | 0.341 |
+| Trained on all parcels | the 6,558 administrative rows | 88.2% | — |
+| **Trained on market property** | **the 89,837 market rows** | **67.3%** | **0.419** |
+
+Rows two and four score the same properties, so the gap between them — 1.9 points of
+median error and 0.079 of R² — is what excluding nominal values from *training* bought.
+It held at each of three seeds (1.4–1.9 points). The gap between rows one and two is
+pure denominator: no model changed.
+
+Two consequences to read carefully. The fold-averaged spatial-block R² falls from 0.416
+to 0.386 on scoping, though the model improved: administrative parcels widen the target's
+variance (3.21 against 2.56 in log space), and R² over a wider target is higher for the
+same quality of model. Cross-town R² falls from 0.200 to 0.130 for the same reason, but
+no like-for-like comparison was run for it and its fold spread is ±0.267, so that change
+is reported as not comparable rather than as either a gain or a loss.
+
+The served model is trained on this scope, and `/ml/valuation/{id}` refuses an
+administrative parcel with a 422 rather than extrapolating to property it never saw.
 The model beats the baseline under both, so it is doing real work.
 
 **Spatial blocking** holds out whole H3 resolution-6 blocks, so no test property has

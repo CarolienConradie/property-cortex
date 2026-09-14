@@ -156,6 +156,24 @@ NUMERIC_FEATURES = [
 # stays alongside: within a town its finer labels still carry information, while
 # these two are what transfers between towns. See roll_categories.py.
 ROLL_CATEGORY_FEATURES = ["use_class", "development"]
+
+# Use classes whose roll "value" is not a price, so they are not a valuation
+# target. Municipal land, public-service infrastructure, unregistered parcels and
+# protected sites are rated administratively and never traded: their values sit at
+# a median of R1,000-R25,000, with up to 53% under R5,000, beside a residential
+# median of R350,000. Left in, the model scored 88-90% error on them and — worse —
+# learned from them: training without them improved error on market property by
+# 1.4-1.9 points on identical rows, at each of three seeds.
+#
+# Excluded by what the property IS, never by how cheap it is. A price floor would
+# also cut the ~6,000 genuinely low-value residential stands (median R35,000) that
+# are exactly the properties the model is worst at and most needs to see.
+#
+# Everything published reports the all-parcels figure beside the scoped one; see
+# scripts/generate_evaluation_report.py. Scoping a target without saying so is how
+# an evaluation starts to flatter itself.
+ADMINISTRATIVE_USE_CLASSES = frozenset({"municipal", "public_service", "unregistered", "protected"})
+SCOPES = ("market", "all")
 CATEGORICAL_FEATURES = ["property_type", "category", "municipality", *ROLL_CATEGORY_FEATURES]
 
 
@@ -301,9 +319,20 @@ def load_evaluation_frame(
     country: str = DEFAULT_COUNTRY,
     max_rows: int | None = MAX_TRAINING_ROWS,
     seed: int = 42,
+    scope: str = "market",
 ) -> pd.DataFrame:
+    """
+    Load one country's evaluation frame.
+
+    `scope="market"` (the default) leaves out administrative parcels, whose roll
+    values are not prices — see ADMINISTRATIVE_USE_CLASSES. `scope="all"` keeps
+    every row, and exists so the all-parcels figure can always be reported beside
+    the scoped one. UK rows are never administrative, so scope does not change them.
+    """
     if country not in COUNTRY_SOURCES:
         raise ValueError(f"Unknown country '{country}'. Known: {sorted(COUNTRY_SOURCES)}")
+    if scope not in SCOPES:
+        raise ValueError(f"Unknown scope '{scope}'. Known: {list(SCOPES)}")
     query = text(TRAINING_QUERY_TEMPLATE.format(region_sql=COUNTRY_REGION_SQL[country]))
     df = pd.read_sql(
         query,
@@ -324,6 +353,17 @@ def load_evaluation_frame(
     df["log_erf_size"] = np.log(df["erf_size_sq_m"].clip(lower=1)).fillna(0)
     # Before `category` is filled and cast: the classifier reads the raw label.
     df = add_roll_category_features(df)
+    # Before the categorical casts and the imputation medians below, so neither
+    # is computed over rows that are about to be dropped.
+    if scope == "market":
+        administrative = df["use_class"].isin(ADMINISTRATIVE_USE_CLASSES)
+        if administrative.any():
+            logger.info(
+                "scope=market: excluding %d administrative parcels of %d rows",
+                int(administrative.sum()),
+                len(df),
+            )
+            df = df[~administrative].reset_index(drop=True)
     df["property_type"] = df["property_type"].fillna("unknown").astype("category")
     df["category"] = df["category"].fillna("unknown").astype("category")
     df["municipality"] = df["municipality"].astype("category")

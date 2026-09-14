@@ -22,19 +22,31 @@ Property values are spatially autocorrelated: two erven on the same street are
 near-duplicates. Random k-fold puts one in training and its neighbour in the test set,
 so the model is scored on rows it has effectively already seen.
 
-Below are two models — one per country — over **96,395 real municipal valuations** from
+Below are two models — one per country — over **89,837 market-valued municipal valuations** from
 four Western Cape municipalities and **29,604,634 real recorded sales** covering
 all of England and Wales. The only thing that changes between rows is **how the data is
 divided**.
 
-**South Africa** — municipal valuation rolls, 96,395 properties
+**South Africa** — municipal valuation rolls, 89,837 market-valued properties
 
 | Evaluation | R² | Median error | What it means |
 |---|---:|---:|---|
-| Leaky features + random k-fold | **0.829** | 22% | The number a careless analysis publishes |
-| Correct features + random k-fold | **0.807** | 23% | Still wrong — the split is the larger leak |
-| **Correct features + spatial blocks** | **0.416** | **80%** | **Honest: performance in an unseen neighbourhood** |
-| Correct features + cross-town | **0.200** | 110% | Weak but no longer near-useless, in an unseen town |
+| Leaky features + random k-fold | **0.842** | 20% | The number a careless analysis publishes |
+| Correct features + random k-fold | **0.818** | 22% | Still wrong — the split is the larger leak |
+| **Correct features + spatial blocks** | **0.386** | **68%** | **Honest: performance in an unseen neighbourhood** |
+| Correct features + cross-town | **0.130** | 129% | Weak, in an unseen town |
+
+The South African model is scored on **market property only**. 6,558 administrative
+parcels — municipal, public-service, unregistered and protected land — are left out,
+because their roll values are administrative figures (median R1,000–R25,000) rather
+than prices. That changes what the table measures, so the cost is published beside it:
+kept in, the headline median error reads 70%. And leaving them out is not just a smaller
+denominator. Scored on the *same* market properties, the model trained with them does
+worse — 69% error against 67%, R² 0.341 against 0.419 — so the exclusion improved the
+model, not only the number. The spatial-block R² above is lower than the all-parcels
+figure (0.416) for a different reason: R² over a narrower target reads lower for the
+same quality of model. Every figure here is in
+[`evaluation_report.json`](data/models/evaluation_report.json) under `scope`.
 
 **United Kingdom** — HM Land Registry Price Paid, 931,898 sales
 
@@ -50,7 +62,7 @@ k-fold, 100% of test neighbourhoods also appear in training; under spatial block
 none do. Both models are also scored against a cell-median baseline, and beating it is
 not automatic — see below.
 
-A median error of 44–80% means **neither model may be used to value an individual
+A median error of 44–68% means **neither model may be used to value an individual
 property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
 in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
 back towards the random-split score.
@@ -486,8 +498,8 @@ the [model card](docs/ml/model-card.md).
 
 | Model | Algorithm | Target | Honest R² | Median error |
 |---|---|---|---:|---:|
-| Valuation (ZA) | LightGBM on `log(value)` | Municipal market value | **0.416** | **80%** |
-| Baseline (ZA) | H3 cell median | Municipal market value | −0.349 | 155% |
+| Valuation (ZA) | LightGBM on `log(value)` | Municipal market value | **0.386** | **68%** |
+| Baseline (ZA) | H3 cell median | Municipal market value | −0.155 | 78% |
 | Valuation (GB) | LightGBM on `log(price)` | Recorded sale price | **0.431** | **44%** |
 | Baseline (GB) | H3 cell median | Recorded sale price | 0.319 | 37% |
 
@@ -497,7 +509,8 @@ baseline runs: a cell median is a strong competitor when you have two million sa
 one district, and the report keeps it visible for that reason.
 
 Prediction intervals come from quantile regression and are **honestly miscalibrated**:
-built for 80% coverage, they achieve 55% while already being 4.4× wide. Reported rather
+built for 80% coverage, they achieve 54% in South Africa while already 6.3× wide, and 76%
+in the UK at 3.6× wide. Reported rather
 than hidden, because an over-confident interval is more dangerous than a wide one.
 
 ### Other models — not independently validated

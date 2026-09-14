@@ -58,10 +58,14 @@ export default function ValuationExplanation({ propertyId }: { propertyId: strin
   if (isLoading) return <ChartSkeleton height="h-80" />;
 
   if (error || !data) {
+    // The server says why: no roll valuation at all, or an administrative parcel
+    // whose roll value is not a price. A fixed message used to cover both, and
+    // told the owner of an administrative parcel it had no valuation when it has one.
     return (
       <p className="text-sm text-surface-400">
-        No municipal valuation for this property, so the valuation model cannot explain it. Only
-        properties ingested from a valuation roll are covered.
+        {error instanceof Error && error.message
+          ? error.message
+          : "The valuation model cannot explain this property."}
       </p>
     );
   }

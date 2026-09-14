@@ -23,11 +23,13 @@ import pandas as pd
 from app.infrastructure.db.base import SessionLocal
 from app.infrastructure.ml.evaluation import harness
 from app.infrastructure.ml.evaluation.harness import (
+    ADMINISTRATIVE_USE_CLASSES,
     load_evaluation_frame,
     out_of_fold_predictions,
     quantile_intervals,
     run_evaluation,
 )
+from sklearn.metrics import r2_score
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -60,6 +62,10 @@ def main() -> None:
     db = SessionLocal()
     df = load_evaluation_frame(db, country=country)
     logger.info("%s: %d rows across %d regions", country, len(df), df["municipality"].nunique())
+    # Every row, administrative parcels included, so the all-parcels figure can
+    # be published beside the scoped one rather than quietly replaced by it.
+    all_rows = load_evaluation_frame(db, country=country, scope="all")
+    rows_excluded = len(all_rows) - len(df)
 
     logger.info("1/5 cross-validation comparison")
     report, _ = run_evaluation(db, n_splits=N_SPLITS, df=df, country=country)
@@ -118,6 +124,41 @@ def main() -> None:
         .round(4)
     )
 
+    # The scope comparison. Three numbers, because two would mislead:
+    #   - the all-rows model scored on every parcel (what "scope=all" publishes);
+    #   - that same model scored on market rows only — the gap to the first is
+    #     pure denominator, no model change at all;
+    #   - the market-trained model on those market rows (overall_median_pct_error
+    #     above) — the gap to the second is what training without nominal values
+    #     actually bought.
+    scope = {
+        "name": "market",
+        "excluded_use_classes": sorted(ADMINISTRATIVE_USE_CLASSES),
+        "rows_all": int(len(all_rows)),
+        "rows_excluded": int(rows_excluded),
+    }
+    if rows_excluded:
+        logger.info("3b/5 all-parcels comparison (%d administrative rows)", rows_excluded)
+        pred_all = out_of_fold_predictions(all_rows, n_splits=N_SPLITS).to_numpy()
+        ape_all = np.abs(np.expm1(pred_all - all_rows["log_value"].to_numpy()))
+        administrative = all_rows["use_class"].isin(ADMINISTRATIVE_USE_CLASSES).to_numpy()
+        y_all = all_rows["log_value"].to_numpy()
+        scope["all_rows_model"] = {
+            "median_pct_error_all_parcels": round(float(np.median(ape_all)), 4),
+            "median_pct_error_market_rows": round(float(np.median(ape_all[~administrative])), 4),
+            "median_pct_error_administrative_rows": round(
+                float(np.median(ape_all[administrative])), 4
+            ),
+            # Pooled out-of-fold R². Comparable to market_model_r2_pooled below
+            # only on the market rows: administrative parcels widen the target's
+            # variance, and R² over a wider target is higher for no better model.
+            "r2_pooled_all_parcels": round(float(r2_score(y_all, pred_all)), 4),
+            "r2_pooled_market_rows": round(
+                float(r2_score(y_all[~administrative], pred_all[~administrative])), 4
+            ),
+        }
+        scope["market_model_r2_pooled"] = round(float(r2_score(df["log_value"], df["pred_log"])), 4)
+
     logger.info("4/5 quantile prediction intervals")
     intervals = quantile_intervals(df, n_splits=N_SPLITS)
     coverage = {
@@ -138,6 +179,7 @@ def main() -> None:
             "min_value": float(df["market_value"].min()),
             "max_value": float(df["market_value"].max()),
         },
+        "scope": scope,
         "cross_validation": _records(results.round(4)),
         "feature_ablation": [
             {

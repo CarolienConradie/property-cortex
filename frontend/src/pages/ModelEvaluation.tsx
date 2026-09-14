@@ -24,8 +24,26 @@ interface CrossValidationRow {
   folds: number;
 }
 
+/** What the published numbers are scored on. Absent from reports generated before
+ *  scoping existed, and a no-op (nothing excluded) for the UK. */
+interface EvaluationScope {
+  name: string;
+  excluded_use_classes: string[];
+  rows_all: number;
+  rows_excluded: number;
+  all_rows_model?: {
+    median_pct_error_all_parcels: number;
+    median_pct_error_market_rows: number;
+    median_pct_error_administrative_rows: number;
+    r2_pooled_all_parcels: number;
+    r2_pooled_market_rows: number;
+  };
+  market_model_r2_pooled?: number;
+}
+
 interface EvaluationReport {
   generated_at: string;
+  scope?: EvaluationScope;
   dataset: {
     valuations: number;
     municipalities: string[];
@@ -156,6 +174,8 @@ export default function ModelEvaluation() {
   const naive = leaky?.r2 ?? lgbm.find((r) => r.strategy === "random_kfold")?.r2 ?? 0;
   const honest = lgbm.find((r) => r.strategy === "spatial_block")?.r2 ?? 0;
   const crossTown = lgbm.find((r) => r.strategy === "cross_town")?.r2 ?? 0;
+  const scope = data.scope;
+  const scoped = (scope?.rows_excluded ?? 0) > 0;
 
   const rows = [
     leaky
@@ -202,9 +222,33 @@ export default function ModelEvaluation() {
         </h1>
         <p className="mt-2 max-w-3xl text-slate-600 dark:text-slate-400">
           One model, one feature set, {data.dataset.valuations.toLocaleString()} real municipal
-          valuations. The only thing that changes below is <strong>how the data is divided</strong>.
-          Most applications hide their evaluation. This page is the project.
+          valuations{scoped ? " of market property" : ""}. The only thing that changes below is{" "}
+          <strong>how the data is divided</strong>. Most applications hide their evaluation. This
+          page is the project.
         </p>
+        {scoped && scope?.all_rows_model && (
+          // Scoping a target is exactly how an evaluation starts to flatter itself,
+          // so the page says what was left out, why, and what it costs to include.
+          <p className="mt-3 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
+            <strong className="text-slate-700 dark:text-slate-300">
+              {scope.rows_excluded.toLocaleString()} administrative parcels are left out
+            </strong>{" "}
+            — {scope.excluded_use_classes.map((c) => c.replace(/_/g, " ")).join(", ")} land, whose
+            roll values are administrative figures rather than prices. The model scored{" "}
+            {pct(scope.all_rows_model.median_pct_error_administrative_rows)} error on them. Kept in,
+            the headline would read {pct(scope.all_rows_model.median_pct_error_all_parcels)}; but
+            scored on the same market properties, the model trained with them is worse —{" "}
+            {pct(scope.all_rows_model.median_pct_error_market_rows)} error against{" "}
+            {pct(data.residuals.overall_median_pct_error)}
+            {scope.market_model_r2_pooled != null && (
+              <>
+                , R² {scope.all_rows_model.r2_pooled_market_rows.toFixed(3)} against{" "}
+                {scope.market_model_r2_pooled.toFixed(3)}
+              </>
+            )}
+            . Leaving them out improves the model, not just the number.
+          </p>
+        )}
       </header>
 
       {/* Headline */}

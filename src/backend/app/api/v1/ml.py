@@ -78,9 +78,11 @@ def explain_valuation(
 
     Serves the same estimator that ml/evaluation scores, so the application and
     the model card cannot drift apart. Every response carries the model's honest
-    spatial-CV metrics, because a point estimate with a 71% median error should
-    never be displayed on its own.
+    spatial-CV metrics, because a point estimate with a median error this large
+    should never be displayed on its own.
     """
+    from app.infrastructure.ml.evaluation.harness import ADMINISTRATIVE_USE_CLASSES
+    from app.infrastructure.ml.evaluation.roll_categories import classify_roll_category
     from app.infrastructure.ml.serving.valuation_model import load_property_row
 
     row = load_property_row(db, property_id)
@@ -90,6 +92,21 @@ def explain_valuation(
             detail=(
                 "No real municipal valuation for this property. Only properties "
                 "ingested from a valuation roll can be explained by this model."
+            ),
+        )
+    # The model is trained on market property only. An administrative parcel's
+    # roll value is not a price, so a prediction for one would be the model
+    # guessing outside anything it has seen — refused rather than served.
+    use_class, _ = classify_roll_category(row.get("category"))
+    if use_class in ADMINISTRATIVE_USE_CLASSES:
+        kind = use_class.replace("_", " ")
+        article = "an" if kind[0] in "aeiou" else "a"
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"This is {article} {kind} parcel. Its roll value is an "
+                "administrative figure rather than a market price, so the valuation model "
+                "is not trained on parcels like it and does not value them."
             ),
         )
     return _valuation_model().explain(row)

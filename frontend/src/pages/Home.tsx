@@ -22,6 +22,7 @@ interface Coverage {
 interface EvaluationSummary {
   cross_validation: { model: string; strategy: string; r2: number; median_ape: number }[];
   residuals: { overall_median_pct_error: number };
+  scope?: { rows_excluded: number };
 }
 
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
@@ -121,7 +122,9 @@ export default function Home() {
           </p>
           <p className="mt-1 text-xs text-surface-500">
             {evaluation
-              ? "too high for individual valuation — see the model card"
+              ? (evaluation.scope?.rows_excluded ?? 0) > 0
+                ? "on market property · too high for individual valuation"
+                : "too high for individual valuation — see the model card"
               : `${countryMeta.valueLabel} data is loaded, but not yet modelled`}
           </p>
         </div>
