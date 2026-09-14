@@ -231,6 +231,38 @@ training; spatial blocking leaks none. Method in
 A regression test pins spatial-block R² to a band and fails if it drifts within 0.2
 of the random-split score, so leakage cannot silently return.
 
+### Tried and not shipped: a nearest-neighbour price feature
+
+The neighbourhood price encoder falls back from H3-8 to H3-7, H3-6 and then the town
+mean. Spatial blocking holds out whole H3-6 blocks, so a held-out property has no
+training rows in any of its own cells. Measured: **100% of spatial-block test rows get
+the town mean, while 95% of training rows get their own H3-8 cell.** The model learns
+from a street-level price signal and is tested with a town-level one.
+
+The obvious fix is a distance-weighted mean of the ten nearest *training* properties,
+which crosses the block boundary. It was built, leakage-tested and measured on
+identical rows and folds at three seeds, and it is not in the model:
+
+| Training rows' neighbours | Spatial R² | Cross-town R² | Median error |
+|---|---:|---:|---:|
+| No nearest-neighbour feature (shipped) | 0.485 | 0.157 | 62.2% |
+| Everything except the row itself | **0.176** | 0.078 | 63.0% |
+| Only rows outside the row's own H3-6 block | 0.485 | 0.063 | 60.3% |
+
+The middle row is the finding worth keeping. Leave-one-out looks correct — no row sees
+its own price — and it collapsed honest R² from 0.485 to 0.176. Its training rows'
+neighbours sat a median **38 m** away and its test rows' neighbours **1,401 m** away,
+so the model learned to trust a signal the test set never supplies. It is the same
+train/test mismatch spatial blocking exists to expose, rebuilt inside a feature, and it
+would have looked fine under random k-fold.
+
+Excluding each training row's own block matched the distances (1,617 m against 1,401 m)
+and fixed the collapse, but bought little: median error improved 1.0–2.8 points at every
+seed, spatial R² did not move, cross-town R² fell at every seed, and the leaky-split
+score rose from 0.874 to 0.907, widening the naive number without improving the honest
+one. Building footprints, added first, had already given the model much of what a local
+price level would. Revisit if more municipalities make cross-town validation less noisy.
+
 ---
 
 ## Known failure modes
