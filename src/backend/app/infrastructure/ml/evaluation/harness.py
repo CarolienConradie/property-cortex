@@ -78,19 +78,35 @@ TRAINING_QUERY_TEMPLATE = """
         bf.building_count,
         bf.building_footprint_m2,
         bf.largest_building_m2,
-        bf.footprint_ratio
+        bf.footprint_ratio,
+        pa.build_form,
+        pa.tenure,
+        pa.new_build
     FROM properties p
     INNER JOIN property_valuations v ON v.property_id = p.id
     -- LEFT so the model still trains if amenity features have not been built.
     LEFT JOIN property_amenity_features af ON af.property_id = p.id
     LEFT JOIN property_environment_features ef ON ef.property_id = p.id
     LEFT JOIN property_building_features bf ON bf.property_id = p.id
+    LEFT JOIN price_paid_attributes pa ON pa.valuation_id = v.id
     WHERE p.country_code = :country
       AND v.source LIKE :source_pattern
       AND v.market_value > 0
       AND p.h3_8 IS NOT NULL
+      {region_filter}
     ORDER BY p.id
 """
+
+# Price Paid's own description of each sale: detached, semi-detached, terraced or
+# flat; freehold or leasehold; new build or not. UK only — a South African roll row
+# has none of these, and adding constant columns to its model would still perturb it,
+# because LightGBM samples columns per tree. See migration 022 and
+# scripts/backfill_price_paid_attributes.py.
+PRICE_PAID_CATEGORICAL = ["build_form", "tenure"]
+PRICE_PAID_NUMERIC = ["new_build"]
+PRICE_PAID_COUNTRIES = frozenset({"GB"})
+# Toggle for measurement; see the model card.
+PRICE_PAID_FEATURES_ENABLED = True
 
 # Distances to OpenStreetMap amenities. These carry no leakage risk: they are
 # derived from geography rather than from the target, so a property's values are
@@ -345,6 +361,7 @@ def load_evaluation_frame(
     max_rows: int | None = MAX_TRAINING_ROWS,
     seed: int = 42,
     scope: str = "market",
+    regions: list[str] | None = None,
 ) -> pd.DataFrame:
     """
     Load one country's evaluation frame.
@@ -358,12 +375,14 @@ def load_evaluation_frame(
         raise ValueError(f"Unknown country '{country}'. Known: {sorted(COUNTRY_SOURCES)}")
     if scope not in SCOPES:
         raise ValueError(f"Unknown scope '{scope}'. Known: {list(SCOPES)}")
-    query = text(TRAINING_QUERY_TEMPLATE.format(region_sql=COUNTRY_REGION_SQL[country]))
-    df = pd.read_sql(
-        query,
-        db.bind,
-        params={"country": country, "source_pattern": COUNTRY_SOURCES[country]},
-    )
+    region_sql = COUNTRY_REGION_SQL[country]
+    params: dict[str, Any] = {"country": country, "source_pattern": COUNTRY_SOURCES[country]}
+    region_filter = ""
+    if regions:
+        region_filter = f"AND {region_sql} = ANY(:regions)"
+        params["regions"] = [r.lower() for r in regions]
+    query = text(TRAINING_QUERY_TEMPLATE.format(region_sql=region_sql, region_filter=region_filter))
+    df = pd.read_sql(query, db.bind, params=params)
     if max_rows is not None and len(df) > max_rows:
         df = _stratified_sample(df, max_rows, seed)
     if df.empty:
@@ -392,6 +411,10 @@ def load_evaluation_frame(
     df["property_type"] = df["property_type"].fillna("unknown").astype("category")
     df["category"] = df["category"].fillna("unknown").astype("category")
     df["municipality"] = df["municipality"].astype("category")
+    # Unmatched UK sales (no Price Paid attributes) are unknown, not a category guess.
+    for column in PRICE_PAID_CATEGORICAL:
+        df[column] = df[column].fillna("unknown").astype("category")
+    df["new_build"] = df["new_build"].astype(float)
 
     df["sale_year"] = pd.to_datetime(df["valuation_date"]).dt.year.astype(float)
 
@@ -405,12 +428,24 @@ def load_evaluation_frame(
     return df.reset_index(drop=True)
 
 
+def _uses_price_paid(df: pd.DataFrame) -> bool:
+    return (
+        PRICE_PAID_FEATURES_ENABLED
+        and "country_code" in df
+        and set(df["country_code"].astype(str).unique()) <= PRICE_PAID_COUNTRIES
+        and all(column in df for column in PRICE_PAID_CATEGORICAL + PRICE_PAID_NUMERIC)
+    )
+
+
 def _design_matrix(df: pd.DataFrame, neighbourhood: pd.DataFrame | None) -> pd.DataFrame:
-    parts = [df[NUMERIC_FEATURES].reset_index(drop=True)]
+    price_paid = _uses_price_paid(df)
+    numeric = NUMERIC_FEATURES + (PRICE_PAID_NUMERIC if price_paid else [])
+    categorical = CATEGORICAL_FEATURES + (PRICE_PAID_CATEGORICAL if price_paid else [])
+    parts = [df[numeric].reset_index(drop=True)]
     if neighbourhood is not None:
         parts.append(neighbourhood.reset_index(drop=True))
-    cats = df[CATEGORICAL_FEATURES].reset_index(drop=True)
-    for col in CATEGORICAL_FEATURES:
+    cats = df[categorical].reset_index(drop=True)
+    for col in categorical:
         cats[col] = cats[col].astype("category")
     parts.append(cats)
     return pd.concat(parts, axis=1)

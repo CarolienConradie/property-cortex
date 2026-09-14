@@ -37,6 +37,36 @@ logger = logging.getLogger(__name__)
 OUTPUT_DIR = Path("data/models")
 N_SPLITS = 5
 
+# The UK is evaluated on a fixed set of sixteen districts, not nationally, for two
+# reasons that are both about feasibility rather than choice. Cross-district
+# validation holds out one district per fold, and England and Wales have 466: that
+# is 466 model fits, repeated for each ablation. And the harness reads the frame
+# into memory before sampling it, which for 29.6m sales does not fit. These sixteen
+# are the districts the published UK evaluation has always used — urban and rural,
+# north and south — so figures stay comparable across regenerations. South Africa's
+# four municipalities are evaluated whole.
+EVALUATION_REGIONS: dict[str, list[str] | None] = {
+    "ZA": None,
+    "GB": [
+        "birmingham",
+        "blackpool",
+        "bournemouth, christchurch and poole",
+        "bradford",
+        "brighton and hove",
+        "buckinghamshire",
+        "city of kingston upon hull",
+        "cornwall",
+        "county durham",
+        "leeds",
+        "liverpool",
+        "north yorkshire",
+        "sheffield",
+        "somerset",
+        "wiltshire",
+        "york",
+    ],
+}
+
 
 def output_path(country: str) -> Path:
     """
@@ -60,11 +90,18 @@ def main() -> None:
     country = args.country
 
     db = SessionLocal()
-    df = load_evaluation_frame(db, country=country)
+    regions = EVALUATION_REGIONS.get(country)
+    df = load_evaluation_frame(db, country=country, regions=regions)
     logger.info("%s: %d rows across %d regions", country, len(df), df["municipality"].nunique())
     # Every row, administrative parcels included, so the all-parcels figure can
     # be published beside the scoped one rather than quietly replaced by it.
-    all_rows = load_evaluation_frame(db, country=country, scope="all")
+    # UK rows are never administrative, so there scope changes nothing and a second
+    # multi-million-row load would only cost memory.
+    all_rows = (
+        load_evaluation_frame(db, country=country, scope="all", regions=regions)
+        if country == "ZA"
+        else df
+    )
     rows_excluded = len(all_rows) - len(df)
 
     logger.info("1/5 cross-validation comparison")
@@ -173,6 +210,7 @@ def main() -> None:
         "country": country,
         "dataset": {
             "valuations": int(len(df)),
+            "regions_evaluated": regions,
             "municipalities": sorted(df["municipality"].astype(str).unique().tolist()),
             "h3_cells": int(df["h3_8"].nunique()),
             "median_value": float(df["market_value"].median()),

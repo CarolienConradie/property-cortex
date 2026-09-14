@@ -40,11 +40,14 @@ data/web/*
 !data/gold/.gitkeep
 !data/feature_store/.gitkeep
 !data/models/.gitkeep
-# The evaluation report is a published result, not a build artifact: the
-# /model-evaluation page 503s without it and it is only ~8KB. The fitted model
-# (valuation_serving.joblib, ~3.4MB) stays ignored — rebuild it with
+# The evaluation reports are published results, not build artifacts: the
+# /model-evaluation page and the dashboard read them and each is ~8KB. The UK one was
+# ignored by accident — only the South African filename was negated — so a fresh clone
+# showed "no model has been evaluated" for the country the README headlines. The
+# fitted model (valuation_serving.joblib, ~3.4MB) stays ignored — rebuild it with
 # scripts/train_valuation_model.py.
 !data/models/evaluation_report.json
+!data/models/evaluation_report_GB.json
 
 # MLflow
 mlruns/

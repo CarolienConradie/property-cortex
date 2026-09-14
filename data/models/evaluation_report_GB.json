@@ -1,0 +1,270 @@
+{
+  "generated_at": "2026-09-14T13:22:33.083254+00:00",
+  "country": "GB",
+  "dataset": {
+    "valuations": 2000006,
+    "regions_evaluated": [
+      "birmingham",
+      "blackpool",
+      "bournemouth, christchurch and poole",
+      "bradford",
+      "brighton and hove",
+      "buckinghamshire",
+      "city of kingston upon hull",
+      "cornwall",
+      "county durham",
+      "leeds",
+      "liverpool",
+      "north yorkshire",
+      "sheffield",
+      "somerset",
+      "wiltshire",
+      "york"
+    ],
+    "municipalities": [
+      "birmingham",
+      "blackpool",
+      "bournemouth, christchurch and poole",
+      "bradford",
+      "brighton and hove",
+      "buckinghamshire",
+      "city of kingston upon hull",
+      "cornwall",
+      "county durham",
+      "leeds",
+      "liverpool",
+      "north yorkshire",
+      "sheffield",
+      "somerset",
+      "wiltshire",
+      "york"
+    ],
+    "h3_cells": 13657,
+    "median_value": 138500.0,
+    "min_value": 95.0,
+    "max_value": 25000000.0
+  },
+  "scope": {
+    "name": "market",
+    "excluded_use_classes": [
+      "municipal",
+      "protected",
+      "public_service",
+      "unregistered"
+    ],
+    "rows_all": 2000006,
+    "rows_excluded": 0
+  },
+  "cross_validation": [
+    {
+      "index": 0,
+      "model": "baseline_cell_median",
+      "strategy": "cross_town",
+      "r2": -1.0274,
+      "r2_sd": 1.2205,
+      "mae_log": 0.7148,
+      "median_ape": 0.5395,
+      "n_test": 2000006,
+      "folds": 16
+    },
+    {
+      "index": 1,
+      "model": "baseline_cell_median",
+      "strategy": "random_kfold",
+      "r2": 0.4343,
+      "r2_sd": 0.0011,
+      "mae_log": 0.471,
+      "median_ape": 0.3522,
+      "n_test": 2000006,
+      "folds": 5
+    },
+    {
+      "index": 2,
+      "model": "baseline_cell_median",
+      "strategy": "spatial_block",
+      "r2": 0.2228,
+      "r2_sd": 0.0263,
+      "mae_log": 0.5534,
+      "median_ape": 0.4201,
+      "n_test": 2000006,
+      "folds": 5
+    },
+    {
+      "index": 3,
+      "model": "lightgbm",
+      "strategy": "cross_town",
+      "r2": 0.1746,
+      "r2_sd": 0.4728,
+      "mae_log": 0.4455,
+      "median_ape": 0.3474,
+      "n_test": 2000006,
+      "folds": 16
+    },
+    {
+      "index": 4,
+      "model": "lightgbm",
+      "strategy": "random_kfold",
+      "r2": 0.8359,
+      "r2_sd": 0.0008,
+      "mae_log": 0.2384,
+      "median_ape": 0.1758,
+      "n_test": 2000006,
+      "folds": 5
+    },
+    {
+      "index": 5,
+      "model": "lightgbm",
+      "strategy": "spatial_block",
+      "r2": 0.6788,
+      "r2_sd": 0.0337,
+      "mae_log": 0.3422,
+      "median_ape": 0.2594,
+      "n_test": 2000006,
+      "folds": 5
+    },
+    {
+      "index": 6,
+      "model": "lightgbm_leaky_features",
+      "strategy": "random_kfold",
+      "r2": 0.8387,
+      "r2_sd": 0.0007,
+      "mae_log": 0.2365,
+      "median_ape": 0.1748,
+      "n_test": 2000006,
+      "folds": 5
+    }
+  ],
+  "feature_ablation": [
+    {
+      "strategy": "random_kfold",
+      "current": 0.8359,
+      "without_amenities": 0.5254,
+      "with_raw_coordinates": 0.5351
+    },
+    {
+      "strategy": "spatial_block",
+      "current": 0.6788,
+      "without_amenities": 0.3717,
+      "with_raw_coordinates": 0.3745
+    },
+    {
+      "strategy": "cross_town",
+      "current": 0.1746,
+      "without_amenities": -0.6413,
+      "with_raw_coordinates": -0.6892
+    }
+  ],
+  "residuals": {
+    "overall_median_pct_error": 0.259,
+    "by_property_type": [
+      {
+        "property_type": "house",
+        "n": 1678646,
+        "median_value": 140000.0,
+        "median_pct_error": 0.2567,
+        "median_residual": 0.0236
+      },
+      {
+        "property_type": "apartment",
+        "n": 321360,
+        "median_value": 129950.0,
+        "median_pct_error": 0.2711,
+        "median_residual": -0.0479
+      }
+    ],
+    "by_value_decile": [
+      {
+        "value_decile": 0,
+        "n": 203316,
+        "lowest": 95.0,
+        "highest": 45000.0,
+        "median_pct_error": 0.5428,
+        "median_residual": 0.4335
+      },
+      {
+        "value_decile": 1,
+        "n": 196693,
+        "lowest": 45001.0,
+        "highest": 67900.0,
+        "median_pct_error": 0.2693,
+        "median_residual": 0.158
+      },
+      {
+        "value_decile": 2,
+        "n": 208073,
+        "lowest": 67916.0,
+        "highest": 90000.0,
+        "median_pct_error": 0.3026,
+        "median_residual": 0.1877
+      },
+      {
+        "value_decile": 3,
+        "n": 198393,
+        "lowest": 90002.0,
+        "highest": 115000.0,
+        "median_pct_error": 0.2344,
+        "median_residual": 0.1187
+      },
+      {
+        "value_decile": 4,
+        "n": 193623,
+        "lowest": 115001.0,
+        "highest": 138500.0,
+        "median_pct_error": 0.1997,
+        "median_residual": 0.0373
+      },
+      {
+        "value_decile": 5,
+        "n": 202067,
+        "lowest": 138501.0,
+        "highest": 167500.0,
+        "median_pct_error": 0.2108,
+        "median_residual": -0.0229
+      },
+      {
+        "value_decile": 6,
+        "n": 199037,
+        "lowest": 167501.0,
+        "highest": 205000.0,
+        "median_pct_error": 0.2273,
+        "median_residual": -0.0521
+      },
+      {
+        "value_decile": 7,
+        "n": 201512,
+        "lowest": 205001.0,
+        "highest": 260000.0,
+        "median_pct_error": 0.206,
+        "median_residual": -0.0944
+      },
+      {
+        "value_decile": 8,
+        "n": 199519,
+        "lowest": 260001.0,
+        "highest": 365000.0,
+        "median_pct_error": 0.2329,
+        "median_residual": -0.1831
+      },
+      {
+        "value_decile": 9,
+        "n": 197773,
+        "lowest": 365003.0,
+        "highest": 25000000.0,
+        "median_pct_error": 0.3835,
+        "median_residual": -0.4685
+      }
+    ],
+    "by_geocode_accuracy": [
+      {
+        "location_accuracy": "postcode_centroid",
+        "n": 2000006,
+        "median_pct_error": 0.259
+      }
+    ]
+  },
+  "prediction_intervals": {
+    "nominal": 0.8,
+    "empirical": 0.6407,
+    "median_width_ratio": 2.068
+  }
+}

@@ -140,7 +140,7 @@ export default function Home() {
           <div>
             <p className="font-semibold text-white">How much of this model&rsquo;s accuracy is real?</p>
             <p className="text-sm text-surface-400">
-              The same model scored four ways. The naive number is roughly double the honest one.
+              The same model scored four ways, and a careless split flatters it in both countries.
             </p>
           </div>
         </div>

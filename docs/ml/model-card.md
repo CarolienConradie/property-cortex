@@ -15,8 +15,8 @@ Two separate models, because the two countries predict **different quantities**:
 |---|---|---|
 | Target | Municipal market value (a rating estimate) | Recorded sale price (what someone paid) |
 | Source | Four Western Cape valuation rolls | HM Land Registry Price Paid |
-| Rows | 89,837 market-valued (of 96,395) | 931,898 |
-| Time span | One roll year per municipality | 1995–2024 |
+| Rows | 89,837 market-valued (of 96,395) | 2,000,006 sampled from 2,571,275 sales in 16 districts |
+| Time span | One roll year per municipality | 1995–2026 |
 
 They are never trained together, never averaged, and never shown under one heading.
 A municipal valuation and a sale price are not interchangeable, and a model scored
@@ -24,9 +24,10 @@ on one says nothing about the other.
 
 The headline finding of this work is methodological rather than predictive: **a
 model's apparent accuracy depends almost entirely on how it is evaluated.** Scored
-the way most portfolio projects score models, both look strong (R² 0.81–0.83).
-Scored honestly — holding out whole neighbourhoods — both are mediocre (R² 0.40 and
-0.43). Scored across towns or districts, both fall to zero or below.
+the way most portfolio projects score models, both look strong (R² 0.84–0.86).
+Scored honestly — holding out whole neighbourhoods — South Africa's is mediocre (R² 0.50)
+and the UK's moderate (0.68). Scored across towns or districts, both fall close to zero
+(0.05 and 0.18, with fold spreads of ±0.26 and ±0.47).
 
 The honest numbers are the ones reported here.
 
@@ -36,7 +37,8 @@ Its first evaluation scored **0.124** under spatial blocking against **0.264** f
 "median price of this H3 cell" baseline. Price Paid spans thirty years of nominal
 prices and the feature set had no notion of *when* a sale happened, so the model was
 being asked to reconcile a 1996 and a 2024 price for the same house. Adding
-`sale_year` moved it to **0.431** against the baseline's 0.319.
+`sale_year` moved it to **0.431** against the baseline's 0.319, and build form and tenure
+(below) to **0.679** against 0.223.
 
 The baseline is reported alongside every model for exactly this reason. A gradient
 booster that cannot beat a one-line median is a finding, not an embarrassment to
@@ -58,9 +60,9 @@ hide — and without the baseline in the report it would have gone unnoticed.
 - Lending, insurance, or investment decisions
 - Any municipality or district outside the sixteen UK districts and four South
   African municipalities listed in [docs/datasets/](../datasets/README.md)
-- Any use where a 44–61% median error would cause harm
+- Any use where a 26–61% median error would cause harm
 
-A median absolute error of **61% (ZA)** and **44% (GB)** makes individual valuation
+A median absolute error of **61% (ZA)** and **26% (GB)** makes individual valuation
 indefensible. This is stated first rather than buried, because it is the single most
 important fact about both models.
 
@@ -68,10 +70,12 @@ important fact about both models.
 
 The preference recommender at `/recommend` deliberately does **not** use these
 models for its fair-value reference. It uses the H3-cell median of same-type
-properties instead — because under spatial cross-validation on UK data the cell
-median outscored the trained model, and because it behaves identically in both
-countries. Using the weaker estimator there would have been the lazy choice
-dressed up as the sophisticated one.
+properties instead — a choice made when the cell median outscored the trained model
+under spatial cross-validation on UK data, and because it behaves identically in both
+countries. **That reason no longer holds.** With build form and tenure the UK model
+scores 0.679 against the baseline's 0.223, and South Africa's 0.497 against −0.155, so
+the recommender's fair-value reference is now the weaker estimator. It has not yet been
+switched; doing so is a design change to the recommender, not a documentation fix.
 
 ---
 
@@ -154,6 +158,28 @@ The current feature set optimises **spatial block**, the metric that matches the
 realistic deployment case: predicting in an unseen neighbourhood of a town the
 model has data for. That choice is a trade-off, not a free win, and is worth
 revisiting again at five or ten municipalities.
+
+**UK: build form, tenure and new build.** Every Price Paid record states whether the home
+is detached, semi-detached, terraced or a flat, whether it was sold freehold or
+leasehold, and whether it was a new build. The national loader read all three and
+stored none, collapsing detached, semi-detached and terraced into "house" on the theory
+that the model would learn the difference from price — which is the target, so it
+never could. They were recovered by re-staging the source file (99.99% of sales
+matched; see migration 022) and are UK-only features.
+
+Measured on an identical 600,000-sale stratified sample of the sixteen districts, with
+fixed folds, at three seeds:
+
+| | Spatial-block R² | Median error | Cross-district R² (seed 42) |
+|---|---:|---:|---:|
+| Without | 0.578–0.582 | 31.4–31.5% | −0.041 |
+| With | 0.674 | 26.2–26.3% | 0.161 |
+
+The gain is where the old label hid the most: detached homes 35.6% → 25.8% error,
+terraced 38.4% → 29.0%, semi-detached 24.7% → 23.0%, flats — already separate — 28.9% →
+28.1%. The published UK figures moved further, from 0.431 to 0.679, because the
+evaluated districts also grew from 931,898 to 2,571,275 sales between reports; roughly
+0.15 of that R² came with the larger dataset, and 0.09–0.10 from these features.
 
 ### Personal data
 

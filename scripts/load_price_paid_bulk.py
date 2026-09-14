@@ -79,9 +79,11 @@ ADDRESS_KEY = """
     )
 """
 
-# D/S/T are all houses as far as this project's four-way type is concerned; the
-# distinction between detached and terraced is not recoverable elsewhere in the
-# schema and the model learns it from price level anyway.
+# D/S/T are all houses for this project's app-wide four-way type. The finer build
+# form, and tenure and new-build status, are stored per sale in price_paid_attributes
+# below. They used to be dropped here, with a comment that the model "learns it from
+# price level anyway" — but price is the target, so it can never see that at
+# prediction time.
 PROPERTY_TYPE_SQL = """
     CASE s.property_type
         WHEN 'D' THEN 'house' WHEN 'S' THEN 'house' WHEN 'T' THEN 'house'
@@ -221,7 +223,15 @@ def main() -> None:
     db.commit()
     logger.info("  %d sales (%.0fs)", inserted_sales, time.time() - started)
 
+    logger.info("inserting sale attributes...")
+    from backfill_price_paid_attributes import ATTRIBUTES_INSERT
+
+    attributes = db.execute(text(ATTRIBUTES_INSERT)).rowcount
+    db.commit()
+    logger.info("  %d sale attributes (%.0fs)", attributes, time.time() - started)
+
     db.execute(text("DROP TABLE IF EXISTS pp_stage"))
+    db.execute(text("ANALYZE price_paid_attributes"))
     db.execute(text("ANALYZE properties"))
     db.execute(text("ANALYZE property_valuations"))
     db.commit()

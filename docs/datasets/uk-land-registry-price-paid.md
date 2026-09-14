@@ -71,6 +71,16 @@ carries the same warning at the point of the mistake.
 `transfer_date`, `price_paid`, `postcode`, `property_type`, `old_new`,
 `duration`, `paon`, `saon`, `street`, `locality`, `town_city`, `district`.
 
+`property_type`, `duration` and `old_new` are stored per sale in
+`price_paid_attributes` as build form (detached, semi-detached, terraced, flat),
+tenure (freehold, leasehold) and new-build status. Until September 2026 the loader
+read them and kept none — detached, semi-detached and terraced were collapsed into
+one "house" — so they were recovered by re-staging the source file and matching
+each record to its sale on address key, date and price
+(`scripts/backfill_price_paid_attributes.py`): 29,601,787 of 29,604,634 sales
+(99.99%) matched. The unmatched 2,847 are records Land Registry has corrected since
+the national load.
+
 Only Category A (standard price paid) transfers are kept. Category B covers
 repossessions, buy-to-lets and transfers not at full market value, which would
 bias the target downwards.
@@ -137,10 +147,9 @@ the only shape that finishes at all.
   same quantity either. Without a time feature the model was beaten by a
   cell-median baseline under spatial CV; `sale_year` is now a model feature for
   this reason.
-- **No property attributes.** Price Paid carries no floor area, bedroom count, or
-  condition — only a four-way property type (detached/semi/terraced/flat). This
-  is what the EPC pipeline is meant to fill, and until it lands the UK model is
-  working with markedly less about the building than a valuation roll gives.
+- **Few property attributes.** Price Paid carries no floor area, bedroom count, or
+  condition — only build form, tenure and new-build status, which the model now
+  uses. Floor area is what the EPC pipeline is meant to fill.
 - **Postcode centroids, not buildings**, as above.
 - **New-build postcodes may be missing** from postcodes.io if they were issued
   after its last ONS refresh; those sales load without coordinates and are

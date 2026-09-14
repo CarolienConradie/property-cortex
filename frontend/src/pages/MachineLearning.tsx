@@ -167,7 +167,7 @@ export default function MachineLearning() {
         <div>
           <p className="font-semibold text-white">How much of this accuracy is real?</p>
           <p className="text-sm text-surface-400">
-            The same model scored four ways — the naive number is roughly double the honest one.
+            The same model scored four ways — a careless split flatters it in both countries.
           </p>
         </div>
       </Link>

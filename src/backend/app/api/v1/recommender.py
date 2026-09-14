@@ -191,11 +191,12 @@ def _fair_value(df: pd.DataFrame, benchmarks: pd.DataFrame) -> tuple[pd.Series, 
     A reference price to judge "cheap for what it is" against.
 
     The median of comparable properties nearby, adjusted for land extent. This is
-    a baseline rather than the LightGBM model on purpose: under spatial
-    cross-validation the cell median *beat* the trained model on UK data
-    (R² 0.264 against 0.124), so using it here is the accurate choice, not the
-    lazy one. It also works identically in both countries, which the trained
-    model does not.
+    a baseline rather than the LightGBM model. When this was written the cell
+    median *beat* the trained model under spatial cross-validation on UK data
+    (R² 0.264 against 0.124). That no longer holds — the model now scores 0.679
+    against the baseline's 0.223 in the UK and 0.497 against -0.155 in South
+    Africa — so this is now the weaker reference, kept only until the recommender
+    is switched over. It does still work identically in both countries.
 
     "Comparable" means same H3-9 cell *and same property type*. Cell alone is not
     enough: a vacant plot benchmarked against the houses around it reads as 90%
@@ -591,8 +592,8 @@ def appraise(payload: AppraisalPayload, db: Session = Depends(get_db)):
             ),
         },
         "disclaimer": (
-            "Comparable sold prices are evidence, not a valuation. This model's honest "
-            "median error is 44%, and no adjustment is made for condition, extensions, "
-            "lease length or floor area — none of which Price Paid records."
+            "Comparable sold prices are evidence, not a valuation. The UK valuation "
+            "model's honest median error is 26%, and no adjustment is made for condition, "
+            "extensions, lease length or floor area — none of which Price Paid records."
         ),
     }

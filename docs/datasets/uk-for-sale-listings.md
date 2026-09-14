@@ -87,9 +87,9 @@ count. Ask them in writing first.
 ## Known limitation of the appraisal
 
 Price Paid records no floor area, bedroom count, condition or lease length. Two
-properties at the same postcode with the same four-way type can differ by a
-factor of three for reasons the data cannot see. The engine reports a 44% honest
-median error and does not pretend to price a specific building — see the
+properties at the same postcode with the same build form can differ by a factor of
+three for reasons the data cannot see. The UK valuation model's honest median error is
+26%, and the engine does not pretend to price a specific building — see the
 [model card](../ml/model-card.md).
 
 The EPC pipeline is intended to close part of this gap (floor area and habitable

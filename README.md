@@ -54,21 +54,35 @@ raised spatial-block R² by 0.10–0.13 at each of three seeds, most of it at th
 expensive ends. See the [model card](docs/ml/model-card.md) and
 [docs/datasets/open-buildings.md](docs/datasets/open-buildings.md).
 
-**United Kingdom** — HM Land Registry Price Paid, 931,898 sales
+**United Kingdom** — HM Land Registry Price Paid, 2,000,006 sales sampled from 2,571,275 in sixteen districts
 
 | Evaluation | R² | Median error | What it means |
 |---|---:|---:|---|
-| Leaky features + random k-fold | **0.805** | 19% | The careless number again |
-| Correct features + random k-fold | **0.794** | 20% | |
-| **Correct features + spatial blocks** | **0.431** | **44%** | **Honest** |
-| Correct features + cross-district | **−0.338** | 55% | Worse than the mean, in an unseen district |
+| Leaky features + random k-fold | **0.839** | 17% | The careless number again |
+| Correct features + random k-fold | **0.836** | 18% | |
+| **Correct features + spatial blocks** | **0.679** | **26%** | **Honest** |
+| Correct features + cross-district | **0.175** | 35% | Weak, in an unseen district |
 
-**The naive number is roughly double the honest one, in both countries.** Under random
-k-fold, 100% of test neighbourhoods also appear in training; under spatial blocking,
-none do. Both models are also scored against a cell-median baseline, and beating it is
-not automatic — see below.
+The UK model's largest gain came from something Price Paid always recorded and the
+loader threw away: whether a home is **detached, semi-detached, terraced or a flat**,
+**freehold or leasehold**, and **new build**. Detached, semi-detached and terraced had
+been collapsed into one "house". Restored, they raised spatial-block R² by 0.092–0.096
+and cut median error by 5.1–5.3 points at each of three seeds, on identical samples —
+almost all of it on detached (−9.8 points) and terraced (−9.5) homes, the two ends of
+what "house" used to hide. The published figures moved further than that because the
+evaluated districts also grew from 931,898 to 2,571,275 sales; on today's data without
+the new features the same model scores about 0.58. Both steps are in the
+[model card](docs/ml/model-card.md).
 
-A median error of 44–61% means **neither model may be used to value an individual
+**The naive number is well above the honest one in both countries** — 0.855 against
+0.497 in South Africa, 0.836 against 0.679 in the UK. Under random k-fold, 100% of test
+neighbourhoods also appear in training; under spatial blocking, none do. The UK gap has
+narrowed because the model now knows more about the home itself: build form and tenure
+transfer to an unseen neighbourhood, where a memorised street price does not. Both
+models are also scored against a cell-median baseline, and beating it is not automatic —
+see below.
+
+A median error of 26–61% means **neither model may be used to value an individual
 property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
 in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
 back towards the random-split score.
@@ -81,8 +95,9 @@ trivial "median price of this H3 cell" baseline. The model was worse than the on
 The cause was that Price Paid spans thirty years of nominal prices and the feature set
 contained no notion of *when* a sale happened, so the model was asked to reconcile a
 1996 price and a 2024 price for identical houses. Adding `sale_year` moved it to
-**0.431** against the baseline's 0.319. The baseline is still kept in every report, for
-exactly this reason.
+**0.431** against the baseline's 0.319. With build form and tenure it now scores 0.679
+against the baseline's 0.223. The baseline is still kept in every report, for exactly
+this reason.
 
 ➜ **[Read the analysis](research/02_leakage_and_evaluation.ipynb)** ·
 **[Model card](docs/ml/model-card.md)** ·
@@ -506,17 +521,17 @@ the [model card](docs/ml/model-card.md).
 |---|---|---|---:|---:|
 | Valuation (ZA) | LightGBM on `log(value)` | Municipal market value | **0.497** | **61%** |
 | Baseline (ZA) | H3 cell median | Municipal market value | −0.155 | 78% |
-| Valuation (GB) | LightGBM on `log(price)` | Recorded sale price | **0.431** | **44%** |
-| Baseline (GB) | H3 cell median | Recorded sale price | 0.319 | 37% |
+| Valuation (GB) | LightGBM on `log(price)` | Recorded sale price | **0.679** | **26%** |
+| Baseline (GB) | H3 cell median | Recorded sale price | 0.223 | 42% |
 
 Scored under **spatial block cross-validation** — each model beats its baseline, and all
-four numbers are far below what a random split would report. Note how much closer the UK
-baseline runs: a cell median is a strong competitor when you have two million sales in
-one district, and the report keeps it visible for that reason.
+four numbers are far below what a random split would report. The UK baseline once ran
+the model close — at 0.319 against 0.431 — and briefly beat it; with build form and
+tenure the model now clears it by a wide margin.
 
 Prediction intervals come from quantile regression and are **honestly miscalibrated**:
-built for 80% coverage, they achieve 55% in South Africa while already 5.1× wide, and 76%
-in the UK at 3.6× wide. Reported rather
+built for 80% coverage, they achieve 55% in South Africa while already 5.1× wide, and 64%
+in the UK at 2.1× wide. Reported rather
 than hidden, because an over-confident interval is more dangerous than a wide one.
 
 ### Other models — not independently validated
