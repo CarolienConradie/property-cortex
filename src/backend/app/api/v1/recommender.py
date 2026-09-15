@@ -25,7 +25,7 @@ from app.infrastructure.ml.evaluation.harness import (
     COUNTRY_SOURCES,
     add_roll_category_features,
 )
-from app.infrastructure.ml.growth import growth_by_region_lookup
+from app.infrastructure.ml.growth import Growth, GrowthSummaryMissingError, load_growth
 from app.infrastructure.ml.recommender import (
     IMPLAUSIBLE_RATIO,
     PROXIMITY_FEATURES,
@@ -202,6 +202,20 @@ def _require_fair_value_model(country: str) -> FairValueModel:
     return model
 
 
+def _require_growth(db: Session, country: str) -> Growth:
+    # Checked before the candidate query, which takes most of a minute nationally,
+    # so a missing build step fails fast.
+    try:
+        return load_growth(db, country)
+    except GrowthSummaryMissingError:
+        raise HTTPException(
+            503,
+            "The repeat-sales growth summary has not been built, and growth is scored "
+            "against it. Build it with: PYTHONPATH=src/backend python "
+            "scripts/build_growth_summary.py",
+        ) from None
+
+
 def _value_basis(model: FairValueModel, country: str) -> str:
     error = model.held_out_metrics.get("median_abs_pct_error")
     measured = (
@@ -232,6 +246,7 @@ def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db
         )
     _require_amenity_features(db)
     fair_value = _require_fair_value_model(country)
+    growth = _require_growth(db, country)
 
     unknown = set(payload.proximity) - set(PROXIMITY_FEATURES)
     if unknown:
@@ -324,8 +339,6 @@ def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db
     df["market_value"] = df["market_value"].astype(float)
     df["predicted_value"] = fair_value.predict(df)
 
-    growth = growth_by_region_lookup(db, country=country)
-
     prefs = Preferences(
         proximity=payload.proximity,
         min_size_sq_m=payload.min_size_sq_m,
@@ -341,7 +354,7 @@ def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db
     ranked = recommend(
         df,
         prefs,
-        growth_by_region=growth,
+        growth_by_region=growth.by_region,
         limit=min(payload.limit, 100),
         include_implausible=payload.include_implausible,
     )
@@ -420,14 +433,13 @@ def get_recommendations(payload: PreferencePayload, db: Session = Depends(get_db
                 "trained_on_sales_since": fair_value.trained_on_sales_since,
                 "held_out_metrics": fair_value.held_out_metrics,
             },
-            "growth_available": bool(growth),
+            "growth_available": bool(growth.by_region),
             "growth_note": (
                 None
-                if growth
+                if growth.by_region
                 else (
-                    "Growth cannot be measured here: South African rolls carry one "
-                    "valuation per property, so there are no repeat sales. The "
-                    "component is dropped from the weighting rather than scored zero."
+                    f"Growth cannot be measured here: {growth.reason} The component is "
+                    "dropped from the weighting rather than scored zero."
                 )
             ),
         },
@@ -499,6 +511,7 @@ def appraise(payload: AppraisalPayload, db: Session = Depends(get_db)):
     if parts is None:
         raise HTTPException(400, f"'{payload.postcode}' is not a valid UK postcode.")
     outward = parts[0]
+    growth = _require_growth(db, country)
 
     sales = pd.read_sql(
         text(APPRAISAL_SALES_QUERY),
@@ -508,9 +521,8 @@ def appraise(payload: AppraisalPayload, db: Session = Depends(get_db)):
 
     # The district's own measured appreciation, not a national assumption — that
     # is the whole point of having built a repeat-sales index.
-    growth = growth_by_region_lookup(db, country=country)
     district = sales["district"].mode()
-    annual_growth = growth.get(district.iloc[0]) if not district.empty else None
+    annual_growth = growth.by_region.get(district.iloc[0]) if not district.empty else None
 
     comparables = find_comparables(
         sales,

@@ -9,20 +9,26 @@ without a single property losing value.
 A repeat-sales index avoids that by comparing each property **against itself**:
 only addresses that sold at least twice contribute, and each contributes the
 ratio between consecutive sales. It is the method behind Case-Shiller and the UK
-HPI, and it is available here only because UK properties are keyed by address —
-161,916 of them have sold more than once since 1995.
+HPI, and it is available here only because UK properties are keyed by address.
 
 South Africa cannot support this at all. We hold one valuation roll year per
 municipality, so no property has two observations and no growth figure can be
-produced. `growth_for_country` returns an explicit unavailable result there
-rather than a number, because inventing one would be worse than showing nothing.
+produced. The summary records that as an explicit reason rather than a number,
+because inventing one would be worse than showing nothing.
+
+The index is computed in SQL by `build_growth_summary` and read from two small
+tables. It used to be computed per request in pandas, which was ~39 seconds at
+2.4m UK sales. At the national 29.6m it pulled every sale into Python and did not
+return: the UK recommender hung on its first request and held a database
+connection until it was cancelled. Nothing in the answer changes between ingests,
+so, like the coverage summary, it is rebuilt after each load instead.
 """
 
-import logging
-import time
-from dataclasses import dataclass, field
+from __future__ import annotations
 
-import pandas as pd
+import logging
+from dataclasses import dataclass
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -46,90 +52,158 @@ MIN_ANNUAL_GROWTH = -0.40
 MIN_PAIRS_FOR_INDEX = 500
 MIN_PAIRS_PER_REGION = 100
 
-REPEAT_SALES_QUERY = text(
-    """
+GROWTH_TABLES = ("growth_by_country", "growth_by_region")
+
+# Every consecutive pair of sales at one address, in a single window pass. The
+# region is the later sale's, so a pair counts where the property is now. Growth is
+# only computed for pairs far enough apart to use; the rest are kept so the summary
+# can tell "no address ever sold twice" from "too few usable pairs". `id` breaks
+# ties between same-day records, which the month floor then discards.
+PAIRS = """
+    INSERT INTO growth_pairs (country_code, region, months, annual_growth)
     SELECT
-        p.id                AS property_id,
-        lower(v.category)   AS region,
-        p.property_type,
-        v.valuation_date    AS sale_date,
-        v.market_value      AS price
-    FROM properties p
-    JOIN property_valuations v ON v.property_id = p.id
-    WHERE p.country_code = :country
-      AND v.source LIKE :source_pattern
-      AND v.market_value > 0
-    ORDER BY p.id, v.valuation_date
-    """
-)
+        :country,
+        region,
+        months,
+        CASE WHEN months >= :min_months
+             THEN power((price / prev_price)::float8, (12.0 / months)::float8) - 1 END
+    FROM (
+        SELECT
+            {region_sql} AS region,
+            v.market_value::numeric AS price,
+            lag(v.market_value::numeric) OVER w AS prev_price,
+            round((v.valuation_date - lag(v.valuation_date) OVER w) / 30.44, 1) AS months
+        FROM property_valuations v
+        JOIN properties p ON p.id = v.property_id
+        WHERE p.country_code = :country
+          AND v.source LIKE :source_pattern
+          AND v.market_value > 0
+        WINDOW w AS (PARTITION BY v.property_id ORDER BY v.valuation_date, v.id)
+    ) consecutive
+    WHERE prev_price IS NOT NULL
+"""
 
 
 @dataclass
-class GrowthResult:
-    country: str
-    available: bool
+class Growth:
+    """Median annual growth per region, or the reason there is none."""
+
+    by_region: dict[str, float]
     reason: str | None = None
     pairs: int = 0
-    index: pd.DataFrame | None = None
-    by_region: pd.DataFrame | None = None
-    by_property_type: pd.DataFrame | None = None
-    notes: list[str] = field(default_factory=list)
 
 
-def _build_pairs(df: pd.DataFrame) -> pd.DataFrame:
-    """Consecutive sale pairs at the same address."""
-    df = df.sort_values(["property_id", "sale_date"])
-    grouped = df.groupby("property_id")
-
-    pairs = pd.DataFrame(
-        {
-            "region": df["region"],
-            "property_type": df["property_type"],
-            "prev_date": grouped["sale_date"].shift(1),
-            "prev_price": grouped["price"].shift(1),
-            "sale_date": df["sale_date"],
-            "price": df["price"],
-        }
-    ).dropna(subset=["prev_date", "prev_price"])
-
-    pairs["months"] = ((pairs["sale_date"] - pairs["prev_date"]).dt.days / 30.44).round(1)
-    pairs = pairs[pairs["months"] >= MIN_MONTHS_BETWEEN_SALES]
-
-    years = pairs["months"] / 12.0
-    pairs["annual_growth"] = (pairs["price"].astype(float) / pairs["prev_price"].astype(float)) ** (
-        1.0 / years
-    ) - 1.0
-
-    trimmed = pairs[pairs["annual_growth"].between(MIN_ANNUAL_GROWTH, MAX_ANNUAL_GROWTH)]
-    return trimmed
+class GrowthSummaryMissingError(RuntimeError):
+    """The summary tables have not been built on this database."""
 
 
-def growth_for_country(db: Session, country: str = "GB") -> GrowthResult:
+def build_growth_summary(db: Session) -> None:
     """
-    Measure appreciation from repeat sales, or explain why it cannot be measured.
+    Rebuild the growth tables from every recorded price. Does not commit.
+
+    The pairs go to a temporary table first, so the published tables are only
+    replaced — and locked — for the moment it takes to aggregate them, not for the
+    minutes the window pass over every sale takes.
     """
-    from app.infrastructure.ml.evaluation.harness import COUNTRY_SOURCES
+    from app.infrastructure.ml.evaluation.harness import COUNTRY_REGION_SQL, COUNTRY_SOURCES
 
-    if country not in COUNTRY_SOURCES:
-        return GrowthResult(country, False, reason=f"unknown country '{country}'")
+    # Left to itself the planner walks both tables in uuid order through their
+    # primary-key indexes to skip a sort, which on 29.6m sales is one random heap
+    # read per row: the first national build was still reading after 20 minutes.
+    # A full pass wants sequential scans, a hash join and one big sort. SET LOCAL,
+    # so this lasts only as long as the build's transaction.
+    db.execute(text("SET LOCAL enable_indexscan = off"))
+    db.execute(text("SET LOCAL enable_bitmapscan = off"))
+    db.execute(text("SET LOCAL work_mem = '512MB'"))
 
-    df = pd.read_sql(
-        REPEAT_SALES_QUERY,
-        db.bind,
-        params={"country": country, "source_pattern": COUNTRY_SOURCES[country]},
+    db.execute(text("DROP TABLE IF EXISTS growth_pairs"))
+    db.execute(
+        text(
+            "CREATE TEMP TABLE growth_pairs "
+            "(country_code text, region text, months numeric, annual_growth float8)"
+        )
     )
-    if df.empty:
-        return GrowthResult(country, False, reason="no price observations")
+    for country, source_pattern in COUNTRY_SOURCES.items():
+        db.execute(
+            text(PAIRS.format(region_sql=COUNTRY_REGION_SQL[country])),
+            {
+                "country": country,
+                "source_pattern": source_pattern,
+                "min_months": MIN_MONTHS_BETWEEN_SALES,
+            },
+        )
+        logger.info("%s: repeat-sale pairs staged", country)
 
-    df["sale_date"] = pd.to_datetime(df["sale_date"])
-    df["price"] = df["price"].astype(float)
+    usable = "g.annual_growth BETWEEN :low AND :high"
+    trim = {"low": MIN_ANNUAL_GROWTH, "high": MAX_ANNUAL_GROWTH}
+    db.execute(text("DROP TABLE IF EXISTS growth_by_country"))
+    # Every country with prices gets a row, including one with no repeat sales, so
+    # "not measurable" is recorded rather than inferred from an absence.
+    db.execute(
+        text(
+            f"""
+            CREATE TABLE growth_by_country AS
+            SELECT
+                c.country_code,
+                count(g.country_code) AS repeat_sales,
+                count(g.country_code) FILTER (WHERE {usable}) AS pairs,
+                now() AS built_at
+            FROM unnest(CAST(:countries AS text[])) AS c(country_code)
+            LEFT JOIN growth_pairs g ON g.country_code = c.country_code
+            GROUP BY c.country_code
+            """
+        ),
+        trim | {"countries": list(COUNTRY_SOURCES)},
+    )
+    db.execute(text("DROP TABLE IF EXISTS growth_by_region"))
+    # Regions with too few pairs are left out rather than shown with a noisy figure
+    # that looks as authoritative as a well-supported one, and a country below the
+    # index floor gets no regions at all.
+    db.execute(
+        text(
+            f"""
+            CREATE TABLE growth_by_region AS
+            SELECT
+                g.country_code,
+                g.region,
+                count(*) AS pairs,
+                round(percentile_cont(0.5) WITHIN GROUP (ORDER BY g.annual_growth)::numeric, 4)
+                    AS median_annual_growth,
+                round((percentile_cont(0.5) WITHIN GROUP (ORDER BY g.months) / 12)::numeric, 1)
+                    AS median_hold_years
+            FROM growth_pairs g
+            JOIN growth_by_country c ON c.country_code = g.country_code
+            WHERE {usable}
+              AND c.pairs >= :min_pairs
+            GROUP BY g.country_code, g.region
+            HAVING count(*) >= :min_region_pairs
+            """
+        ),
+        trim | {"min_pairs": MIN_PAIRS_FOR_INDEX, "min_region_pairs": MIN_PAIRS_PER_REGION},
+    )
+    db.execute(text("CREATE INDEX ON growth_by_region (country_code)"))
+    db.execute(text("DROP TABLE growth_pairs"))
 
-    observations_per_property = df.groupby("property_id").size()
-    repeat_addresses = int((observations_per_property > 1).sum())
-    if repeat_addresses == 0:
-        return GrowthResult(
-            country,
-            False,
+
+def load_growth(db: Session, country: str) -> Growth:
+    """
+    Growth per region for `country`, read from the built summary.
+
+    Raises GrowthSummaryMissingError when the tables have not been built, so callers
+    can say which build step to run instead of scoring as if growth were
+    unmeasurable — that would silently change what every recommendation means.
+    """
+    for table in GROWTH_TABLES:
+        if db.execute(text("SELECT to_regclass(:t)"), {"t": f"public.{table}"}).scalar() is None:
+            raise GrowthSummaryMissingError(table)
+
+    summary = db.execute(
+        text("SELECT repeat_sales, pairs FROM growth_by_country WHERE country_code = :c"),
+        {"c": country},
+    ).one_or_none()
+    if summary is None or summary.repeat_sales == 0:
+        return Growth(
+            {},
             reason=(
                 "no property has more than one recorded price. This country's source "
                 "publishes a single valuation per property, so appreciation cannot be "
@@ -137,131 +211,31 @@ def growth_for_country(db: Session, country: str = "GB") -> GrowthResult:
                 "not of the method."
             ),
         )
-
-    pairs = _build_pairs(df)
-    if len(pairs) < MIN_PAIRS_FOR_INDEX:
-        return GrowthResult(
-            country,
-            False,
-            pairs=len(pairs),
+    if summary.pairs < MIN_PAIRS_FOR_INDEX:
+        return Growth(
+            {},
+            pairs=summary.pairs,
             reason=(
-                f"only {len(pairs)} usable sale pairs, below the {MIN_PAIRS_FOR_INDEX} needed "
-                "for an index. This source publishes essentially one valuation per property, "
-                "so appreciation cannot be measured from it — any figure derived from a "
-                "handful of pairs would describe those pairs, not the market."
+                f"only {summary.pairs} usable sale pairs, below the {MIN_PAIRS_FOR_INDEX} "
+                "needed for an index. This source publishes essentially one valuation per "
+                "property, so appreciation cannot be measured from it — any figure derived "
+                "from a handful of pairs would describe those pairs, not the market."
             ),
         )
 
-    pairs["year"] = pairs["sale_date"].dt.year
-
-    index = (
-        pairs.groupby("year")
-        .agg(
-            pairs=("annual_growth", "size"),
-            median_annual_growth=("annual_growth", "median"),
-            mean_annual_growth=("annual_growth", "mean"),
-        )
-        .reset_index()
-        .round(4)
+    rows = db.execute(
+        text("SELECT region, median_annual_growth FROM growth_by_region WHERE country_code = :c"),
+        {"c": country},
+    ).all()
+    return Growth(
+        {row.region: float(row.median_annual_growth) for row in rows}, pairs=summary.pairs
     )
-
-    # Regions with too few pairs are dropped rather than shown with a noisy
-    # figure that looks as authoritative as a well-supported one.
-    region_counts = pairs.groupby("region")["annual_growth"].size()
-    thin = region_counts[region_counts < MIN_PAIRS_PER_REGION].index.tolist()
-    if thin:
-        pairs = pairs[~pairs["region"].isin(thin)]
-
-    by_region = (
-        pairs.groupby("region")
-        .agg(
-            pairs=("annual_growth", "size"),
-            median_annual_growth=("annual_growth", "median"),
-            median_hold_years=("months", lambda s: round(s.median() / 12, 1)),
-        )
-        .sort_values("median_annual_growth", ascending=False)
-        .reset_index()
-        .round(4)
-    )
-
-    by_type = (
-        pairs.groupby("property_type", observed=True)
-        .agg(
-            pairs=("annual_growth", "size"),
-            median_annual_growth=("annual_growth", "median"),
-        )
-        .sort_values("median_annual_growth", ascending=False)
-        .reset_index()
-        .round(4)
-    )
-
-    notes = [
-        f"{repeat_addresses:,} addresses sold more than once",
-        f"{len(pairs):,} sale pairs after filtering to gaps of {MIN_MONTHS_BETWEEN_SALES}+ months",
-        f"annual growth trimmed to [{MIN_ANNUAL_GROWTH:.0%}, {MAX_ANNUAL_GROWTH:.0%}]",
-        "each pair compares one property against itself, so this is not affected by "
-        "changes in the mix of what sold",
-    ]
-    if thin:
-        notes.append(f"{len(thin)} region(s) dropped for having under {MIN_PAIRS_PER_REGION} pairs")
-
-    logger.info("%s: %d repeat-sale pairs across %d regions", country, len(pairs), len(by_region))
-    return GrowthResult(
-        country=country,
-        available=True,
-        pairs=len(pairs),
-        index=index,
-        by_region=by_region,
-        by_property_type=by_type,
-        notes=notes,
-    )
-
-
-# The repeat-sales index is a full pass over every sale — 2.4m rows for the UK,
-# and roughly 39 seconds. It changes only when data is reloaded, so recomputing it
-# per request made the recommender unusable. Cached in-process with a TTL rather
-# than memoised forever, so a reload is picked up without a restart.
-_GROWTH_CACHE: dict[str, tuple[float, dict[str, float]]] = {}
-GROWTH_CACHE_TTL_SECONDS = 3600.0
-
-
-def growth_by_region_lookup(db: Session, country: str = "GB") -> dict[str, float]:
-    """
-    Median annual growth per region, for the recommender to score against.
-
-    Cached for GROWTH_CACHE_TTL_SECONDS; call `clear_growth_cache()` after an
-    ingest to force a recompute.
-
-    Returns an empty mapping where growth cannot be measured, so callers show
-    "unavailable" rather than a fabricated zero.
-    """
-    cached = _GROWTH_CACHE.get(country)
-    if cached is not None and (time.monotonic() - cached[0]) < GROWTH_CACHE_TTL_SECONDS:
-        return cached[1]
-
-    result = growth_for_country(db, country)
-    if not result.available or result.by_region is None:
-        lookup: dict[str, float] = {}
-    else:
-        lookup = dict(
-            zip(
-                result.by_region["region"],
-                result.by_region["median_annual_growth"].astype(float),
-                strict=True,
-            )
-        )
-    _GROWTH_CACHE[country] = (time.monotonic(), lookup)
-    return lookup
-
-
-def clear_growth_cache() -> None:
-    """Drop the cached index, so the next lookup recomputes it."""
-    _GROWTH_CACHE.clear()
 
 
 __all__ = [
-    "GrowthResult",
-    "clear_growth_cache",
-    "growth_by_region_lookup",
-    "growth_for_country",
+    "GROWTH_TABLES",
+    "Growth",
+    "GrowthSummaryMissingError",
+    "build_growth_summary",
+    "load_growth",
 ]

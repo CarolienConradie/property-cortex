@@ -267,6 +267,13 @@ def main() -> None:
 
     build_coverage_summary()
 
+    # Likewise the repeat-sales growth index the recommender and appraisal score
+    # against: every new sale can form a pair with an earlier one.
+    logger.info("rebuilding the growth summary...")
+    from build_growth_summary import main as build_growth_summary
+
+    build_growth_summary()
+
 
 if __name__ == "__main__":
     main()
