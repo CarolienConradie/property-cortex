@@ -23,6 +23,7 @@ Two things differ from the South African pipeline and matter for interpretation:
 import csv
 import hashlib
 import logging
+from collections.abc import Collection
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -132,7 +133,7 @@ class LandRegistryPipeline(BasePipeline):
         db: Session,
         csv_path: Path | None = None,
         year: int = 2024,
-        districts: set[str] | None = DISTRICTS,
+        districts: Collection[str] | None = DISTRICTS,
     ):
         super().__init__(db)
         self.csv_path = Path(csv_path) if csv_path else DEFAULT_CSV

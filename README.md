@@ -1,6 +1,6 @@
 # Property Cortex
 
-### Property Intelligence for South Africa and the United Kingdom
+### Property Intelligence for England and Wales
 
 [![CI](https://github.com/CarolienConradie/property-cortex/actions/workflows/ci.yml/badge.svg)](https://github.com/CarolienConradie/property-cortex/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org/)
@@ -18,14 +18,51 @@
 
 **How much of a property model's apparent accuracy is an illusion?**
 
-Property values are spatially autocorrelated: two erven on the same street are
+Property values are spatially autocorrelated: two houses on the same street are
 near-duplicates. Random k-fold puts one in training and its neighbour in the test set,
 so the model is scored on rows it has effectively already seen.
 
-Below are two models — one per country — over **89,837 market-valued municipal valuations** from
-four Western Cape municipalities and **29,604,634 real recorded sales** covering
-all of England and Wales. The only thing that changes between rows is **how the data is
-divided**.
+Below is one model over **29,604,634 real recorded sales** covering all of England and
+Wales. The only thing that changes between rows is **how the data is divided**.
+
+**United Kingdom** — HM Land Registry Price Paid, 2,000,006 sales sampled from 2,571,275 in sixteen districts
+
+| Evaluation | R² | Median error | What it means |
+|---|---:|---:|---|
+| Leaky features + random k-fold | **0.839** | 17% | The careless number again |
+| Correct features + random k-fold | **0.836** | 18% | |
+| **Correct features + spatial blocks** | **0.679** | **26%** | **Honest** |
+| Correct features + cross-district | **0.175** | 35% | Weak, in an unseen district |
+
+The UK model's largest gain came from something Price Paid always recorded and the
+loader threw away: whether a home is **detached, semi-detached, terraced or a flat**,
+**freehold or leasehold**, and **new build**. Detached, semi-detached and terraced had
+been collapsed into one "house". Restored, they raised spatial-block R² by 0.092–0.096
+and cut median error by 5.1–5.3 points at each of three seeds, on identical samples —
+almost all of it on detached (−9.8 points) and terraced (−9.5) homes, the two ends of
+what "house" used to hide. The published figures moved further than that because the
+evaluated districts also grew from 931,898 to 2,571,275 sales; on today's data without
+the new features the same model scores about 0.58. Both steps are in the
+[model card](docs/ml/model-card.md).
+
+**The naive number is well above the honest one** — 0.836 against 0.679. Under random
+k-fold, 100% of test neighbourhoods also appear in training; under spatial blocking,
+none do. The gap has narrowed as the model learned more about the home itself: build
+form and tenure transfer to an unseen neighbourhood, where a memorised street price does
+not. The model is also scored against a cell-median baseline, and beating it is not
+automatic — see below.
+
+A median error of 26% means **this model may not be used to value an individual
+property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
+in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
+back towards the random-split score.
+
+<details>
+<summary><strong>South Africa, until September 2026</strong> — the same argument, on
+municipal valuation rolls</summary>
+
+The project carried four Western Cape municipalities before it narrowed to the UK. The
+code is gone; the data, the migrations and this evaluation are not.
 
 **South Africa** — municipal valuation rolls, 89,837 market-valued properties
 
@@ -54,38 +91,7 @@ raised spatial-block R² by 0.10–0.13 at each of three seeds, most of it at th
 expensive ends. See the [model card](docs/ml/model-card.md) and
 [docs/datasets/open-buildings.md](docs/datasets/open-buildings.md).
 
-**United Kingdom** — HM Land Registry Price Paid, 2,000,006 sales sampled from 2,571,275 in sixteen districts
-
-| Evaluation | R² | Median error | What it means |
-|---|---:|---:|---|
-| Leaky features + random k-fold | **0.839** | 17% | The careless number again |
-| Correct features + random k-fold | **0.836** | 18% | |
-| **Correct features + spatial blocks** | **0.679** | **26%** | **Honest** |
-| Correct features + cross-district | **0.175** | 35% | Weak, in an unseen district |
-
-The UK model's largest gain came from something Price Paid always recorded and the
-loader threw away: whether a home is **detached, semi-detached, terraced or a flat**,
-**freehold or leasehold**, and **new build**. Detached, semi-detached and terraced had
-been collapsed into one "house". Restored, they raised spatial-block R² by 0.092–0.096
-and cut median error by 5.1–5.3 points at each of three seeds, on identical samples —
-almost all of it on detached (−9.8 points) and terraced (−9.5) homes, the two ends of
-what "house" used to hide. The published figures moved further than that because the
-evaluated districts also grew from 931,898 to 2,571,275 sales; on today's data without
-the new features the same model scores about 0.58. Both steps are in the
-[model card](docs/ml/model-card.md).
-
-**The naive number is well above the honest one in both countries** — 0.855 against
-0.497 in South Africa, 0.836 against 0.679 in the UK. Under random k-fold, 100% of test
-neighbourhoods also appear in training; under spatial blocking, none do. The UK gap has
-narrowed because the model now knows more about the home itself: build form and tenure
-transfer to an unseen neighbourhood, where a memorised street price does not. Both
-models are also scored against a cell-median baseline, and beating it is not automatic —
-see below.
-
-A median error of 26–61% means **neither model may be used to value an individual
-property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
-in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
-back towards the random-split score.
+</details>
 
 ### A model that lost to a one-line baseline
 
@@ -140,13 +146,19 @@ OSM amenity pipeline.
 The app deliberately ships **five pages, not ten**. Five earlier pages — Market Trends,
 For Sale Listings, Suburb Explorer, Compare Suburbs and the Investment Calculator —
 were removed because they were backed by synthetic seed data or nothing at all; one of
-them reported average prices of R6.6m–R8.0m against a real median of R230,000. A page
-that looks like a feature but is powered by invented data is worse than no page.
+them reported average prices of R6.6m–R8.0m against a real median of R230,000 — the
+project was South African at the time. A page that looks like a feature but is powered
+by invented data is worse than no page.
 
-**Data coverage**: four Western Cape municipalities (96,395 municipal valuations) and
-all of England and Wales (29,604,634 recorded sales at 15,701,348 addresses, 467
-districts, 1995-2026), plus 552,631 OpenStreetMap amenities and elevation for both.
-All real.
+**Data coverage**: all of England and Wales — 29,604,634 recorded sales at 15,701,348
+addresses across 467 districts, 1995-2026 — plus 552,631 OpenStreetMap amenities and
+elevation. All real.
+
+The project also carried four Western Cape municipalities (96,395 municipal valuations)
+until September 2026. That data and every migration behind it are still in the database;
+what came out is the code, because a municipal valuation produced for rating and a
+recorded sale price are different quantities and maintaining both doubled the surface
+area of every feature. The South African evaluation is kept in the model card.
 
 **England and Wales, not the UK.** Scotland is Registers of Scotland and Northern
 Ireland is Land & Property Services — separate registries, neither free. The map dims
@@ -159,13 +171,14 @@ both rather than implying they will fill in later.
 <p align="center">
   <img src="docs/assets/screenshots/dashboard.png" alt="Property Intelligence dashboard — coverage, honest model accuracy, and median error" width="900"/>
   <br/>
-  <em>Dashboard — data coverage per region and the model&rsquo;s honest accuracy, per country</em>
+  <em>Dashboard — coverage per district and the model&rsquo;s honest accuracy</em>
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/amenities-map.png" alt="Interactive map with amenities colour-coded by category" width="900"/>
+  <img src="docs/assets/screenshots/property-map.png" alt="Interactive map of England and Wales with recorded sales plotted, Scotland and Northern Ireland dimmed" width="900"/>
   <br/>
-  <em>Amenities — deck.gl + MapLibre on free OSM tiles, colour-coded by category</em>
+  <em>Map — deck.gl + MapLibre on OpenFreeMap vector tiles. Scotland and Northern
+  Ireland are dimmed: separate registries, neither free.</em>
 </p>
 
 > **A note on older screenshots.** Earlier versions of this README showed a
@@ -187,7 +200,7 @@ both rather than implying they will fill in later.
 - **Asking-price appraisal** — judge any listing's price against real comparable sales at the same postcode, age-adjusted using the repeat-sales index
 
 ### Geospatial
-- Interactive map with Deck.gl + MapLibre (free, open-source basemaps — no API token required)
+- Interactive map with deck.gl + MapLibre on OpenFreeMap vector tiles — no account, no API key, no card
 - PostGIS spatial queries
 - H3 hexagonal spatial aggregation
 - Amenity distance features (fourteen categories) feeding the model and the recommender
@@ -293,12 +306,12 @@ flowchart TB
         RAG["RAG Assistant<br/>embeddings · pgvector · free local LLM"]
     end
 
-    subgraph API["🚀 FastAPI — Clean Architecture / DDD"]
+    subgraph API["🚀 FastAPI"]
         direction LR
-        ROUTE["Routers"] --> SVC["Services"] --> DOM["Domain"] --> INFRA["Infrastructure"]
+        ROUTE["Routers"] --> INFRA["Infrastructure"]
     end
 
-    UI["💻 React + TS Frontend<br/>Dashboard · Map · AI Assistant · Market · Data Quality"]
+    UI["💻 React + TS Frontend<br/>Dashboard · Map · Search · Recommender · Model evaluation"]
 
     SRC --> ETL --> GE --> STORE --> AI --> API
     STORE --> API
@@ -425,7 +438,7 @@ Configure via `LLM_PROVIDER` / `OLLAMA_MODEL` in `.env` (defaults to the local p
 Requires the Postgres container to be running (`make db-start`).
 
 ```bash
-make test   # pytest with coverage — 100+ tests
+make test   # pytest with coverage — 247 tests across 23 files
 ```
 
 ### Full stack with Docker
@@ -441,47 +454,38 @@ make deploy
 ```
 property-cortex/
 ├── src/
-│   ├── backend/
-│   │   └── app/
-│   │       ├── api/            # FastAPI routes
-│   │       │   └── v1/         # API version 1
-│   │       ├── core/           # Config, settings
-│   │       ├── domain/         # Domain entities, value objects
-│   │       │   ├── entities/   # Business entities
-│   │       │   └── services/   # Domain services
-│   │       └── infrastructure/ # DB, cache, ML, external services
-│   │           ├── db/         # Models, migrations
-│   │           ├── ml/         # ML pipeline, serving
-│   │           └── external/   # API clients
-│   └── frontend/
-│       └── src/
-│           ├── components/     # React components
-│           │   ├── layout/     # Sidebar, TopBar
-│           │   ├── map/        # Map components
-│           │   ├── charts/     # Chart components
-│           │   └── ui/         # Shared UI primitives
-│           ├── pages/          # Route pages
-│           ├── lib/            # Utilities, API client
-│           ├── stores/         # Zustand stores
-│           └── types/          # TypeScript types
-├── data/                       # Data lake (gitignored)
-│   ├── raw/                    # Raw data
-│   ├── bronze/                 # Cleaned data
-│   ├── silver/                 # Enriched data
-│   ├── gold/                   # Business-ready
-│   └── feature_store/          # ML features
-├── docs/                       # Documentation
-│   ├── adr/                    # Architecture Decision Records
-│   ├── architecture/           # System diagrams
-│   ├── datasets/               # Dataset documentation
-│   └── ml/                     # ML methodology
-├── infra/                      # Infrastructure
-│   ├── docker/                 # Docker configs
-│   └── monitoring/             # Grafana, Prometheus
-├── tests/                      # Test suite
-├── notebooks/                  # Jupyter notebooks
-├── research/                   # Research artifacts
-└── scripts/                    # Utility scripts
+│   └── backend/
+│       └── app/
+│           ├── api/v1/          # FastAPI routers
+│           ├── core/            # Config, auth, logging
+│           └── infrastructure/  # Everything that touches the outside
+│               ├── db/          # SQLAlchemy models
+│               ├── ml/          # evaluation · serving · training
+│               ├── pipelines/   # Ingest + orchestrator
+│               ├── quality/     # Great Expectations suites
+│               ├── rag/         # pgvector store + local LLM
+│               └── analytics/   # DuckDB engine
+├── frontend/                    # React + TypeScript (Vite)
+│   └── src/
+│       ├── components/          # layout · map · charts · property · ui
+│       ├── pages/               # 12 routed pages
+│       ├── lib/                 # API client, formatting, basemap
+│       └── stores/              # Zustand
+├── alembic/versions/            # 24 migrations
+├── data/                        # Medallion lake (gitignored)
+│   ├── raw/ bronze/ silver/ gold/ feature_store/
+│   └── models/                  # Fitted model + evaluation reports
+├── docs/
+│   ├── adr/                     # Decision records
+│   ├── datasets/                # One page per source, with licence
+│   └── ml/model-card.md         # Intended use, metrics, limitations
+├── infra/
+│   ├── postgres/                # PostGIS + pgvector image
+│   ├── docker/                  # nginx config
+│   └── helm/                    # Kubernetes chart (never deployed)
+├── scripts/                     # Ingest and build scripts
+├── tests/                       # 23 files
+└── research/                    # jupytext notebooks
 ```
 
 ---
@@ -490,23 +494,33 @@ property-cortex/
 
 | Endpoint | Description |
 |----------|-------------|
-| `GET /api/v1/properties/search` | Search properties with filters |
-| `GET /api/v1/properties/{id}` | Get property details |
-| `GET /api/v1/properties/{id}/valuation` | Get valuation history |
-| `GET /api/v1/suburbs/search` | Search suburbs |
-| `GET /api/v1/suburbs/{code}/stats` | Suburb analytics |
-| `GET /api/v1/map/properties?bbox` | Map property tiles |
-| `GET /api/v1/map/amenities?bbox` | Map amenity layer |
-| `GET /api/v1/market/trends/{suburb}` | Market time-series |
-| `GET /api/v1/market/economic` | Economic indicators |
-| `GET /api/v1/ml/predict/{id}` | Property valuation |
-| `GET /api/v1/ml/predict/{id}/rental` | Rental prediction |
-| `GET /api/v1/ml/predict/{id}/appreciation` | Appreciation forecast |
-| `GET /api/v1/ml/explanations/{id}` | SHAP explanation |
-| `GET /api/v1/ml/similar/{id}` | Similar properties |
-| `GET /api/v1/investment/score/{id}` | Investment score |
-| `GET /api/v1/investment/calculator` | Investment calculator |
-| `GET /api/v1/investment/recommendation` | Buy/hold/wait |
+| `GET /health` | Liveness |
+| `POST /api/v1/auth/register` · `login` · `refresh` · `logout` | JWT auth |
+| `GET /api/v1/auth/me` · `PUT /me/password` | Current user |
+| `GET · POST · DELETE /api/v1/auth/api-keys` | Scoped API keys |
+| `GET /api/v1/properties/search` | Search with filters, sorting, pagination |
+| `GET /api/v1/properties/{id}` | Property details |
+| `GET /api/v1/properties/{id}/valuation` | Recorded sale history |
+| `GET /api/v1/properties/coverage` | Rows, districts and medians held |
+| `GET /api/v1/map/properties?bbox` | Map points, capped per zoom |
+| `GET /api/v1/map/amenities?bbox` | Amenity layer |
+| `GET /api/v1/map/coverage` | District footprints as GeoJSON |
+| `GET /api/v1/ml/evaluation?country=GB` | The honest evaluation artifact |
+| `GET /api/v1/ml/valuation/{id}` | Prediction, interval and SHAP breakdown |
+| `POST /api/v1/recommender/recommendations` | Ranked properties for a brief |
+| `GET /api/v1/recommender/preferences` | The preference vocabulary |
+| `POST /api/v1/recommender/appraise` | Price-check an asking price |
+| `GET /api/v1/admin/*` | Stats, pipelines, quality, models, sources, logs |
+| `POST /api/v1/admin/etl/trigger/{pipeline}` | Run one pipeline |
+| `POST · GET /api/v1/assistant/ask` · `context` · `index` | RAG assistant |
+
+Everything under `/admin`, `/assistant` and the account half of `/auth` requires a
+bearer token; the rest is public.
+
+This table used to list seventeen endpoints, of which twelve did not exist — `/suburbs`,
+`/market`, `/investment` and five `/ml/predict` variants that were either removed when
+their tables turned out to be empty or never built. None of the endpoints that do exist
+were listed.
 
 ---
 
@@ -552,7 +566,7 @@ demonstrations of the platform's architecture, not as measured results.
 
 ### Phase 1 — Foundation ✅
 - [x] Research & data sourcing
-- [x] Architecture design (Clean + DDD + Medallion)
+- [x] Architecture design (medallion lake, routers over infrastructure)
 - [x] Database schema (PostGIS + H3)
 - [x] Project scaffolding
 

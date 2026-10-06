@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type CountryCode = "ZA" | "GB";
+export type CountryCode = "GB";
 
 export interface CountryMeta {
   code: CountryCode;
@@ -9,31 +9,17 @@ export interface CountryMeta {
   flag: string;
   currency: string;
   locale: string;
-  /** What the price figure actually is. These are NOT the same quantity. */
+  /** What the price figure actually is. */
   valueLabel: string;
   valueNote: string;
   /** Whether repeat sales exist, so growth can be measured at all. */
   growthAvailable: boolean;
-  /** What the administrative area is called here. "Municipality" is South
-   *  African vocabulary; the UK Price Paid equivalent is a district. */
+  /** What the administrative area is called here. */
   regionLabel: string;
   regionLabelPlural: string;
 }
 
 export const COUNTRIES: Record<CountryCode, CountryMeta> = {
-  ZA: {
-    code: "ZA",
-    name: "South Africa",
-    flag: "🇿🇦",
-    currency: "ZAR",
-    locale: "en-ZA",
-    valueLabel: "Municipal valuation",
-    valueNote:
-      "A mass-appraisal estimate produced for rating, not a sale price. One roll year per municipality.",
-    growthAvailable: false,
-    regionLabel: "Municipality",
-    regionLabelPlural: "Municipalities",
-  },
   GB: {
     code: "GB",
     name: "United Kingdom",
@@ -49,32 +35,53 @@ export const COUNTRIES: Record<CountryCode, CountryMeta> = {
   },
 };
 
+export const DEFAULT_COUNTRY: CountryCode = "GB";
+
 interface CountryState {
   country: CountryCode;
   setCountry: (country: CountryCode) => void;
   meta: () => CountryMeta;
 }
 
+export const PERSIST_KEY = "property-cortex-country";
+// Bumped when South Africa was removed. Without it, anyone who had opened the
+// app before still had {"country":"ZA"} in localStorage, COUNTRIES["ZA"] came
+// back undefined, and every page that reads meta() threw on first paint.
+export const PERSIST_VERSION = 1;
+
+/** Coerce any persisted payload to a country this build still knows about. */
+export function migrateCountryState(persisted: unknown, _version: number): CountryState {
+  const country = (persisted as { country?: string } | null | undefined)?.country;
+  const known = typeof country === "string" && country in COUNTRIES;
+  return { country: known ? (country as CountryCode) : DEFAULT_COUNTRY } as CountryState;
+}
+
 /**
- * The app is scoped to one country at a time, deliberately.
+ * The app is scoped to one country at a time.
  *
- * South Africa's figure is a municipal valuation and the UK's is a sale price —
- * different quantities that must not be mixed in one table, one median, or one
- * accuracy score. Everything downstream reads this rather than guessing.
+ * South Africa was removed in 2026-09; the shape stays because the distinction
+ * it enforced is real. A municipal valuation and a sale price are different
+ * quantities, and the moment a second country returns they must not be mixed in
+ * one table, one median, or one accuracy score.
  */
 export const useCountryStore = create<CountryState>()(
   persist(
     (set, get) => ({
-      country: "ZA",
+      country: DEFAULT_COUNTRY,
       setCountry: (country) => set({ country }),
-      meta: () => COUNTRIES[get().country],
+      meta: () => COUNTRIES[get().country] ?? COUNTRIES[DEFAULT_COUNTRY],
     }),
-    { name: "property-cortex-country" },
+    {
+      name: PERSIST_KEY,
+      version: PERSIST_VERSION,
+      migrate: migrateCountryState,
+      partialize: (state) => ({ country: state.country }) as CountryState,
+    },
   ),
 );
 
-export function formatMoney(value: number, country: CountryCode): string {
-  const meta = COUNTRIES[country];
+export function formatMoney(value: number, country: CountryCode = DEFAULT_COUNTRY): string {
+  const meta = COUNTRIES[country] ?? COUNTRIES[DEFAULT_COUNTRY];
   return new Intl.NumberFormat(meta.locale, {
     style: "currency",
     currency: meta.currency,

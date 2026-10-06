@@ -1,6 +1,6 @@
 apiVersion: v2
 name: property-cortex
-description: South African Property Intelligence Platform
+description: Property intelligence for England and Wales
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
@@ -9,13 +9,13 @@ kubeVersion: ">=1.28.0"
 keywords:
   - property
   - real-estate
-  - south-africa
+  - uk
   - ml
   - analytics
 
-home: https://github.com/anomalyco/property-cortex
+home: https://github.com/CarolienConradie/property-cortex
 sources:
-  - https://github.com/anomalyco/property-cortex
+  - https://github.com/CarolienConradie/property-cortex
 
 maintainers:
   - name: Property Cortex Team

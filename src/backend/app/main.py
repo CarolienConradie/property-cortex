@@ -11,12 +11,6 @@ from app.infrastructure.pipelines.data_quality import DataQualityPipeline
 from app.infrastructure.pipelines.orchestrator import orchestrator
 from app.infrastructure.pipelines.osm_import import OSMImportPipeline
 from app.infrastructure.pipelines.rag_indexing import RAGIndexingPipeline
-from app.infrastructure.pipelines.valuation_roll import (
-    HessequaValuationRollPipeline,
-    MosselBayValuationRollPipeline,
-    OudtshoornValuationRollPipeline,
-    TheewaterskloofValuationRollPipeline,
-)
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from geoalchemy2 import WKBElement
@@ -56,11 +50,6 @@ async def lifespan(app: FastAPI):
     orchestrator.register("analytics_refresh", AnalyticsRefreshPipeline)
     orchestrator.register("data_quality", DataQualityPipeline)
     orchestrator.register("osm_import", OSMImportPipeline)
-
-    orchestrator.register("valuation_roll_oudtshoorn", OudtshoornValuationRollPipeline)
-    orchestrator.register("valuation_roll_mosselbay", MosselBayValuationRollPipeline)
-    orchestrator.register("valuation_roll_hessequa", HessequaValuationRollPipeline)
-    orchestrator.register("valuation_roll_theewaterskloof", TheewaterskloofValuationRollPipeline)
     _ = analytics.conn
     logger.info("DuckDB analytics engine initialized")
 

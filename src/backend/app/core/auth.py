@@ -71,7 +71,13 @@ def decode_refresh_token(token: str) -> dict[str, Any] | None:
         return None
 
 
-def generate_api_key() -> tuple[str, str]:
+def generate_api_key() -> tuple[str, str, str]:
+    """The raw key, its hash, and the prefix stored for display.
+
+    Annotated `tuple[str, str]` while returning three values. Every caller
+    unpacked three correctly, so nothing broke — but the annotation was the
+    only description of what this returns, and it was wrong.
+    """
     key = API_KEY_PREFIX + secrets.token_hex(32)
     key_hash_hashed = hash_token(key)
     prefix = key[:8]

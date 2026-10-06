@@ -23,7 +23,13 @@ export default {
           200: "#e2e8f0",
           300: "#cbd5e1",
           400: "#94a3b8",
-          500: "#64748b",
+          // Lifted from slate-500 (#64748b), which is 3.98:1 on the app's
+          // #0a1022 ground and fails WCAG AA for normal text. axe-core found 14
+          // nodes on the dashboard alone — every tile caption, every table
+          // column header, the roll years and the value ranges — all this one
+          // token. #6e8099 is the smallest step that clears 4.5:1, measured at
+          // 4.69:1, so muted text stays muted.
+          500: "#6e8099",
           600: "#475569",
           700: "#334155",
           800: "#1e293b",

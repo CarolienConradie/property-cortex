@@ -94,3 +94,7 @@ data/raw/osm/*.ndjson
 
 # AI tool configs
 .claude/
+
+# Helm subcharts, fetched by `helm dependency update`. Vendored tarballs are
+# build output, not source; Chart.yaml and Chart.lock pin what gets fetched.
+infra/helm/charts/

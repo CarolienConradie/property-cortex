@@ -5,6 +5,7 @@ import { Shield, Mail, Lock, User, Eye, EyeOff, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { auth } from "@/lib/api";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { errorMessage } from "@/lib/utils";
 
 export default function Register() {
   const navigate = useNavigate();
@@ -39,8 +40,8 @@ export default function Register() {
       setAuth(user, tokens);
       toast.success(`Welcome, ${user.display_name}`);
       navigate("/");
-    } catch (err: any) {
-      toast.error(err.message || "Registration failed");
+    } catch (err: unknown) {
+      toast.error(errorMessage(err, "Registration failed"));
     } finally {
       setLoading(false);
     }

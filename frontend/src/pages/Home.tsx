@@ -13,7 +13,6 @@ interface Coverage {
     min_value: number;
     median_value: number;
     max_value: number;
-    roll_year: number;
   }[];
   property_types: { property_type: string; n: number; median_value: number }[];
   total_properties: number;
@@ -37,9 +36,9 @@ export default function Home() {
     queryFn: () => apiFetch(`/properties/coverage?country=${country}`),
   });
 
-  // One artifact per country. The two targets are different quantities — a
-  // municipal valuation and a sale price — so each is scored on its own data and
-  // a country without a report shows nothing rather than borrowing the other's.
+  // One artifact per country. A country without a report shows nothing rather
+  // than borrowing another's: the target is whatever that country publishes, and
+  // two countries' targets are rarely the same quantity.
   const { data: evaluation } = useQuery<EvaluationSummary>({
     queryKey: ["ml", "evaluation", country],
     queryFn: () => apiFetch(`/ml/evaluation?country=${country}`),
@@ -155,8 +154,10 @@ export default function Home() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-surface-800 text-left text-xs uppercase text-surface-500">
+              {/* No "Roll" column: a roll year is the vintage of a South
+                  African municipal valuation roll, and Price Paid has no
+                  equivalent — the column rendered empty for every UK row. */}
               <th className="pb-2">{countryMeta.regionLabel}</th>
-              <th className="pb-2 text-right">Roll</th>
               <th className="pb-2 text-right">Properties</th>
               <th className="pb-2 text-right">Median</th>
               <th className="pb-2 text-right">Range</th>
@@ -166,7 +167,6 @@ export default function Home() {
             {coverage?.municipalities.map((m) => (
               <tr key={m.municipality} className="border-b border-surface-800/50 last:border-0">
                 <td className="py-2 capitalize text-surface-200">{m.municipality}</td>
-                <td className="py-2 text-right font-mono text-surface-500">{m.roll_year}</td>
                 <td className="py-2 text-right font-mono text-surface-300">
                   {m.properties.toLocaleString()}
                 </td>
@@ -181,10 +181,9 @@ export default function Home() {
           </tbody>
         </table>
         <p className="mt-3 text-xs text-surface-500">
-          {country === "ZA"
-            ? "Cape Town publishes no open market-value layer and George withdrew its service, so neither appears here."
-            : "A selection of English districts, chosen for spread across price and geography rather than for completeness."}{" "}
-          Adding a {countryMeta.regionLabel.toLowerCase()} is a config entry, not new code.
+          A selection of English districts, chosen for spread across price and geography
+          rather than for completeness. Adding a {countryMeta.regionLabel.toLowerCase()} is
+          a config entry, not new code.
         </p>
       </section>
 

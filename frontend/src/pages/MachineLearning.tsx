@@ -66,9 +66,8 @@ export default function MachineLearning() {
           <div>
             <p className="font-semibold text-white">No model has been evaluated for {meta.name}</p>
             <p className="mt-1 text-sm text-surface-400">
-              Each country is scored on its own data — a municipal valuation and a sale price are
-              different quantities, so one country&rsquo;s accuracy says nothing about the
-              other&rsquo;s. Generate this one with{" "}
+              Each country is scored on its own data, because what a country publishes as a
+              property value is rarely the same quantity twice. Generate this one with{" "}
               <code className="rounded bg-surface-800 px-1 py-0.5 text-xs">
                 python scripts/generate_evaluation_report.py --country {country}
               </code>

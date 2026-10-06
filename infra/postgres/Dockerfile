@@ -1,13 +1,27 @@
-FROM postgis/postgis:16-3.4
+# postgres:16-bookworm, not postgis/postgis:16-3.4.
+#
+# Every published postgis image for PG16 and PG17 is built FROM a *bullseye*
+# postgres image, and PGDG has retired bullseye:
+#
+#   Err:5 http://apt.postgresql.org/pub/repos/apt bullseye-pgdg Release
+#     404  Not Found
+#   E: The repository '... bullseye-pgdg Release' does not have a Release file.
+#
+# Debian's own bullseye repositories still resolve, so the earlier
+# Acquire::Check-Valid-Until workaround was addressing a different problem and
+# no longer helps: the package this image needs lives in PGDG, which no longer
+# publishes for this suite. PGDG does publish for bookworm and trixie.
+#
+# Building from the official postgres bookworm image and installing PostGIS and
+# pgvector from PGDG ourselves costs one apt layer and puts the base on a suite
+# that is still maintained. Revisit if docker-postgis ever publishes bookworm.
+FROM postgres:16-bookworm
 
-# Acquire::Check-Valid-Until=false because this image is Debian bullseye, which
-# is archived: its security Release file expired on 2026-09-08 and apt then
-# refuses the repository outright, so the build below fails without it. Every
-# PG16 postgis tag is bullseye or alpine, so there is no newer base to move to
-# yet — revisit when postgis publishes a bookworm-based PG16 image.
 RUN set -eux \
-    && apt-get -o Acquire::Check-Valid-Until=false update \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
+        postgresql-16-postgis-3 \
+        postgresql-16-postgis-3-scripts \
         postgresql-16-pgvector \
     && rm -rf /var/lib/apt/lists/*
 

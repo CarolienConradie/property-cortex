@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   postgres:
     build:
@@ -42,6 +40,11 @@ services:
       DATABASE_URL: postgresql+psycopg://property_cortex:property_cortex@postgres:5432/property_cortex
       REDIS_URL: redis://redis:6379/0
       ENVIRONMENT: development
+      # Taken from the host, never defaulted here. Without it the app fell back
+      # to the literal "change-me-in-production" that ships in config.py, and
+      # every token this stack issued was signed with a key published in this
+      # repository.
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env before starting the stack}
     depends_on:
       postgres:
         condition: service_healthy
@@ -49,7 +52,11 @@ services:
         condition: service_healthy
     volumes:
       - ./src/backend:/app
-      - ./data:/data
+      # /app/data, not /data. WORKDIR is /app and every path in the application
+      # is relative to it — MODEL_PATH is Path("data/models/..."), so mounting
+      # at /data left the fitted model and the evaluation reports invisible and
+      # the valuation endpoint answering 503.
+      - ./data:/app/data
 
   frontend:
     build:

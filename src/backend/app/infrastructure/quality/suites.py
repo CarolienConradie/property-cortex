@@ -7,8 +7,17 @@ def suite_property_data(validator: Validator) -> Validator:
     validator.expect_column_values_to_not_be_null("property_type")
     validator.expect_column_values_to_not_be_null("latitude")
     validator.expect_column_values_to_not_be_null("longitude")
-    validator.expect_column_values_to_be_between("latitude", min_value=-34.99, max_value=-22.0)
-    validator.expect_column_values_to_be_between("longitude", min_value=16.0, max_value=33.99)
+    # England and Wales. These were South African bounds (-34.99..-22.0 and
+    # 16.0..33.99) and were never updated when the UK data arrived, so this
+    # expectation would have failed on all 15.7m UK properties — a suite that
+    # cannot pass is the same as no suite. It went unnoticed because nothing in
+    # CI ran it.
+    #
+    # Observed extent of the loaded data, with a small margin:
+    #   latitude   49.8952 .. 55.7974   (Isles of Scilly to the Scottish border)
+    #   longitude  -6.3527 ..  1.7587   (Pembrokeshire to the Norfolk coast)
+    validator.expect_column_values_to_be_between("latitude", min_value=49.5, max_value=56.0)
+    validator.expect_column_values_to_be_between("longitude", min_value=-6.5, max_value=2.0)
     validator.expect_column_values_to_be_in_set(
         "property_type",
         [
@@ -59,8 +68,17 @@ def suite_osm_data(validator: Validator) -> Validator:
     validator.expect_column_values_to_not_be_null("amenity_type")
     validator.expect_column_values_to_not_be_null("latitude")
     validator.expect_column_values_to_not_be_null("longitude")
-    validator.expect_column_values_to_be_between("latitude", min_value=-34.99, max_value=-22.0)
-    validator.expect_column_values_to_be_between("longitude", min_value=16.0, max_value=33.99)
+    # England and Wales. These were South African bounds (-34.99..-22.0 and
+    # 16.0..33.99) and were never updated when the UK data arrived, so this
+    # expectation would have failed on all 15.7m UK properties — a suite that
+    # cannot pass is the same as no suite. It went unnoticed because nothing in
+    # CI ran it.
+    #
+    # Observed extent of the loaded data, with a small margin:
+    #   latitude   49.8952 .. 55.7974   (Isles of Scilly to the Scottish border)
+    #   longitude  -6.3527 ..  1.7587   (Pembrokeshire to the Norfolk coast)
+    validator.expect_column_values_to_be_between("latitude", min_value=49.5, max_value=56.0)
+    validator.expect_column_values_to_be_between("longitude", min_value=-6.5, max_value=2.0)
     return validator
 
 

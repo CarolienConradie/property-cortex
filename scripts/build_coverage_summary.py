@@ -39,9 +39,10 @@ LATEST = """
     CREATE TEMP TABLE latest_valuation ON COMMIT DROP AS
     SELECT DISTINCT ON (v.property_id)
         v.property_id, v.market_value, v.source, v.category, v.roll_year,
-        CASE WHEN v.source LIKE 'valuation_roll_%'
-             THEN replace(v.source, 'valuation_roll_', '')
-             ELSE lower(v.category) END AS region
+        -- UK rows all share one source (a Price Paid vintage) and carry their
+        -- district in `category`. This used to branch on a South African source
+        -- prefix as well; that branch has nothing left to match.
+        lower(v.category) AS region
     FROM property_valuations v
     ORDER BY v.property_id, v.valuation_date DESC
 """

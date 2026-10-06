@@ -3,7 +3,12 @@
 .gitignore
 *.md
 *.txt
-!values.yaml
+# No "!values.yaml" here. Helm's .helmignore does not support gitignore-style
+# negation, and that one line made helm exclude everything else in the chart —
+# Chart.yaml included — so the chart could not be loaded at all:
+#   [ERROR] : unable to load chart
+#       Chart.yaml file is missing
+# It was never needed either: nothing above excludes values.yaml.
 *.bak
 *.tmp
 *.swp

@@ -72,3 +72,17 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
   }
   return response.json();
 }
+
+/**
+ * The message from a thrown value, whatever was actually thrown.
+ *
+ * Four handlers typed their error `any` purely to reach `.message`, which is
+ * the one place `any` had survived in this codebase. `unknown` is what a catch
+ * clause really binds, and narrowing it here keeps that honest without every
+ * call site repeating the check.
+ */
+export function errorMessage(error: unknown, fallback = "Something went wrong"): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === "string" && error) return error;
+  return fallback;
+}

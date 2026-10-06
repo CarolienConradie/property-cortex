@@ -31,20 +31,22 @@ logger = logging.getLogger(__name__)
 # actual sale price. Their accuracy numbers are not comparable like for like,
 # which is why evaluation is always scoped to one country at a time.
 COUNTRY_SOURCES = {
-    "ZA": "valuation_roll_%",
     "GB": "land_registry_%",
 }
 
-# Which column identifies the region that cross-region CV holds out. South
-# African rows carry one source per municipality, so the source names the region;
-# UK rows all share one source (a Price Paid vintage) and carry the district in
-# `category` instead. Getting this wrong collapses every UK row into a single
-# region and silently makes cross-region CV impossible.
+# Which column identifies the region that cross-region CV holds out. UK rows all
+# share one source (a Price Paid vintage) and carry the district in `category`
+# instead, so the region cannot be read off the source here. Getting this wrong
+# collapses every UK row into a single region and silently makes cross-region CV
+# impossible.
+#
+# Kept as a per-country map although only one country is left. The mapping is
+# the thing that varies between countries, and a second country's provenance
+# will not look like Price Paid's either.
 COUNTRY_REGION_SQL = {
-    "ZA": "replace(v.source, 'valuation_roll_', '')",
     "GB": "lower(v.category)",
 }
-DEFAULT_COUNTRY = "ZA"
+DEFAULT_COUNTRY = "GB"
 
 TRAINING_QUERY_TEMPLATE = """
     SELECT
@@ -86,6 +88,7 @@ TRAINING_QUERY_TEMPLATE = """
         pa.new_build
     FROM properties p
     INNER JOIN property_valuations v ON v.property_id = p.id
+    {sample_join}
     -- LEFT so the model still trains if amenity features have not been built.
     LEFT JOIN property_amenity_features af ON af.property_id = p.id
     LEFT JOIN property_environment_features ef ON ef.property_id = p.id
@@ -98,6 +101,60 @@ TRAINING_QUERY_TEMPLATE = """
       {region_filter}
       {since_filter}
     ORDER BY p.id
+"""
+
+# Draw the sample in the database, on the narrowest possible rows.
+#
+# The sample used to be taken in pandas, which meant `read_sql` first fetched
+# every eligible row. For the UK that is 29.6m sales across ~35 columns, sorted
+# by property id server-side, to keep 2m of them — and on a developer machine it
+# does not complete:
+#
+#     psycopg.errors.DiskFull: could not write to file
+#     "base/pgsql_tmp/pgsql_tmp4341.2": No space left on device
+#
+# This CTE ranks the same strata over three narrow columns instead of the full
+# row, so the sort Postgres has to spill is a uuid and two keys rather than every
+# feature. The wide query then joins to the 2m surviving ids.
+#
+# The arithmetic matches what the pandas sampler did: proportional within each
+# region and year, and never fewer than one row per stratum, so a thin district
+# cannot vanish and leave cross-region CV with nothing to hold out. Ordering by
+# md5(id || seed) makes the draw deterministic in the seed without a sort key
+# that depends on the order rows happen to arrive in.
+SAMPLE_CTE_TEMPLATE = """
+    WITH eligible AS (
+        SELECT v.id AS valuation_id,
+               {region_sql} AS region,
+               EXTRACT(YEAR FROM v.valuation_date) AS yr
+        FROM properties p
+        INNER JOIN property_valuations v ON v.property_id = p.id
+        WHERE p.country_code = :country
+          AND v.source LIKE :source_pattern
+          AND v.market_value > 0
+          AND p.h3_8 IS NOT NULL
+          {region_filter}
+          {since_filter}
+    ),
+    ranked AS (
+        SELECT valuation_id,
+               row_number() OVER (
+                   PARTITION BY region, yr
+                   ORDER BY md5(CAST(valuation_id AS text) || CAST(:sample_seed AS text))
+               ) AS rn,
+               count(*) OVER (PARTITION BY region, yr) AS stratum_n,
+               count(*) OVER () AS total_n
+        FROM eligible
+    )
+    SELECT valuation_id
+    FROM ranked
+    WHERE rn <= GREATEST(
+        1,
+        ROUND(
+            CAST(stratum_n AS numeric)
+            * LEAST(1, CAST(:max_rows AS numeric) / CAST(total_n AS numeric))
+        )
+    )
 """
 
 # Price Paid's own description of each sale: detached, semi-detached, terraced or
@@ -327,37 +384,6 @@ def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _stratified_sample(df: pd.DataFrame, max_rows: int, seed: int) -> pd.DataFrame:
-    """
-    Sample down proportionally within each region and year.
-
-    Stratified rather than uniform so that a small district does not vanish and
-    a large one does not come to define the model — cross-region CV needs every
-    region still represented, and the time feature needs every year.
-    """
-    strata = ["municipality"]
-    if "valuation_date" in df:
-        strata.append(pd.to_datetime(df["valuation_date"]).dt.year.rename("_year"))
-    fraction = max_rows / len(df)
-    rng = np.random.default_rng(seed)
-    # Index selection rather than groupby.apply: apply on the grouping columns is
-    # deprecated, and this makes the "at least one row per stratum" rule — which
-    # keeps a thin region from vanishing entirely — explicit.
-    keep = [
-        rng.choice(idx, size=min(max(1, round(len(idx) * fraction)), len(idx)), replace=False)
-        for idx in df.groupby(strata, observed=True).indices.values()
-    ]
-    sampled = df.iloc[np.concatenate(keep)].reset_index(drop=True)
-    logger.info(
-        "sampled %d of %d rows (%.1f%%) across %d strata",
-        len(sampled),
-        len(df),
-        100 * len(sampled) / len(df),
-        len(keep),
-    )
-    return sampled
-
-
 def load_evaluation_frame(
     db: Session,
     country: str = DEFAULT_COUNTRY,
@@ -391,14 +417,24 @@ def load_evaluation_frame(
         # model for that job is trained on the same window.
         since_filter = "AND v.valuation_date >= :since"
         params["since"] = since
+    sample_join = ""
+    if max_rows is not None:
+        sample_cte = SAMPLE_CTE_TEMPLATE.format(
+            region_sql=region_sql, region_filter=region_filter, since_filter=since_filter
+        )
+        sample_join = f"INNER JOIN ({sample_cte}) sampled ON sampled.valuation_id = v.id"
+        params["max_rows"] = max_rows
+        params["sample_seed"] = str(seed)
+
     query = text(
         TRAINING_QUERY_TEMPLATE.format(
-            region_sql=region_sql, region_filter=region_filter, since_filter=since_filter
+            region_sql=region_sql,
+            region_filter=region_filter,
+            since_filter=since_filter,
+            sample_join=sample_join,
         )
     )
     df = pd.read_sql(query, db.bind, params=params)
-    if max_rows is not None and len(df) > max_rows:
-        df = _stratified_sample(df, max_rows, seed)
     if df.empty:
         raise ValueError(
             f"No eligible rows for country '{country}'. Run that country's ingest first."

@@ -1,7 +1,7 @@
 import { useState, useEffect, type Ref } from "react";
 import { Clock, Menu } from "lucide-react";
-import CountrySwitcher from "@/components/layout/CountrySwitcher";
 import { useAppStore } from "@/stores/useAppStore";
+import { useCountryStore } from "@/stores/useCountryStore";
 
 interface TopBarProps {
   /** The layout returns focus here when the navigation drawer closes. */
@@ -16,6 +16,7 @@ interface TopBarProps {
 // an empty list, so they were removed rather than left as decoration.
 export default function TopBar({ menuButtonRef }: TopBarProps) {
   const [time, setTime] = useState(new Date());
+  const meta = useCountryStore((s) => s.meta());
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
   const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
 
@@ -40,16 +41,21 @@ export default function TopBar({ menuButtonRef }: TopBarProps) {
         </button>
       </div>
       <div className="flex items-center gap-3 shrink-0">
-        <CountrySwitcher />
+        {/* What the money on every page actually is. This was the second half
+            of a country switcher; the switcher went when South Africa did, but
+            the label stayed — "sale price" and "municipal valuation" are
+            different quantities and the reader should never have to guess. */}
+        <span className="text-[11px] text-surface-400" title={meta.valueNote}>
+          {meta.valueLabel}
+        </span>
         {/* Below `sm` the clock is dropped: on the narrowest phones it does not
-            fit beside the menu button and country switcher, and it is not
-            something anyone acts on. */}
+            fit beside the menu button, and it is not something anyone acts on. */}
         <div className="hidden sm:flex items-center gap-3">
           <div className="h-6 w-px bg-surface-700" />
           <div className="flex items-center gap-2 text-xs text-surface-500">
             <Clock className="w-3.5 h-3.5" />
             <span className="font-mono">
-              {time.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}
+              {time.toLocaleTimeString(meta.locale, { hour: "2-digit", minute: "2-digit" })}
             </span>
           </div>
         </div>

@@ -181,3 +181,82 @@ def test_coverage_reads_the_summary_scoped_to_one_country(client, db_session):
     assert body["property_types"] == [
         {"property_type": "house", "n": 50000, "median_value": 700000.0}
     ]
+
+
+def _statements(db_session, call):
+    """Every SQL statement `call()` emits, captured off the live connection."""
+    from sqlalchemy import event
+
+    seen: list[str] = []
+    conn = db_session.connection()
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        seen.append(statement)
+
+    event.listen(conn, "before_cursor_execute", record)
+    try:
+        call()
+    finally:
+        event.remove(conn, "before_cursor_execute", record)
+    return seen
+
+
+def test_search_total_does_not_join_the_lateral_without_a_price_filter(client, db_session):
+    """
+    The row count used to wrap the whole statement, LATERAL included, so Postgres
+    ran the correlated subquery once per property purely to produce `total`:
+
+        Aggregate (actual time=171999.794..171999.796)
+          -> Limit (actual time=0.008..0.008 rows=1 loops=15797742)
+        Execution Time: 171999.909 ms
+
+    Counting the properties directly took the same query to 435ms. Nothing about
+    the result changes, so this guards the plan rather than the number.
+    """
+    _property(db_session, sg_code="CNT-1", value="500000", bedrooms=2, lon="19.1", lat="-34.1")
+
+    statements = _statements(
+        db_session, lambda: client.get("/api/v1/properties/search?page_size=5")
+    )
+    counts = [s for s in statements if "count(" in s.lower()]
+    assert counts, "expected the endpoint to issue a count"
+    for statement in counts:
+        assert "LATERAL" not in statement.upper(), (
+            "the row count is dragging the LATERAL across every property again:\n" + statement
+        )
+
+
+def test_search_total_still_honours_a_price_filter(client, db_session):
+    """
+    The count may only skip the LATERAL when nothing filters on the joined value.
+    With a price bound it has to keep it, or `total` would count rows the results
+    exclude.
+    """
+    _property(db_session, sg_code="CNT-LOW", value="400000", bedrooms=2, lon="19.2", lat="-34.2")
+    _property(db_session, sg_code="CNT-HIGH", value="8000000", bedrooms=5, lon="19.3", lat="-34.3")
+
+    body = client.get("/api/v1/properties/search?max_price=1000000").json()
+    assert body["total"] == len(body["results"]) == 1
+    assert body["results"][0]["sg_code_21"] == "CNT-LOW"
+
+
+def test_search_total_counts_every_matching_property(client, db_session):
+    """`total` must still describe the filtered set, not the whole table."""
+    for i in range(3):
+        _property(
+            db_session,
+            sg_code=f"CNT-ZA-{i}",
+            value="750000",
+            bedrooms=3,
+            lon=f"19.{60 + i}",
+            lat=f"-34.{60 + i}",
+        )
+
+    everything = client.get("/api/v1/properties/search?page_size=1").json()
+    za = client.get("/api/v1/properties/search?country=ZA&page_size=1").json()
+    gb = client.get("/api/v1/properties/search?country=GB&page_size=1").json()
+
+    assert everything["total"] >= 3
+    assert za["total"] >= 3
+    assert gb["total"] == 0
+    assert za["total"] + gb["total"] == everything["total"]

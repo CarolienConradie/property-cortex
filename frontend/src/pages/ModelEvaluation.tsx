@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { crossTownSummary, crossTownVerdict } from "@/lib/evaluationCopy";
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -198,7 +199,7 @@ export default function ModelEvaluation() {
           ? "Still wrong — the split is the larger leak"
           : r.strategy === "spatial_block"
             ? "Honest: performance in an unseen neighbourhood"
-            : "Worse than predicting the mean",
+            : crossTownVerdict(r.r2),
       bad: r.strategy === "random_kfold",
     })),
   ].filter(Boolean) as {
@@ -339,8 +340,7 @@ export default function ModelEvaluation() {
           ))}
         </div>
         <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          Cross-town R² of {crossTown.toFixed(2)} means a model trained on one town does{" "}
-          <em>worse than guessing the mean</em> in the other.
+          {crossTownSummary(crossTown)}
         </p>
       </section>
 
@@ -521,7 +521,7 @@ export default function ModelEvaluation() {
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs uppercase text-slate-400 dark:border-slate-800">
                 <th className="pb-2">Split</th>
-                <th className="pb-2 text-right">Erf + lat/lon</th>
+                <th className="pb-2 text-right">Plot + lat/lon</th>
                 <th className="pb-2 text-right">+ amenities</th>
                 <th className="pb-2 text-right">Amenities, no lat/lon</th>
               </tr>

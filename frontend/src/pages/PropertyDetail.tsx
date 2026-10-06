@@ -40,7 +40,7 @@ export default function PropertyDetail() {
     ? [
         property.bedrooms != null ? `${property.bedrooms} bed` : null,
         property.bathrooms != null ? `${property.bathrooms} bath` : null,
-        property.erf_size_sq_m ? `Erf ${property.erf_size_sq_m.toFixed(0)} m²` : null,
+        property.erf_size_sq_m ? `Plot ${property.erf_size_sq_m.toFixed(0)} m²` : null,
         property.floor_area_sq_m ? `${property.floor_area_sq_m.toFixed(0)} m² floor` : null,
         property.parking != null ? `${property.parking} parking` : null,
         property.year_built ? `Built ${property.year_built}` : null,

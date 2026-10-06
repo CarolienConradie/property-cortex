@@ -30,6 +30,9 @@ from ..evaluation.features import NeighbourhoodPriceEncoder
 from ..evaluation.harness import (
     AMENITY_FEATURES,
     CATEGORICAL_FEATURES,
+    COUNTRY_REGION_SQL,
+    COUNTRY_SOURCES,
+    DEFAULT_COUNTRY,
     ENVIRONMENT_FEATURES,
     NUMERIC_FEATURES,
     _design_matrix,
@@ -42,12 +45,25 @@ logger = logging.getLogger(__name__)
 
 MODEL_PATH = Path("data/models/valuation_serving.joblib")
 
+
+class CountryMismatchError(RuntimeError):
+    """Raised when a fitted model is asked to value another country's property."""
+
+
 # Interval bounds, matching the quantiles reported in the evaluation harness.
 LOWER_QUANTILE = 0.1
 UPPER_QUANTILE = 0.9
 
-SINGLE_PROPERTY_QUERY = text(
-    """
+# One property, shaped exactly like a row of the training frame.
+#
+# This used to end `AND v.source LIKE 'valuation_roll_%'`, South Africa's
+# provenance prefix, hardcoded. UK rows carry `land_registry_complete`, so the
+# query matched none of the 15.7m of them and every UK property answered 404
+# while a trained UK model sat unused. The source pattern and the region
+# expression now come from the same per-country maps the training query uses,
+# so serving and training cannot disagree about what a country's data looks
+# like.
+SINGLE_PROPERTY_QUERY_TEMPLATE = """
     SELECT
         p.id AS property_id,
         p.sg_code_21,
@@ -56,12 +72,13 @@ SINGLE_PROPERTY_QUERY = text(
         p.latitude,
         p.longitude,
         p.h3_8,
+        p.h3_9,
         p.location_accuracy,
         p.country_code,
         v.category,
         v.market_value,
         v.valuation_date,
-        replace(v.source, 'valuation_roll_', '') AS municipality,
+        {region_sql} AS municipality,
         af.dist_education_m,
         af.dist_health_m,
         af.dist_retail_m,
@@ -81,18 +98,26 @@ SINGLE_PROPERTY_QUERY = text(
         bf.building_count,
         bf.building_footprint_m2,
         bf.largest_building_m2,
-        bf.footprint_ratio
+        bf.footprint_ratio,
+        pa.build_form,
+        pa.tenure,
+        pa.new_build
     FROM properties p
     INNER JOIN property_valuations v ON v.property_id = p.id
     LEFT JOIN property_amenity_features af ON af.property_id = p.id
     LEFT JOIN property_environment_features ef ON ef.property_id = p.id
     LEFT JOIN property_building_features bf ON bf.property_id = p.id
+    -- Build form, tenure and new-build status are part of the UK design matrix,
+    -- so a served row has to offer the same columns the fitted model expects.
+    LEFT JOIN price_paid_attributes pa ON pa.valuation_id = v.id
     WHERE p.id = :property_id
-      AND v.source LIKE 'valuation_roll_%'
+      AND v.source LIKE :source_pattern
+      AND v.market_value > 0
     ORDER BY v.valuation_date DESC
     LIMIT 1
-    """
-)
+"""
+
+COUNTRY_OF_PROPERTY = text("SELECT country_code FROM properties WHERE id = :property_id")
 
 
 @dataclass
@@ -108,11 +133,20 @@ class ValuationModel:
     amenity_medians: dict[str, float] = field(default_factory=dict)
     trained_at: str | None = None
     n_training_rows: int = 0
+    # Which country's data this was fitted on. A model fitted on one country's
+    # prices will happily score another's and return a confident number in the
+    # wrong currency and the wrong price regime — see `explain`.
+    country: str | None = None
 
     # ------------------------------------------------------------------ train
 
     @classmethod
-    def fit(cls, df: pd.DataFrame, honest_metrics: dict[str, float] | None = None):
+    def fit(
+        cls,
+        df: pd.DataFrame,
+        honest_metrics: dict[str, float] | None = None,
+        country: str | None = None,
+    ):
         import lightgbm as lgb
 
         y = df["log_value"].to_numpy()
@@ -154,6 +188,7 @@ class ValuationModel:
             honest_metrics=honest_metrics or {},
             trained_at=datetime.now(UTC).isoformat(),
             n_training_rows=len(df),
+            country=country,
         )
 
     def save(self, path: Path = MODEL_PATH) -> Path:
@@ -203,6 +238,37 @@ class ValuationModel:
         explanation would partly be the property explaining itself.
         """
         import shap
+
+        # A model fitted on one country must never price another's property. It
+        # does not fail when asked to: it returns a number. Serving the South
+        # African model a UK sale produced a predicted value of 47,744 against a
+        # recorded price of 191,000, with a point estimate below its own lower
+        # bound — a wrong answer delivered with an interval around it, which is
+        # worse than the 404 it replaced.
+        # A model with no recorded country is refused too, rather than trusted.
+        # Every model fitted before this field existed was a South African one,
+        # and the artifact is rebuilt by a script and never committed, so
+        # requiring it to say what it was fitted on costs a retrain and buys the
+        # guarantee.
+        row_country = row.get("country_code")
+        if row_country and row_country != self.country:
+            fitted_on = self.country or "an unrecorded country"
+            raise CountryMismatchError(
+                f"This model was fitted on {fitted_on} and cannot value a "
+                f"{row_country} property. Train one with: PYTHONPATH=src/backend "
+                f"python scripts/train_valuation_model.py --country {row_country}"
+            )
+
+        if self.encoder is None or self.median_model is None:
+            # A ValuationModel() with no fitted estimator is a legitimate object
+            # — joblib builds one before filling it in — but asking it to
+            # predict used to raise AttributeError on None deep inside the
+            # neighbourhood encoder, which says nothing about what went wrong.
+            raise CountryMismatchError(
+                "This model has not been fitted. Train one with: "
+                "PYTHONPATH=src/backend python scripts/train_valuation_model.py "
+                f"--country {row.get('country_code') or DEFAULT_COUNTRY}"
+            )
 
         df = self._row_frame(row)
         # bool() around the whole expression: `and` returns the second operand,
@@ -283,8 +349,27 @@ def _readable(value: Any) -> Any:
     return str(value)
 
 
-def load_property_row(db: Session, property_id) -> pd.Series | None:
-    df = pd.read_sql(SINGLE_PROPERTY_QUERY, db.bind, params={"property_id": str(property_id)})
+def load_property_row(db: Session, property_id, country: str | None = None) -> pd.Series | None:
+    """
+    The one property, or None when nothing priced it.
+
+    `country` is read off the property itself unless given, because the caller
+    is an HTTP handler holding only an id — and the provenance prefix that says
+    which valuations are real differs per country.
+    """
+    if country is None:
+        country = db.execute(COUNTRY_OF_PROPERTY, {"property_id": str(property_id)}).scalar()
+    if country not in COUNTRY_SOURCES:
+        # Either the property does not exist, or it belongs to a country this
+        # build no longer models. Both are "nothing to serve" rather than errors.
+        return None
+
+    query = text(SINGLE_PROPERTY_QUERY_TEMPLATE.format(region_sql=COUNTRY_REGION_SQL[country]))
+    df = pd.read_sql(
+        query,
+        db.bind,
+        params={"property_id": str(property_id), "source_pattern": COUNTRY_SOURCES[country]},
+    )
     if df.empty:
         return None
     df["market_value"] = df["market_value"].astype(float)
@@ -292,14 +377,20 @@ def load_property_row(db: Session, property_id) -> pd.Series | None:
     return df.iloc[0]
 
 
-def train_and_save(db: Session, honest_metrics: dict[str, float] | None = None) -> ValuationModel:
-    df = load_evaluation_frame(db)
-    model = ValuationModel.fit(df, honest_metrics=honest_metrics)
+def train_and_save(
+    db: Session,
+    honest_metrics: dict[str, float] | None = None,
+    country: str = DEFAULT_COUNTRY,
+) -> ValuationModel:
+    df = load_evaluation_frame(db, country=country)
+    model = ValuationModel.fit(df, honest_metrics=honest_metrics, country=country)
     model.save()
     return model
 
 
 __all__ = [
+    "COUNTRY_SOURCES",
+    "CountryMismatchError",
     "MODEL_PATH",
     "NUMERIC_FEATURES",
     "ValuationModel",

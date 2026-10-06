@@ -40,6 +40,16 @@ export default function Layout() {
 
   return (
     <div className="flex h-screen overflow-hidden">
+      {/* Every page put the sidebar ahead of its content in the tab order, so
+          reaching the page meant tabbing past the whole navigation each time.
+          Visible only when focused, which is the point: it is for keyboard and
+          screen-reader users and invisible to everyone else. */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-brand-600 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:outline-none focus:ring-2 focus:ring-brand-300"
+      >
+        Skip to main content
+      </a>
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-30 bg-surface-950/70 backdrop-blur-sm md:hidden"
@@ -50,7 +60,7 @@ export default function Layout() {
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <TopBar menuButtonRef={menuButton} />
-        <main className="flex-1 overflow-y-auto p-4 md:p-6">
+        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto p-4 md:p-6">
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>

@@ -10,7 +10,12 @@ repos:
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
+      # Helm templates are Go templates that happen to end in .yaml; `{{ ... }}`
+      # is not valid YAML until Helm renders it, so this hook cannot parse them
+      # and failed every commit that touched the chart. `helm lint` is the tool
+      # that checks these, which is what CI should run.
       - id: check-yaml
+        exclude: ^infra/helm/templates/
       - id: check-toml
       - id: check-added-large-files
       - id: check-json

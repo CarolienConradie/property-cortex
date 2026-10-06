@@ -1,0 +1,9 @@
+dependencies:
+- name: postgresql
+  repository: https://charts.bitnami.com/bitnami
+  version: 15.5.38
+- name: redis
+  repository: https://charts.bitnami.com/bitnami
+  version: 19.6.4
+digest: sha256:8686ede548248c6193df92fbf75b8d7e36f41ff9d8603a2e037fc00b1931e21f
+generated: "2026-10-03T12:02:35.700407+02:00"

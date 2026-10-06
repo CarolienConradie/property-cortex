@@ -5,6 +5,7 @@ import { Shield, Mail, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { auth } from "@/lib/api";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { errorMessage } from "@/lib/utils";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -29,8 +30,8 @@ export default function Login() {
       setAuth(user, tokens);
       toast.success(`Welcome back, ${user.display_name}`);
       navigate("/");
-    } catch (err: any) {
-      toast.error(err.message || "Login failed");
+    } catch (err: unknown) {
+      toast.error(errorMessage(err, "Login failed"));
     } finally {
       setLoading(false);
     }

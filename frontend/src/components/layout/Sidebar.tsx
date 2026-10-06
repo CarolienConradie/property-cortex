@@ -89,7 +89,10 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
             <Shield className="w-4 h-4 text-white" />
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="text-sm font-semibold text-white">Property Cortex</h1>
+            {/* Not an h1: this is the product name in the chrome, and every
+                page already has its own h1. Two of them on a page leaves a
+                screen reader with no single answer to "what is this page". */}
+            <span className="text-sm font-semibold text-white">Property Cortex</span>
             <p className="text-[10px] text-surface-400 font-mono">v0.1.0 · Intelligence</p>
           </div>
           <button

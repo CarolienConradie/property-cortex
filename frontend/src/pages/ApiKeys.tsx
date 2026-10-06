@@ -13,6 +13,7 @@ import {
 import toast from "react-hot-toast";
 import { auth } from "@/lib/api";
 import type { ApiKey, ApiKeyCreated } from "@/types/auth";
+import { errorMessage } from "@/lib/utils";
 
 export default function ApiKeys() {
   const queryClient = useQueryClient();
@@ -32,7 +33,7 @@ export default function ApiKeys() {
       setNewKeyName("");
       queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err: unknown) => toast.error(errorMessage(err)),
   });
 
   const deleteMutation = useMutation({
@@ -41,7 +42,7 @@ export default function ApiKeys() {
       queryClient.invalidateQueries({ queryKey: ["api-keys"] });
       toast.success("API key deleted");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err: unknown) => toast.error(errorMessage(err)),
   });
 
   const copyToClipboard = async (text: string) => {

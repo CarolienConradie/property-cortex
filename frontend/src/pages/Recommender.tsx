@@ -180,9 +180,8 @@ export default function Recommender() {
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
         <p className="text-xs text-surface-300">
           <strong className="text-white">These are not properties for sale.</strong>{" "}
-          {country === "ZA"
-            ? "A municipal valuation roll lists every property in the municipality, whether or not the owner wants to sell."
-            : "Price Paid records sales that have already completed — the house was bought by someone else, on that date."}{" "}
+          Price Paid records sales that have already completed — the house was bought by
+          someone else, on that date.{" "}
           No for-sale feed is connected. Use this to work out{" "}
           <em>what kind of property, in what sort of spot, at what price</em> is good value
           for what you care about — then take that brief to a listings site.
@@ -459,8 +458,7 @@ export default function Recommender() {
         <p className="mt-1 text-xs text-surface-400">
           Paste the postcode and asking price from any listing. This scores it against what
           comparable properties on that street <em>actually sold for</em>, adjusted to today
-          using growth measured from repeat sales. UK only — South African rolls carry
-          valuations, not transactions, so there is nothing to compare an asking price with.
+          using growth measured from repeat sales.
         </p>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-[9rem_9rem_1fr_auto]">

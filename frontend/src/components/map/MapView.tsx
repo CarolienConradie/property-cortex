@@ -5,44 +5,17 @@ import { GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
 import { Map, NavigationControl } from "react-map-gl/maplibre";
 import type { PickingInfo, ViewStateChangeParameters } from "@deck.gl/core";
-import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { amenityRgb } from "@/lib/amenities";
+import { COUNTRY_VIEWS, DEFAULT_VIEW, MAP_STYLE } from "@/lib/basemap";
 
-export const MAP_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    carto: {
-      type: "raster" as const,
-      tiles: [
-        "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
-        "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
-      ],
-      tileSize: 256,
-      attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
-    },
-  },
-  layers: [
-    {
-      id: "carto",
-      type: "raster" as const,
-      source: "carto",
-    },
-  ],
-};
-
-// One opening view per country, wide enough to hold every region we carry.
-// A single hardcoded view left the UK looking empty: the map opened over the
-// Western Cape and no British property was ever in frame.
-export const COUNTRY_VIEWS: Record<string, { longitude: number; latitude: number; zoom: number }> = {
-  // Between Theewaterskloof and Mossel Bay, spanning all four municipalities.
-  ZA: { longitude: 20.6, latitude: -33.9, zoom: 7.0 },
-  // Wide enough for Cornwall in the south-west up to Hull and Blackpool.
-  GB: { longitude: -2.6, latitude: 52.4, zoom: 5.6 },
-};
+// The two countries Price Paid covers. Module scope, not inside the component:
+// rebuilt per render it changed identity every time, which is what the
+// exhaustive-deps rule was pointing at.
+const COVERED = new Set(["England", "Wales"]);
 
 const INITIAL_VIEW_STATE = {
-  ...COUNTRY_VIEWS.ZA,
+  ...DEFAULT_VIEW,
   pitch: 0,
   bearing: 0,
 };
@@ -81,7 +54,7 @@ export default function MapView({
   const country = useCountryStore((s) => s.country);
   const [viewState, setViewState] = useState({
     ...INITIAL_VIEW_STATE,
-    ...(COUNTRY_VIEWS[country] ?? COUNTRY_VIEWS.ZA),
+    ...(COUNTRY_VIEWS[country] ?? DEFAULT_VIEW),
   });
 
   // Bounds for a view state. There is deliberately no minimum-zoom gate: the
@@ -107,7 +80,7 @@ export default function MapView({
   // Re-frames whenever the country changes, so switching markets moves the map
   // to that country rather than leaving the viewer over an empty ocean.
   useEffect(() => {
-    const view = { ...INITIAL_VIEW_STATE, ...(COUNTRY_VIEWS[country] ?? COUNTRY_VIEWS.ZA) };
+    const view = { ...INITIAL_VIEW_STATE, ...(COUNTRY_VIEWS[country] ?? DEFAULT_VIEW) };
     setViewState(view);
     const bounds = boundsFor(view);
     if (bounds) onViewStateChange(bounds);
@@ -241,7 +214,6 @@ export default function MapView({
     };
   }, [country]);
 
-  const COVERED = new Set(["England", "Wales"]);
 
   const outlineLayer = useMemo(
     () =>
@@ -374,7 +346,7 @@ export default function MapView({
     if ((p.bathrooms as number) != null)
       rows.push(`<div>Bathrooms: ${esc(p.bathrooms)}</div>`);
     if ((p.erf_size as number) != null)
-      rows.push(`<div>Erf: ${Number(p.erf_size).toLocaleString()} m&sup2;</div>`);
+      rows.push(`<div>Plot: ${Number(p.erf_size).toLocaleString()} m&sup2;</div>`);
     if ((p.floor_area as number) != null)
       rows.push(`<div>Floor: ${Number(p.floor_area).toLocaleString()} m&sup2;</div>`);
     if (p.location_accuracy === "suburb")
@@ -394,11 +366,7 @@ export default function MapView({
       layers={layers}
       getTooltip={getTooltip}
     >
-      <Map
-        mapStyle={MAP_STYLE}
-        attributionControl={true}
-        reuseMaps
-      >
+      <Map mapStyle={MAP_STYLE} attributionControl={true} reuseMaps>
         <NavigationControl position="top-right" />
       </Map>
     </DeckGL>

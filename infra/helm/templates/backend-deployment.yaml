@@ -22,9 +22,6 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         checksum/secrets: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
-        prometheus.io/scrape: {{ .Values.monitoring.enabled | quote }}
-        prometheus.io/port: {{ .Values.backend.containerPort | quote }}
-        prometheus.io/path: /metrics
     spec:
       {{- include "property-cortex.imagePullSecrets" . | nindent 6 }}
       serviceAccountName: {{ include "property-cortex.fullname" . }}

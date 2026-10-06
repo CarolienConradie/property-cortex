@@ -14,6 +14,8 @@ from optuna.samplers import TPESampler
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from ..evaluation.harness import COUNTRY_SOURCES
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -41,10 +43,17 @@ except ImportError:
     LabelEncoder = None
 
 
-# Only valuations carrying this provenance prefix are real municipal roll data.
-# scripts/seed.py writes synthetic rows for local demos; training must never pick
-# them up, because a model fitted to a random generator reports meaningless scores.
-REAL_VALUATION_SOURCE_PREFIX = "valuation_roll_"
+# Only valuations carrying one of these provenance prefixes came from a real
+# published source. scripts/seed.py writes synthetic rows for local demos, and
+# training must never pick them up: a model fitted to a random generator reports
+# a meaningless score with no way to tell from the outside.
+#
+# Derived from the same COUNTRY_SOURCES map the evaluation harness loads from,
+# so the gate cannot drift from the thing it is gating. It used to be the single
+# literal "valuation_roll_", which stopped being the right answer the moment UK
+# sales arrived under "land_registry_" — the gate would have rejected every real
+# UK row while still admitting nothing synthetic.
+REAL_VALUATION_SOURCE_PATTERNS = tuple(sorted(COUNTRY_SOURCES.values()))
 
 FEATURE_COLUMNS = [
     "erf_size_sq_m",
@@ -139,12 +148,14 @@ class EnsembleTrainer:
             INNER JOIN property_valuations pv ON pv.property_id = p.id
             INNER JOIN feature_store fs ON fs.property_id = p.id
             WHERE pv.market_value IS NOT NULL AND pv.market_value > 0
-              AND pv.source LIKE :real_source_prefix
+              AND pv.source LIKE ANY(:real_source_patterns)
             ORDER BY p.id
         """
         )
         df = pd.read_sql(
-            sql, self.db.bind, params={"real_source_prefix": f"{REAL_VALUATION_SOURCE_PREFIX}%"}
+            sql,
+            self.db.bind,
+            params={"real_source_patterns": list(REAL_VALUATION_SOURCE_PATTERNS)},
         )
         logger.info(f"Loaded {len(df)} records with {len(df.columns)} columns")
 
@@ -152,7 +163,7 @@ class EnsembleTrainer:
             raise ValueError(
                 f"Insufficient real training data: {len(df)} records "
                 f"(need >= {min_target_count}). Only valuations whose source starts with "
-                f"'{REAL_VALUATION_SOURCE_PREFIX}' are eligible, so the synthetic rows "
+                f"{REAL_VALUATION_SOURCE_PATTERNS} are eligible, so the synthetic rows "
                 "written by scripts/seed.py are deliberately excluded. Run the "
                 "valuation_roll_* pipelines, then feature engineering, before training."
             )

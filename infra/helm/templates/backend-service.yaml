@@ -7,9 +7,11 @@ metadata:
     app.kubernetes.io/component: backend
   annotations:
     {{- if .Values.monitoring.serviceMonitor.enabled }}
-    prometheus.io/scrape: "true"
-    prometheus.io/port: {{ .Values.backend.containerPort | quote }}
-    prometheus.io/path: "/metrics"
+    # No prometheus.io/* annotations: the application exposes no /metrics
+    # endpoint. app/core/metrics.py defined the middleware but nothing imported
+    # it, and it could not be imported anyway — prometheus-client was neither
+    # declared nor installed. Advertising a scrape target that 404s is worse
+    # than advertising none, so both went together.
     {{- end }}
 spec:
   type: ClusterIP

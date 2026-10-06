@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from app.infrastructure.db.base import get_db
+from app.infrastructure.ml.evaluation.harness import DEFAULT_COUNTRY
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -15,13 +16,17 @@ EVALUATION_REPORT_DIR = Path("data/models")
 
 
 def _evaluation_path(country: str) -> Path:
-    """South Africa keeps the original unsuffixed filename; see the generator."""
-    name = "evaluation_report.json" if country == "ZA" else f"evaluation_report_{country}.json"
-    return EVALUATION_REPORT_DIR / name
+    """One report per country, suffixed by its ISO code.
+
+    South Africa used to keep an unsuffixed `evaluation_report.json` because it
+    came first. With South Africa gone the exception has nothing to describe, so
+    every country now follows the same rule.
+    """
+    return EVALUATION_REPORT_DIR / f"evaluation_report_{country}.json"
 
 
 @router.get("/evaluation")
-def get_evaluation_report(country: str = Query("ZA")):
+def get_evaluation_report(country: str = Query(DEFAULT_COUNTRY)):
     """
     Honest model performance: the same model scored under progressively harder splits.
 
@@ -81,8 +86,6 @@ def explain_valuation(
     spatial-CV metrics, because a point estimate with a median error this large
     should never be displayed on its own.
     """
-    from app.infrastructure.ml.evaluation.harness import ADMINISTRATIVE_USE_CLASSES
-    from app.infrastructure.ml.evaluation.roll_categories import classify_roll_category
     from app.infrastructure.ml.serving.valuation_model import load_property_row
 
     row = load_property_row(db, property_id)
@@ -90,23 +93,24 @@ def explain_valuation(
         raise HTTPException(
             status_code=404,
             detail=(
-                "No real municipal valuation for this property. Only properties "
-                "ingested from a valuation roll can be explained by this model."
+                "No recorded sale for this property. Only properties with a Price Paid "
+                "transaction can be explained by this model."
             ),
         )
-    # The model is trained on market property only. An administrative parcel's
-    # roll value is not a price, so a prediction for one would be the model
-    # guessing outside anything it has seen — refused rather than served.
-    use_class, _ = classify_roll_category(row.get("category"))
-    if use_class in ADMINISTRATIVE_USE_CLASSES:
-        kind = use_class.replace("_", " ")
-        article = "an" if kind[0] in "aeiou" else "a"
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                f"This is {article} {kind} parcel. Its roll value is an "
-                "administrative figure rather than a market price, so the valuation model "
-                "is not trained on parcels like it and does not value them."
-            ),
-        )
-    return _valuation_model().explain(row)
+    # The administrative-parcel refusal that used to sit here was a South
+    # African roll concept: a municipal or public-service erf carries a rating
+    # figure rather than a price. Price Paid has no equivalent — the loader
+    # already keeps only category A transfers, which are full-market sales by
+    # definition — and the check read the district name out of `category`, where
+    # a UK row keeps its district. Verified against all 467 districts in the
+    # data: none classified as administrative, so it never fired.
+    from app.infrastructure.ml.serving.valuation_model import CountryMismatchError
+
+    try:
+        return _valuation_model().explain(row)
+    except CountryMismatchError as mismatch:
+        # 503 rather than 404: the property is valuable and the model is simply
+        # not there yet, which is a fact about this deployment rather than about
+        # the resource. Returning the other country's model's answer instead
+        # would be a confident number in the wrong price regime.
+        raise HTTPException(status_code=503, detail=str(mismatch)) from mismatch

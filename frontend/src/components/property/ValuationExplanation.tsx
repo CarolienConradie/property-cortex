@@ -37,12 +37,12 @@ export interface ValuationExplanationResponse {
 const FEATURE_LABELS: Record<string, string> = {
   neighbourhood_log_value: "Neighbourhood price level",
   neighbourhood_level: "Neighbourhood data quality",
-  log_erf_size: "Erf size",
+  log_erf_size: "Plot size",
   latitude: "Latitude",
   longitude: "Longitude",
   property_type: "Property type",
   category: "Rates category",
-  municipality: "Municipality",
+  municipality: "District",
   use_class: "Use class",
   development: "Built or vacant",
   log_building_footprint_m2: "Building footprint",
@@ -96,7 +96,7 @@ export default function ValuationExplanation({ propertyId }: { propertyId: strin
         </div>
         {data.roll_value != null && (
           <div className="text-right">
-            <p className="text-xs text-surface-400">Municipal roll value</p>
+            <p className="text-xs text-surface-400">Last recorded sale</p>
             <p className="text-xl font-semibold text-white">{formatCurrency(data.roll_value)}</p>
             {data.ratio_to_roll != null && (
               <p className="text-xs text-surface-500">

@@ -33,32 +33,20 @@ def _row(category):
         {
             "property_id": str(uuid.uuid4()),
             "category": category,
-            "municipality": "mosselbay",
-            "market_value": 25000.0,
+            "municipality": "birmingham",
+            "market_value": 285000.0,
         }
     )
 
 
-@pytest.mark.parametrize(
-    "category",
-    ["MUNICIPAL PROPERTIES", "UNREGISTERED PROPERTIES", "PSINFR", "NATIONAL MONUMENTS"],
-)
-def test_the_valuation_endpoint_refuses_an_administrative_parcel(monkeypatch, category):
-    from app.api.v1 import ml
-    from app.infrastructure.ml.serving import valuation_model
-
-    monkeypatch.setattr(valuation_model, "load_property_row", lambda db, pid: _row(category))
-    monkeypatch.setattr(ml, "_valuation_model", lambda: pytest.fail("must not reach the model"))
-
-    with pytest.raises(HTTPException) as refused:
-        ml.explain_valuation(uuid.uuid4(), db=None)
-
-    assert refused.value.status_code == 422
-    assert "rather than a market price" in refused.value.detail
-    assert "a unregistered" not in refused.value.detail
-
-
-def test_the_valuation_endpoint_still_serves_market_property(monkeypatch):
+def test_the_valuation_endpoint_serves_a_recorded_sale(monkeypatch):
+    """
+    The administrative-parcel refusal that used to be tested here went with
+    South Africa. It read a use class out of `category`, where a UK row keeps
+    its district instead, and it never fired for any of the 467 districts in the
+    data. Price Paid keeps only category A transfers, which are full-market
+    sales by definition, so there is no administrative case left to refuse.
+    """
     from app.api.v1 import ml
     from app.infrastructure.ml.serving import valuation_model
 
@@ -66,7 +54,20 @@ def test_the_valuation_endpoint_still_serves_market_property(monkeypatch):
         def explain(self, row):
             return {"served": row["category"]}
 
-    monkeypatch.setattr(valuation_model, "load_property_row", lambda db, pid: _row("RESIMP"))
+    monkeypatch.setattr(valuation_model, "load_property_row", lambda db, pid: _row("BIRMINGHAM"))
     monkeypatch.setattr(ml, "_valuation_model", lambda: Model())
 
-    assert ml.explain_valuation(uuid.uuid4(), db=None) == {"served": "RESIMP"}
+    assert ml.explain_valuation(uuid.uuid4(), db=None) == {"served": "BIRMINGHAM"}
+
+
+def test_a_property_with_no_recorded_sale_is_a_404(monkeypatch):
+    from app.api.v1 import ml
+    from app.infrastructure.ml.serving import valuation_model
+
+    monkeypatch.setattr(valuation_model, "load_property_row", lambda db, pid, country=None: None)
+    monkeypatch.setattr(ml, "_valuation_model", lambda: pytest.fail("must not reach the model"))
+
+    with pytest.raises(HTTPException) as refused:
+        ml.explain_valuation(uuid.uuid4(), db=None)
+    assert refused.value.status_code == 404
+    assert "Price Paid" in refused.value.detail

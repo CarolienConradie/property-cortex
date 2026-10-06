@@ -6,7 +6,7 @@ import MapGL from "react-map-gl/maplibre";
 import { MapPin } from "lucide-react";
 import { apiFetch, formatCurrency } from "@/lib/utils";
 import { COUNTRIES, useCountryStore } from "@/stores/useCountryStore";
-import { MAP_STYLE } from "@/components/map/MapView";
+import { MAP_STYLE } from "@/lib/basemap";
 
 interface CoverageFeature {
   type: "Feature";
@@ -51,6 +51,9 @@ const INITIAL_VIEW = { longitude: 20.9, latitude: -34.0, zoom: 6.3, pitch: 0, be
 
 export default function CoverageMap() {
   const regionLabel = useCountryStore((s) => COUNTRIES[s.country].regionLabel);
+  // "municipality" + "s" produced "municipalitys". The store has carried the
+  // correct plural since the UK was added; this line just never read it.
+  const regionLabelPlural = useCountryStore((s) => COUNTRIES[s.country].regionLabelPlural);
   const countryName = useCountryStore((s) => COUNTRIES[s.country].name);
   const { data, isLoading } = useQuery<CoverageResponse>({
     queryKey: ["map-coverage"],
@@ -113,8 +116,9 @@ export default function CoverageMap() {
         <MapPin className="w-4 h-4 text-brand-400" /> Where the data comes from
       </h2>
       <p className="text-xs text-surface-400 mb-4">
-        {ranked.length} {regionLabel.toLowerCase()}
-        {ranked.length === 1 ? "" : "s"} in {countryName}. Each shape is the footprint of the
+        {ranked.length}{" "}
+        {(ranked.length === 1 ? regionLabel : regionLabelPlural).toLowerCase()} in {countryName}.
+        Each shape is the footprint of the
         properties actually held — a concave hull of the source data, <strong>not</strong> an
         official administrative boundary. Median values differ several-fold across them, which is
         why {regionLabel.toLowerCase()} is one of the model&apos;s strongest features.
@@ -142,7 +146,7 @@ export default function CoverageMap() {
               };
             }}
           >
-            <MapGL reuseMaps mapStyle={MAP_STYLE} />
+            <MapGL reuseMaps mapStyle={MAP_STYLE} attributionControl={true} />
           </DeckGL>
         )}
       </div>

@@ -4,7 +4,7 @@ from app.api.v1.valuations import latest_valuation_lateral
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.property import Property, PropertyValuation
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import String, asc, desc, or_, text
+from sqlalchemy import String, asc, desc, func, or_, text
 from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Session
 
@@ -141,6 +141,55 @@ def search_properties(
     db: Session = Depends(get_db),
 ):
     latest_valuation = latest_valuation_lateral()
+    # Conditions on `properties` alone are collected rather than applied, because
+    # the row count below can be answered from that table on its own. Anything
+    # touching the joined valuation goes in `price_conditions`, which does force
+    # the count to keep the LATERAL.
+    property_conditions = []
+    price_conditions = []
+    if q:
+        pattern = f"%{q}%"
+        # Postcode, not suburb or street name. The `suburbs` and `streets`
+        # tables were never populated, so those two clauses could never match
+        # anything — free-text search silently returned nothing but ID prefixes.
+        # Postcode is set on 1.46m properties and is what a UK reader would type.
+        property_conditions.append(
+            or_(
+                Property.postcode.ilike(pattern),
+                Property.sg_code_21.ilike(pattern),
+                Property.id.cast(String).ilike(pattern),
+            )
+        )
+    if country:
+        property_conditions.append(Property.country_code == country.upper())
+    if property_type:
+        property_conditions.append(Property.property_type == property_type)
+    if min_erf_size:
+        property_conditions.append(Property.erf_size_sq_m >= min_erf_size)
+    if min_bedrooms:
+        property_conditions.append(Property.bedrooms >= min_bedrooms)
+    if min_bathrooms:
+        property_conditions.append(Property.bathrooms >= min_bathrooms)
+    if has_pool is not None:
+        property_conditions.append(Property.has_pool == has_pool)
+    if has_fibre is not None:
+        property_conditions.append(Property.has_fibre == has_fibre)
+    if has_solar is not None:
+        property_conditions.append(Property.has_solar == has_solar)
+    if is_estate is not None:
+        property_conditions.append(Property.is_estate == is_estate)
+    # Price filters run against the latest valuation, the same figure the result
+    # carries. They were declared, documented in the OpenAPI schema, and never
+    # applied — a caller setting a ceiling got the unfiltered set back with
+    # nothing to say so.
+    if min_price is not None:
+        price_conditions.append(latest_valuation.c.market_value >= min_price)
+    if max_price is not None:
+        price_conditions.append(latest_valuation.c.market_value <= max_price)
+
+    if sort_by not in SORTABLE:
+        raise HTTPException(400, f"Cannot sort by '{sort_by}'. Expected one of {sorted(SORTABLE)}.")
+
     query = (
         db.query(
             Property,
@@ -155,49 +204,9 @@ def search_properties(
         # 24 recorded sales appeared 24 times, and the reported total (748,293)
         # exceeded the number of properties that exist (490,762).
         .outerjoin(latest_valuation, sa_true())
+        .filter(*property_conditions, *price_conditions)
     )
-    if q:
-        pattern = f"%{q}%"
-        # Postcode, not suburb or street name. The `suburbs` and `streets`
-        # tables were never populated, so those two clauses could never match
-        # anything — free-text search silently returned nothing but ID prefixes.
-        # Postcode is set on 1.46m properties and is what a UK reader would type.
-        query = query.filter(
-            or_(
-                Property.postcode.ilike(pattern),
-                Property.sg_code_21.ilike(pattern),
-                Property.id.cast(String).ilike(pattern),
-            )
-        )
-    if country:
-        query = query.filter(Property.country_code == country.upper())
-    if property_type:
-        query = query.filter(Property.property_type == property_type)
-    if min_erf_size:
-        query = query.filter(Property.erf_size_sq_m >= min_erf_size)
-    if min_bedrooms:
-        query = query.filter(Property.bedrooms >= min_bedrooms)
-    if min_bathrooms:
-        query = query.filter(Property.bathrooms >= min_bathrooms)
-    if has_pool is not None:
-        query = query.filter(Property.has_pool == has_pool)
-    if has_fibre is not None:
-        query = query.filter(Property.has_fibre == has_fibre)
-    if has_solar is not None:
-        query = query.filter(Property.has_solar == has_solar)
-    if is_estate is not None:
-        query = query.filter(Property.is_estate == is_estate)
-    # Price filters run against the latest valuation, the same figure the result
-    # carries. They were declared, documented in the OpenAPI schema, and never
-    # applied — a caller setting a ceiling got the unfiltered set back with
-    # nothing to say so.
-    if min_price is not None:
-        query = query.filter(latest_valuation.c.market_value >= min_price)
-    if max_price is not None:
-        query = query.filter(latest_valuation.c.market_value <= max_price)
 
-    if sort_by not in SORTABLE:
-        raise HTTPException(400, f"Cannot sort by '{sort_by}'. Expected one of {sorted(SORTABLE)}.")
     column = latest_valuation.c.market_value if sort_by == "market_value" else SORTABLE[sort_by]
     direction = desc if sort_order == "desc" else asc
     # Property.id breaks ties. Without a total ordering Postgres makes no
@@ -207,7 +216,21 @@ def search_properties(
     # unordered.
     query = query.order_by(direction(column).nullslast(), Property.id)
 
-    total = query.count()
+    # `query.count()` wraps the whole statement — LATERAL included — in a
+    # SELECT count(*) FROM (...), so Postgres ran the correlated subquery once
+    # per property just to produce this number. Against 15.8m rows that is not a
+    # slow query, it is a different query:
+    #
+    #   Aggregate  (actual time=171999.794..171999.796 rows=1 loops=1)
+    #     ->  Limit  (actual time=0.008..0.008 rows=1 loops=15797742)
+    #   Execution Time: 171999.909 ms
+    #
+    # Nothing about the count depends on the join unless a price bound filters on
+    # it, and counting `properties` alone answers the same question in 435ms.
+    if price_conditions:
+        total = query.count()
+    else:
+        total = db.query(func.count(Property.id)).filter(*property_conditions).scalar() or 0
     rows = query.offset((page - 1) * page_size).limit(page_size).all()
     results = []
     for (

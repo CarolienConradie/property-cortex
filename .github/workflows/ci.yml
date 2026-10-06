@@ -72,7 +72,7 @@ jobs:
             -e POSTGRES_USER=property_cortex \
             -e POSTGRES_PASSWORD=property_cortex \
             -p 5432:5432 property-cortex-postgres
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             docker exec postgres pg_isready -U property_cortex && exit 0
             sleep 1
           done
@@ -89,10 +89,36 @@ jobs:
           REDIS_URL: redis://localhost:6379/0
         run: |
           pytest tests/ -v --cov=src/backend --cov-report=xml --ignore=tests/test_embeddings.py
+      # This repository is private, so a tokenless upload is rejected. It had
+      # been failing on every run since the badge went up, and because the
+      # action does not fail the job by default, CI stayed green while Codecov
+      # received nothing:
+      #   error -- Commit creating failed: {"message":"Token required - not
+      #   valid tokenless upload"}
+      # fail_ci_if_error makes the next breakage visible instead of silent.
+      # Conditional on the secret existing. The repository is private, so a
+      # tokenless upload is rejected — that had been happening on every run
+      # since the badge went up, silently, because the action does not fail the
+      # job by default. Failing loudly was the right fix for the silence, but it
+      # blocks every run until the secret is set, and a red X on an unrelated PR
+      # teaches people to ignore red Xs. So: skip when unset, and fail loudly
+      # when set and broken.
       - name: Upload coverage
+        if: ${{ env.CODECOV_TOKEN != '' }}
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         uses: codecov/codecov-action@v4
         with:
           file: ./coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: true
+      - name: Note when coverage was not uploaded
+        if: ${{ env.CODECOV_TOKEN == '' }}
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        run: |
+          echo "::notice::Coverage was not uploaded: CODECOV_TOKEN is not set." \
+               "Add it under Settings > Secrets and variables > Actions."
 
   frontend:
     runs-on: ubuntu-latest
@@ -109,5 +135,39 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci
+      # The lint script existed from the start and had never once run: there was
+      # no ESLint configuration file in the repository, so every invocation
+      # exited 2, and CI never called it either.
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test
       - name: Build
         run: npm run build
+
+  # The chart has never been deployed and nothing checked that it still renders.
+  # Twenty seconds a run is the cheapest way to keep "untested" from becoming
+  # "broken" — and it is what caught the /metrics annotations pointing at an
+  # endpoint the application does not serve.
+  helm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+      # postgresql and redis are subcharts; without them the chart cannot be
+      # loaded, let alone rendered.
+      - name: Fetch chart dependencies
+        run: helm dependency update infra/helm
+      - name: Lint the chart
+        run: helm lint infra/helm -f infra/helm/values.yaml
+      - name: Render every environment
+        run: |
+          for values in values-dev values-staging values-prod; do
+            echo "--- $values ---"
+            helm template property-cortex infra/helm \
+              -f infra/helm/values.yaml \
+              -f "infra/helm/$values.yaml" > /dev/null
+          done

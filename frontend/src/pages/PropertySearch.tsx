@@ -206,7 +206,7 @@ export default function PropertySearch() {
                       omitted rather than rendered as an empty label. */}
                   {property.bedrooms != null && <span>{property.bedrooms} bed</span>}
                   {property.bathrooms != null && <span>{property.bathrooms} bath</span>}
-                  {property.erf_size_sq_m && <span>Erf {property.erf_size_sq_m.toFixed(0)} m²</span>}
+                  {property.erf_size_sq_m && <span>Plot {property.erf_size_sq_m.toFixed(0)} m²</span>}
                   {property.floor_area_sq_m && <span>{property.floor_area_sq_m.toFixed(0)} m²</span>}
                 </div>
               </div>
