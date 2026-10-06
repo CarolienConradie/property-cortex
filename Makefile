@@ -1,4 +1,4 @@
-.PHONY: help install dev db-start db-migrate test lint format clean run run-dev build deploy \
+.PHONY: help install lock dev db-start db-migrate test lint format clean run run-dev build deploy \
         helm-deps helm-lint helm-package helm-deploy-dev helm-deploy-staging helm-deploy-prod
 
 help:
@@ -6,6 +6,7 @@ help:
 	@echo ""
 	@echo "Targets:"
 	@echo "  install      Install Python dependencies"
+	@echo "  lock         Regenerate requirements.lock and requirements-dev.lock"
 	@echo "  dev          Install dev dependencies"
 	@echo "  db-start     Start PostgreSQL + PostGIS + Redis"
 	@echo "  db-migrate   Run database migrations"
@@ -28,6 +29,20 @@ help:
 
 install:
 	pip install -e .
+
+# Regenerate both lockfiles. --universal emits environment markers so one file
+# covers macOS and Linux: xgboost pulls nvidia-nccl-cu13 on Linux only, and a
+# lock resolved on macOS without markers fails --require-hashes in the Docker
+# build. --python-version 3.12 matches CI; resolving under a newer interpreter
+# can pick versions CI cannot install.
+#
+# uv resolves this tree in about two seconds. pip-compile --generate-hashes
+# takes upwards of half an hour on it, because it downloads every candidate.
+lock:
+	uv pip compile pyproject.toml --universal --python-version 3.12 \
+		--generate-hashes --output-file requirements.lock
+	uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 \
+		--generate-hashes --output-file requirements-dev.lock
 
 dev: install
 	pip install -e ".[dev]"

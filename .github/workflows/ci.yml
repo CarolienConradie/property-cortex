@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: requirements-dev.lock
       - name: Install dependencies
         run: |
           pip install ruff==0.16.0
@@ -63,7 +63,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: requirements-dev.lock
       - name: Start PostGIS + pgvector
         run: |
           docker build -t property-cortex-postgres infra/postgres
@@ -77,9 +77,14 @@ jobs:
             sleep 1
           done
           echo "postgres did not become ready"; docker logs postgres; exit 1
+      # From the lockfile, with hashes verified. pyproject declares open `>=`
+      # ranges, so CI used to resolve afresh on every run and a broken upstream
+      # release could land without a commit. --require-hashes makes that a
+      # verification failure rather than a mystery.
       - name: Install dependencies
         run: |
-          pip install -e ".[dev]"
+          pip install --require-hashes -r requirements-dev.lock
+          pip install -e . --no-deps
       # conftest.py drops and recreates this database and runs `alembic upgrade
       # head` against it, so the schema under test is the one a migration
       # produces rather than one create_all invents.

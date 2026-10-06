@@ -17,12 +17,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY pyproject.toml ./
+# Dependencies first, from the runtime lockfile with hashes verified, so a
+# source change does not reinstall GDAL and LightGBM. Runtime only: this used to
+# install ".[dev]", which put pytest, ruff, pre-commit and factory-boy into the
+# production image for tools nothing in the image runs.
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+
+# The contents of src/backend, so `app` sits directly in WORKDIR and is
+# importable from the working directory — which is how `uvicorn app.main:app`
+# has always resolved it here, and how docker-compose mounts it too.
+#
+# No `pip install -e .`: pyproject declares packages under `where =
+# ["src/backend"]`, a path that does not exist in this layout, so an editable
+# install cannot find the package and fails outright. It used to run *before*
+# the source was copied, where it silently found nothing and succeeded. The
+# dependencies come from the lockfile above; nothing else was ever needed.
 COPY src/backend/ ./
-# Runtime dependencies only. This used to install ".[dev]", which put pytest,
-# ruff, pre-commit and factory-boy into the production image — tens of
-# megabytes and a wider attack surface, for tools nothing in the image runs.
-RUN pip install --no-cache-dir -e "."
 
 # uvicorn does not need root, and a container process that does not need root
 # should not have it.
