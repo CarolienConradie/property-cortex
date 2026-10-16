@@ -5,7 +5,7 @@
 [![CI](https://github.com/CarolienConradie/property-cortex/actions/workflows/ci.yml/badge.svg)](https://github.com/CarolienConradie/property-cortex/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React-18.3-61DAFB)](https://react.dev/)
+[![React](https://img.shields.io/badge/React-19-61DAFB)](https://react.dev/)
 [![PostGIS](https://img.shields.io/badge/PostGIS-16-336791)](https://postgis.net/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -228,7 +228,7 @@ both rather than implying they will fill in later.
 ### Frontend
 | Technology | Purpose |
 |-----------|---------|
-| React 18 + TypeScript | UI framework |
+| React 19 + TypeScript | UI framework |
 | Vite | Build tool |
 | Tailwind CSS | Styling |
 | shadcn/ui + Radix | Component library |
@@ -438,7 +438,7 @@ Configure via `LLM_PROVIDER` / `OLLAMA_MODEL` in `.env` (defaults to the local p
 Requires the Postgres container to be running (`make db-start`).
 
 ```bash
-make test   # pytest with coverage — 247 tests across 23 files
+make test   # pytest with coverage — 250 tests across 25 files
 ```
 
 ### Full stack with Docker
@@ -484,7 +484,7 @@ property-cortex/
 │   ├── docker/                  # nginx config
 │   └── helm/                    # Kubernetes chart (never deployed)
 ├── scripts/                     # Ingest and build scripts
-├── tests/                       # 23 files
+├── tests/                       # 25 files
 └── research/                    # jupytext notebooks
 ```
 
