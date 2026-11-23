@@ -488,14 +488,35 @@ def prepare_model_columns(df: pd.DataFrame) -> pd.DataFrame:
     df["property_type"] = df["property_type"].fillna("unknown").astype("category")
     df["category"] = df["category"].fillna("unknown").astype("category")
     df["municipality"] = df["municipality"].astype("category")
-    # Unmatched UK sales (no Price Paid attributes) are unknown, not a category guess.
-    for column in PRICE_PAID_CATEGORICAL:
-        df[column] = df[column].fillna("unknown").astype("category")
-    df["new_build"] = df["new_build"].astype(float)
+    df = prepare_price_paid_columns(df)
 
     df["sale_year"] = pd.to_datetime(df["valuation_date"]).dt.year.astype(float)
 
     return add_derived_features(df)
+
+
+def prepare_price_paid_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Build form, tenure and new-build status, in the form the model consumes.
+
+    Shared by training and serving. It used to live only in prepare_model_columns,
+    and the serving path derived its row separately and skipped it. A UK sale the
+    attributes backfill could not match then reached the model with new_build =
+    None, which a one-row frame types `object`, and LightGBM refused it — a 500
+    for each of the 2,847 such sales. Its build form also arrived as *missing*
+    rather than as the "unknown" category training had learned for those rows.
+
+    Unmatched sales are "unknown", not a guessed category, and new_build is a
+    float so a missing value is NaN, which LightGBM reads as missing. A frame
+    without these columns — a South African roll row — passes through unchanged.
+    """
+    for column in PRICE_PAID_CATEGORICAL:
+        if column in df:
+            df[column] = df[column].fillna("unknown").astype("category")
+    for column in PRICE_PAID_NUMERIC:
+        if column in df:
+            df[column] = df[column].astype(float)
+    return df
 
 
 def _uses_price_paid(df: pd.DataFrame) -> bool:

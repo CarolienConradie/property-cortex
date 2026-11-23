@@ -295,8 +295,13 @@ a neighbour in training. Random k-fold leaks 100% of test neighbourhoods into
 training; spatial blocking leaks none. Method in
 [`ml/evaluation/splits.py`](../../src/backend/app/infrastructure/ml/evaluation/splits.py).
 
-A regression test pins spatial-block R² to a band and fails if it drifts within 0.2
-of the random-split score, so leakage cannot silently return.
+Two regression tests stop leakage returning silently. In CI, on a synthetic frame
+built to reward leakage, the spatial-block score must stay at least 0.2 below the
+random-split one. On the real data, an opt-in test (`PROPERTY_CORTEX_REAL_DB=1`)
+re-runs the published spatial-block evaluation — the same sixteen districts and five
+folds, read from the report — and fails if R² moves more than 0.08 from the published
+0.679 or comes within 0.1 of the random-split 0.836. It does not run in CI, which has
+no copy of the 29.6m-row database.
 
 ### Tried and not shipped: a nearest-neighbour price feature
 

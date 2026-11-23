@@ -1,6 +1,6 @@
 import json
 
-from app.api.v1.valuations import latest_valuation_lateral
+from app.api.v1.valuations import latest_valuation_lateral, region_name
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.amenity import Amenity
 from app.infrastructure.db.models.property import Property
@@ -50,6 +50,7 @@ def get_map_properties(
             Property.location_accuracy,
             latest.c.market_value.label("market_value"),
             latest.c.source.label("source"),
+            latest.c.category.label("category"),
         )
         .outerjoin(latest, sa_true())
         .filter(geo_func.ST_Intersects(Property.location, geo_func.ST_GeomFromText(bbox, 4326)))
@@ -83,7 +84,7 @@ def get_map_properties(
                     "h3": p.h3_10,
                     "location_accuracy": p.location_accuracy,
                     "market_value": float(p.market_value) if p.market_value else None,
-                    "municipality": (p.source or "").replace("valuation_roll_", "") or None,
+                    "municipality": region_name(p.source, p.category),
                 },
             }
             for p in properties

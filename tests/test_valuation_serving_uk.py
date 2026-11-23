@@ -16,6 +16,9 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
+import h3
+import numpy as np
+import pandas as pd
 import pytest
 from app.infrastructure.db.models.property import Property, PropertyValuation
 
@@ -25,8 +28,13 @@ from app.infrastructure.ml.evaluation.harness import (  # noqa: E402
     COUNTRY_REGION_SQL,
     COUNTRY_SOURCES,
     DEFAULT_COUNTRY,
+    prepare_model_columns,
+    prepare_target_and_categories,
 )
-from app.infrastructure.ml.serving.valuation_model import load_property_row  # noqa: E402
+from app.infrastructure.ml.serving.valuation_model import (  # noqa: E402
+    ValuationModel,
+    load_property_row,
+)
 
 # A Birmingham postcode, well inside the Price Paid coverage.
 BIRMINGHAM = ("-1.8904", "52.4862")
@@ -163,3 +171,99 @@ def test_a_model_that_does_not_say_what_it_was_fitted_on_is_refused():
     with pytest.raises(CountryMismatchError) as refused:
         model.explain(row)
     assert "unrecorded" in str(refused.value)
+
+
+# ------------------------------------------- a sale Price Paid could not match
+
+
+def _uk_training_frame(per_district: int = 120, seed: int = 0) -> pd.DataFrame:
+    """
+    UK rows prepared by the same two functions load_evaluation_frame uses.
+
+    About one row in twenty has no Price Paid attributes, as in the real data,
+    so "unknown" is a category the model has genuinely been trained on.
+    """
+    rng = np.random.default_rng(seed)
+    rows = []
+    for district, (lat0, lon0), level in (
+        ("birmingham", (52.4862, -1.8904), 12.0),
+        ("leeds", (53.8008, -1.5491), 12.3),
+    ):
+        for _ in range(per_district):
+            lat = lat0 + rng.normal(0, 0.03)
+            lon = lon0 + rng.normal(0, 0.03)
+            matched = rng.random() > 0.05
+            rows.append(
+                {
+                    "property_id": f"{district}-{len(rows)}",
+                    "property_type": "house",
+                    "erf_size_sq_m": float(rng.lognormal(5.6, 0.4)),
+                    "latitude": lat,
+                    "longitude": lon,
+                    "h3_8": h3.latlng_to_cell(lat, lon, 8),
+                    "country_code": "GB",
+                    "category": district.upper(),
+                    "municipality": district,
+                    "market_value": float(np.exp(level + rng.normal(0, 0.3))),
+                    "valuation_date": pd.Timestamp("2024-01-01"),
+                    "build_form": rng.choice(["detached", "terraced", "flat"]) if matched else None,
+                    "tenure": rng.choice(["freehold", "leasehold"]) if matched else None,
+                    "new_build": bool(rng.random() < 0.1) if matched else None,
+                }
+            )
+    return prepare_model_columns(prepare_target_and_categories(pd.DataFrame(rows)))
+
+
+@pytest.fixture(scope="module")
+def uk_model():
+    return ValuationModel.fit(_uk_training_frame(), country="GB")
+
+
+def test_a_sale_price_paid_could_not_match_is_still_valued(
+    client, db_session, uk_model, monkeypatch
+):
+    """
+    2,847 of the 29.6m sales have no price_paid_attributes row. The backfill
+    matches each Price Paid record to a sale on address, date and price, and Land
+    Registry has corrected some records since. The serving query LEFT JOINs the
+    table, so those sales reach the model with new_build = None, a one-row frame
+    types that column `object`, and LightGBM refuses it:
+
+        GET /api/v1/ml/valuation/81031f3c-...   -> 500 Internal Server Error
+        ValueError: pandas dtypes must be int, float or bool.
+        Fields with bad pandas dtypes: new_build: object
+
+    Every sale ingested after a backfill lands in the same state until the
+    backfill runs again.
+    """
+    from app.api.v1 import ml
+
+    monkeypatch.setattr(ml, "_valuation_model", lambda: uk_model)
+    # _uk_sale writes the sale and no price_paid_attributes row: the unmatched case.
+    prop = _uk_sale(db_session, sg_code="GB-UNMATCHED-1", price="245000")
+
+    response = client.get(f"/api/v1/ml/valuation/{prop.id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["predicted_value"] > 0
+
+
+def test_an_unmatched_sale_is_served_as_training_saw_it(db_session, uk_model):
+    """
+    Training fills a missing build form and tenure with "unknown" and casts
+    new_build to float, in prepare_model_columns. Serving did neither, so an
+    unmatched sale reached the model with its build form *missing* — a different
+    input from the "unknown" category the model learned for exactly these rows.
+    """
+    prop = _uk_sale(db_session, sg_code="GB-UNMATCHED-2", price="180000")
+    row = load_property_row(db_session, prop.id)
+    assert row is not None
+    assert pd.isna(row["new_build"]), "fixture should reproduce an unmatched sale"
+
+    out = uk_model.explain(row)
+
+    served = {c["feature"]: c["value"] for c in out["explanation"]["contributions"]}
+    assert served["build_form"] == "unknown"
+    assert served["tenure"] == "unknown"
+    # NaN, which the response renders as JSON null.
+    assert served["new_build"] is None

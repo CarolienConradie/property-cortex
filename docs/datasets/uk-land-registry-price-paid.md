@@ -157,5 +157,7 @@ the only shape that finishes at all.
 
 ## Attribution
 
-> Contains HM Land Registry data © Crown copyright and database right 2024. This
+> Contains HM Land Registry data © Crown copyright and database right 2026. This
 > data is licensed under the Open Government Licence v3.0.
+
+The app shows this under every page (`frontend/src/components/layout/DataAttribution.tsx`).

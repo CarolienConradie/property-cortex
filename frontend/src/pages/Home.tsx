@@ -4,6 +4,7 @@ import { ArrowRight, Building2, FlaskConical, Map as MapIcon, Search } from "luc
 import { apiFetch } from "@/lib/utils";
 import { COUNTRIES, formatMoney, useCountryStore } from "@/stores/useCountryStore";
 import { StatCardSkeleton } from "@/components/ui/Skeleton";
+import { evaluationNote, evaluationStatus, retryUnlessMissing } from "@/lib/evaluationStatus";
 
 interface Coverage {
   municipalities: {
@@ -39,11 +40,15 @@ export default function Home() {
   // One artifact per country. A country without a report shows nothing rather
   // than borrowing another's: the target is whatever that country publishes, and
   // two countries' targets are rarely the same quantity.
-  const { data: evaluation } = useQuery<EvaluationSummary>({
+  const { data: evaluation, error: evaluationError } = useQuery<EvaluationSummary>({
     queryKey: ["ml", "evaluation", country],
     queryFn: () => apiFetch(`/ml/evaluation?country=${country}`),
-    retry: false,
+    retry: retryUnlessMissing,
   });
+  // "not yet" only when the API said there is no report. A failed or pending
+  // request says nothing about the model, so it gets a dash and says what it is.
+  const status = evaluationStatus({ data: evaluation, error: evaluationError });
+  const absentFigure = status === "not_evaluated" ? "not yet" : "—";
 
   const honest = evaluation?.cross_validation?.find(
     (r) => r.model === "lightgbm" && r.strategy === "spatial_block",
@@ -61,8 +66,6 @@ export default function Home() {
       </div>
     );
   }
-
-  const totalCells = coverage?.municipalities.reduce((s, m) => s + m.h3_cells, 0) ?? 0;
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -89,14 +92,25 @@ export default function Home() {
             {coverage?.total_properties.toLocaleString() ?? "—"}
           </p>
           <p className="mt-1 text-xs text-surface-500">
-            across {coverage?.municipalities.length ?? 0}{" "}
-            {countryMeta.regionLabelPlural.toLowerCase()} · {totalCells} H3 cells
+            {/* No H3 cell count. Summing each district's distinct cells counts a
+                cell shared by two districts twice: the page said 154,923 where
+                the data holds 111,166 distinct cells. A true total needs the
+                coverage summary to carry one. */}
+            {coverage ? (
+              <>
+                across {coverage.municipalities.length}{" "}
+                {countryMeta.regionLabelPlural.toLowerCase()}
+              </>
+            ) : (
+              // Not "across 0 districts": a failed request is not an empty database.
+              "the coverage summary could not be loaded"
+            )}
           </p>
         </div>
         <div className="glass-panel stat-tile p-5">
           <p className="text-xs uppercase tracking-wide text-surface-400">Honest model accuracy</p>
           <p className="mt-1 stat-figure font-bold text-emerald-400">
-            {honest ? honest.r2.toFixed(3) : "not yet"}
+            {honest ? honest.r2.toFixed(3) : absentFigure}
           </p>
           <p className="mt-1 text-xs text-surface-500">
             {honest ? (
@@ -105,10 +119,7 @@ export default function Home() {
                 {naive && ` · ${naive.r2.toFixed(3)} if you evaluate it carelessly`}
               </>
             ) : (
-              // Better to say the model has not been scored here than to leave a
-              // dash that reads as a failed request — or worse, to show South
-              // Africa's number under a UK heading.
-              <>no model has been evaluated for {countryMeta.name} yet</>
+              evaluationNote(status, countryMeta.name)
             )}
           </p>
         </div>
@@ -117,14 +128,16 @@ export default function Home() {
           <p className="mt-1 stat-figure font-bold text-amber-400">
             {evaluation
               ? `${Math.round(evaluation.residuals.overall_median_pct_error * 100)}%`
-              : "not yet"}
+              : absentFigure}
           </p>
           <p className="mt-1 text-xs text-surface-500">
             {evaluation
               ? (evaluation.scope?.rows_excluded ?? 0) > 0
                 ? "on market property · too high for individual valuation"
                 : "too high for individual valuation — see the model card"
-              : `${countryMeta.valueLabel} data is loaded, but not yet modelled`}
+              : status === "not_evaluated"
+                ? `${countryMeta.valueLabel} data is loaded, but not yet modelled`
+                : evaluationNote(status, countryMeta.name)}
           </p>
         </div>
       </section>
@@ -139,7 +152,7 @@ export default function Home() {
           <div>
             <p className="font-semibold text-white">How much of this model&rsquo;s accuracy is real?</p>
             <p className="text-sm text-surface-400">
-              The same model scored four ways, and a careless split flatters it in both countries.
+              The same model scored four ways, and a careless split flatters it.
             </p>
           </div>
         </div>
@@ -181,9 +194,9 @@ export default function Home() {
           </tbody>
         </table>
         <p className="mt-3 text-xs text-surface-500">
-          A selection of English districts, chosen for spread across price and geography
-          rather than for completeness. Adding a {countryMeta.regionLabel.toLowerCase()} is
-          a config entry, not new code.
+          All of England and Wales, from HM Land Registry Price Paid, with each address
+          counted in the district of its latest sale. The model is evaluated on a subset of
+          these districts, chosen for spread across price and geography.
         </p>
       </section>
 

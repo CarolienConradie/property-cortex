@@ -1,6 +1,6 @@
 import uuid
 
-from app.api.v1.valuations import latest_valuation_lateral
+from app.api.v1.valuations import latest_valuation_lateral, region_name
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.property import Property, PropertyValuation
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -241,14 +241,7 @@ def search_properties(
     ) in rows:
         item = {c.name: getattr(prop, c.name) for c in prop.__table__.columns}
         item["market_value"] = float(market_value) if market_value is not None else None
-        # Region lives in a different place per country: South African rows use
-        # one source per municipality, UK rows all share a Price Paid vintage and
-        # carry their district in the valuation category instead.
-        source = valuation_source or ""
-        if source.startswith("valuation_roll_"):
-            item["municipality"] = source.replace("valuation_roll_", "") or None
-        else:
-            item["municipality"] = (valuation_category or "").lower() or None
+        item["municipality"] = region_name(valuation_source, valuation_category)
         results.append(item)
     return {
         "total": total,

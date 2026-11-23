@@ -31,3 +31,23 @@ def latest_valuation_lateral():
         .limit(1)
         .lateral("latest_valuation")
     )
+
+
+ROLL_SOURCE_PREFIX = "valuation_roll_"
+
+
+def region_name(source: str | None, category: str | None) -> str | None:
+    """
+    The municipality or district a valuation belongs to.
+
+    It lives in a different place per country. A South African roll row names its
+    municipality in its source (`valuation_roll_mosselbay`); every UK sale shares
+    one Price Paid source and keeps its district in `category`. Search and the map
+    both need this. Search had it right; the map stripped the roll prefix only, so
+    every UK point named its data source as its municipality:
+    "land_registry_complete".
+    """
+    source = source or ""
+    if source.startswith(ROLL_SOURCE_PREFIX):
+        return source.removeprefix(ROLL_SOURCE_PREFIX) or None
+    return (category or "").lower() or None

@@ -121,5 +121,5 @@ ignore = ["B008"]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 markers = [
-    "integration: needs a populated database (deselect with '-m \"not integration\"')",
+    "integration: needs the populated development database; opt in with PROPERTY_CORTEX_REAL_DB=1",
 ]

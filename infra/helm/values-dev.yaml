@@ -1,7 +1,6 @@
 ---
 global:
   environment: development
-  imageRegistry: ghcr.io
 
 image:
   backend:

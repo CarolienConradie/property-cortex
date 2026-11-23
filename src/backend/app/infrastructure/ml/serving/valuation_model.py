@@ -39,6 +39,7 @@ from ..evaluation.harness import (
     add_derived_features,
     add_roll_category_features,
     load_evaluation_frame,
+    prepare_price_paid_columns,
 )
 
 logger = logging.getLogger(__name__)
@@ -213,6 +214,9 @@ class ValuationModel:
         df = add_roll_category_features(df)
         for col in CATEGORICAL_FEATURES:
             df[col] = df[col].fillna("unknown").astype(str).astype("category")
+        # The same function training uses, so an unmatched UK sale is "unknown"
+        # here too, and its new_build is NaN rather than an `object` None.
+        df = prepare_price_paid_columns(df)
         # Same derivation as training, or the design matrix will not line up.
         df["sale_year"] = (
             pd.to_datetime(df["valuation_date"]).dt.year.astype(float)

@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
+import DataAttribution from "./DataAttribution";
 import { useAppStore } from "@/stores/useAppStore";
 
 export default function Layout() {
@@ -64,6 +65,7 @@ export default function Layout() {
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>
+          <DataAttribution />
         </main>
       </div>
     </div>

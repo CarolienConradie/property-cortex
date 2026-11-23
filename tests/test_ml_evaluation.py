@@ -1,3 +1,7 @@
+import json
+import os
+from pathlib import Path
+
 import h3
 import numpy as np
 import pandas as pd
@@ -311,27 +315,126 @@ def test_honest_score_is_materially_below_the_naive_score():
     )
 
 
+# ------------------------------------------------- the real-data guard's band
+
+REPORT_GB = Path(__file__).resolve().parent.parent / "data/models/evaluation_report_GB.json"
+
+
+def _published(strategy: str, model: str = "lightgbm") -> float:
+    rows = json.loads(REPORT_GB.read_text())["cross_validation"]
+    return next(r["r2"] for r in rows if r["model"] == model and r["strategy"] == strategy)
+
+
+PUBLISHED_SPATIAL = _published("spatial_block")
+PUBLISHED_RANDOM = _published("random_kfold")
+
+# On unchanged data a re-run reproduces the published figure almost exactly: the
+# sample is drawn by md5(id || seed) and LightGBM is seeded. The tolerance is for
+# data that has genuinely changed since the report was written — a little over
+# two of its fold-to-fold standard deviations (0.034).
+HONEST_R2_TOLERANCE = 0.08
+# How far below the random-split score the honest one must stay. The synthetic
+# guard above asks for 0.2, on a frame built to exaggerate the gap; on the real
+# data the gap is 0.157, so 0.1 leaves room for noise and none for leakage.
+MIN_GAP_TO_RANDOM_SPLIT = 0.1
+
+
+def honest_score_problems(
+    spatial_r2: float, published_spatial: float, published_random: float
+) -> list[str]:
+    """What is wrong with a fresh spatial-block score, or nothing."""
+    problems = []
+    if abs(spatial_r2 - published_spatial) > HONEST_R2_TOLERANCE:
+        problems.append(
+            f"spatial-block R² {spatial_r2:.3f} is more than {HONEST_R2_TOLERANCE} from the "
+            f"published {published_spatial:.3f}: regenerate the evaluation report, and the "
+            "README and model card tables with it"
+        )
+    if spatial_r2 > published_random - MIN_GAP_TO_RANDOM_SPLIT:
+        problems.append(
+            f"spatial-block R² {spatial_r2:.3f} is within {MIN_GAP_TO_RANDOM_SPLIT} of the "
+            f"random-split {published_random:.3f}: leakage has probably returned"
+        )
+    return problems
+
+
+def test_the_real_data_guard_rejects_the_random_split_score():
+    """
+    The README says this guard "fails if spatial-block R² drifts back towards the
+    random-split score". Its band was 0.2 < R² < 0.9, and the random-split score
+    is 0.836 — inside it. Leakage could have returned in full and the guard would
+    have passed.
+    """
+    assert honest_score_problems(PUBLISHED_RANDOM, PUBLISHED_SPATIAL, PUBLISHED_RANDOM)
+
+
+def test_the_real_data_guard_rejects_drift_part_way_towards_it():
+    assert honest_score_problems(0.77, PUBLISHED_SPATIAL, PUBLISHED_RANDOM)
+
+
+def test_the_real_data_guard_rejects_a_collapse():
+    """A broken feature pipeline shows up as a fall, which the band also has to catch."""
+    assert honest_score_problems(0.45, PUBLISHED_SPATIAL, PUBLISHED_RANDOM)
+
+
+def test_the_real_data_guard_accepts_the_published_score():
+    assert honest_score_problems(PUBLISHED_SPATIAL, PUBLISHED_SPATIAL, PUBLISHED_RANDOM) == []
+
+
+REAL_DB_FLAG = "PROPERTY_CORTEX_REAL_DB"
+
+
 @pytest.mark.integration
 def test_the_published_score_still_matches_the_real_data():
     """
-    The band the published numbers live in, checked against the real database.
+    Re-run the published spatial-block evaluation on the real data, and compare.
 
-    Kept separate from the guard above and marked `integration`, because this
-    one genuinely needs data. Deselect with -m "not integration".
+    Opt in with PROPERTY_CORTEX_REAL_DB=1. It reads DATABASE_URL — the development
+    database, 29.6m sales — and fits five models on two million rows, so it must
+    never run by accident. It used to: whenever DATABASE_URL happened to connect
+    it ran (for over 25 minutes locally, against the dev database), and whenever
+    it did not, a caught SQLAlchemyError became a skip — which was every CI run:
+
+        tests/test_ml_evaluation.py::test_the_published_score_... SKIPPED [48%]
+
+    It also scored all 467 districts at three folds, where the published figure is
+    sixteen districts at five, so it never compared like with like. The districts
+    and the fold count now come from the report it is checking.
     """
+    if os.environ.get(REAL_DB_FLAG) != "1":
+        pytest.skip(
+            f"opt-in: set {REAL_DB_FLAG}=1 to re-run the published spatial-block "
+            "evaluation against DATABASE_URL"
+        )
     pytest.importorskip("lightgbm")
     from app.infrastructure.db.base import SessionLocal
-    from app.infrastructure.ml.evaluation import run_evaluation
-    from sqlalchemy.exc import SQLAlchemyError
+    from app.infrastructure.ml.evaluation import load_evaluation_frame, out_of_fold_predictions
+    from sklearn.metrics import r2_score
 
-    try:
-        db = SessionLocal()
-        report, _ = run_evaluation(db, n_splits=3)
-    except SQLAlchemyError as exc:
-        # Narrow: a missing database is an environment fact, but an assertion
-        # failure below must never be swallowed the way it used to be.
-        pytest.skip(f"database unavailable: {exc}")
+    report = json.loads(REPORT_GB.read_text())
+    regions = report["dataset"]["regions_evaluated"]
+    folds = next(
+        r["folds"]
+        for r in report["cross_validation"]
+        if r["model"] == "lightgbm" and r["strategy"] == "spatial_block"
+    )
 
-    table = report.to_frame().set_index(["model", "strategy"])["r2"]
-    spatial_r2 = table[("lightgbm", "spatial_block")]
-    assert 0.2 < spatial_r2 < 0.9, f"honest R² drifted out of its expected band: {spatial_r2:.3f}"
+    # No try/except: once opted in, an unreachable database is a failure.
+    with SessionLocal() as db:
+        df = load_evaluation_frame(db, country="GB", regions=regions)
+
+    predicted = out_of_fold_predictions(df, n_splits=folds).to_numpy()
+    actual = df["log_value"].to_numpy()
+    # The report averages per-fold R², so this does too.
+    spatial_r2 = float(
+        np.mean(
+            [
+                r2_score(actual[test], predicted[test])
+                for _, test in spatial_block_kfold(df, n_splits=folds)
+            ]
+        )
+    )
+    print(f"spatial-block R² on the real data: {spatial_r2:.4f} (published {PUBLISHED_SPATIAL})")
+
+    problems = honest_score_problems(spatial_r2, PUBLISHED_SPATIAL, PUBLISHED_RANDOM)
+    assert not problems, "; ".join(problems)

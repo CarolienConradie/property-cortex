@@ -13,6 +13,7 @@ import {
 import { apiFetch } from "@/lib/utils";
 import CoverageMap from "@/components/map/CoverageMap";
 import { ChartSkeleton, StatCardSkeleton } from "@/components/ui/Skeleton";
+import { evaluationStatus, retryUnlessMissing } from "@/lib/evaluationStatus";
 
 interface CrossValidationRow {
   model: string;
@@ -133,6 +134,7 @@ export default function ModelEvaluation() {
   const { data, isLoading, error } = useQuery<EvaluationReport>({
     queryKey: ["ml", "evaluation"],
     queryFn: () => apiFetch<EvaluationReport>("/ml/evaluation"),
+    retry: retryUnlessMissing,
   });
 
   if (isLoading) {
@@ -145,19 +147,31 @@ export default function ModelEvaluation() {
   }
 
   if (error || !data) {
+    // A 404 means no report exists; anything else means we could not find out,
+    // and telling someone to generate a report the server failed to send is
+    // the wrong advice.
+    const missing = evaluationStatus({ data, error }) === "not_evaluated";
     return (
       <div className="rounded-lg border border-amber-300 bg-amber-50 p-6 dark:border-amber-800 dark:bg-amber-950">
         <div className="flex items-start gap-3">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
           <div>
             <h2 className="font-semibold text-amber-900 dark:text-amber-200">
-              Evaluation report not available
+              {missing ? "Evaluation report not available" : "The evaluation report could not be loaded"}
             </h2>
             <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">
-              Generate it with{" "}
-              <code className="rounded bg-amber-100 px-1 py-0.5 text-xs dark:bg-amber-900">
-                PYTHONPATH=src/backend python scripts/generate_evaluation_report.py
-              </code>
+              {missing ? (
+                <>
+                  Generate it with{" "}
+                  {/* --country is required: the script's default is ZA, a country
+                      this build no longer models. */}
+                  <code className="rounded bg-amber-100 px-1 py-0.5 text-xs dark:bg-amber-900">
+                    PYTHONPATH=src/backend python scripts/generate_evaluation_report.py --country GB
+                  </code>
+                </>
+              ) : (
+                "The request failed, which says nothing about whether a report exists. Reload once the API is running."
+              )}
             </p>
           </div>
         </div>

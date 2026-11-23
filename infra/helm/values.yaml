@@ -2,7 +2,10 @@
 # Global settings
 global:
   environment: production
-  imageRegistry: ghcr.io
+  # No global.imageRegistry. The Bitnami subcharts treat it as an override for
+  # their own images, so `ghcr.io` here turned bitnami/postgresql and
+  # bitnami/redis into ghcr.io/bitnami/..., which Bitnami has never published.
+  # The application's images default to ghcr.io in templates/_helpers.tpl.
   imagePullSecrets: []
   dnsDomain: propertycortex.co.za
 
@@ -137,6 +140,15 @@ frontend:
 # PostGIS (managed via Bitnami chart sub-chart)
 postgresql:
   enabled: true
+  # Bitnami withdrew its versioned images from docker.io/bitnami in 2025; the
+  # tag the subchart defaults to now answers 404 there. bitnamilegacy carries
+  # the same image, free and without a pull secret — but frozen: it receives no
+  # further security patches. infra/helm/check_images.py fails CI if this stops
+  # resolving.
+  image:
+    registry: docker.io
+    repository: bitnamilegacy/postgresql
+    tag: 16.4.0-debian-12-r14
   auth:
     database: property_cortex
     username: property_cortex
@@ -154,12 +166,14 @@ postgresql:
       limits:
         cpu: "4"
         memory: "8Gi"
+    # No h3: migration 001 stopped requiring it — the H3 cells are computed in
+    # Python — and the Bitnami image does not ship it, so CREATE EXTENSION h3
+    # would abort initialisation of a database that has no use for it.
     initdb:
       scripts:
         init.sql: |
           CREATE EXTENSION IF NOT EXISTS postgis;
           CREATE EXTENSION IF NOT EXISTS postgis_topology;
-          CREATE EXTENSION IF NOT EXISTS h3;
           CREATE EXTENSION IF NOT EXISTS pg_trgm;
           CREATE EXTENSION IF NOT EXISTS vector;
           CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -176,6 +190,11 @@ postgresql:
 # Redis (managed via Bitnami chart sub-chart)
 redis:
   enabled: true
+  # As for postgresql above: frozen, unpatched, and pullable without a secret.
+  image:
+    registry: docker.io
+    repository: bitnamilegacy/redis
+    tag: 7.2.5-debian-12-r4
   architecture: standalone
   auth:
     enabled: false

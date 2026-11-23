@@ -24,7 +24,7 @@ export function apiUrl(path: string): string {
 
 import type { TokenResponse } from "@/types/auth";
 import { useAuthStore } from "@/stores/useAuthStore";
-import toast from "react-hot-toast";
+import { HttpStatusError } from "./httpError";
 
 export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const accessToken = useAuthStore.getState().accessToken;
@@ -67,8 +67,9 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
   if (!response.ok) {
     const body = await response.json().catch(() => ({ detail: response.statusText }));
     const message = body.detail || `API Error: ${response.status} ${response.statusText}`;
-    toast.error(message);
-    throw new Error(message);
+    // No toast here: a request is retried, and a caller may report its own
+    // error. Queries are announced once in lib/queryClient.ts.
+    throw new HttpStatusError(message, response.status);
   }
   return response.json();
 }

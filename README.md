@@ -53,9 +53,13 @@ not. The model is also scored against a cell-median baseline, and beating it is 
 automatic — see below.
 
 A median error of 26% means **this model may not be used to value an individual
-property**. That limitation is stated in the [model card](docs/ml/model-card.md), shown
-in the app itself, and pinned by a regression test that fails if spatial-block R² drifts
-back towards the random-split score.
+property**. That limitation is stated in the [model card](docs/ml/model-card.md) and
+shown in the app itself. Two regression tests guard the gap. One runs in CI, on a
+synthetic frame built to reward leakage, and fails if the spatial-block score comes
+within 0.2 of the random-split one. The other re-runs the published spatial-block
+evaluation on the real data and fails if the score moves more than 0.08 from 0.679 or
+comes within 0.1 of the random-split 0.836; it needs the 29.6m-row database, so it is
+opt-in (`PROPERTY_CORTEX_REAL_DB=1`) and does not run in CI.
 
 <details>
 <summary><strong>South Africa, until September 2026</strong> — the same argument, on
@@ -217,7 +221,7 @@ both rather than implying they will fill in later.
 - **Find your property** — the preference recommender and the asking-price checker
 - Dashboard overview
 - Interactive map
-- Property search across both countries, scoped by a country switcher
+- Property search across England and Wales
 - **Model evaluation page** — the honest metrics, shown rather than hidden
 - Documentation index linking to the model card, datasets and notebooks
 
@@ -438,7 +442,7 @@ Configure via `LLM_PROVIDER` / `OLLAMA_MODEL` in `.env` (defaults to the local p
 Requires the Postgres container to be running (`make db-start`).
 
 ```bash
-make test   # pytest with coverage — 250 tests across 25 files
+make test   # pytest with coverage — 263 tests across 25 files (CI runs 256: it leaves out test_embeddings.py)
 ```
 
 ### Full stack with Docker
@@ -623,10 +627,17 @@ MIT License — see [LICENSE](LICENSE) for details.
 
 ## Data Attribution
 
-- **OpenStreetMap** data © OpenStreetMap contributors (ODbL)
-- **Statistics South Africa** data © StatsSA (CC-BY 4.0)
-- **South African Police Service** crime statistics (Public data)
-- **South African Reserve Bank** economic data (Public data)
+The app shows the first two under every page, in each publisher's own wording.
+
+- **HM Land Registry Price Paid** — Contains HM Land Registry data © Crown copyright and
+  database right 2026. This data is licensed under the
+  [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+- **ONS Postcode Directory** (February 2026) — Contains OS data © Crown copyright and
+  database right 2026. Contains Royal Mail data © Royal Mail copyright and database right
+  2026. Source: Office for National Statistics licensed under the Open Government Licence
+  v.3.0.
+- **OpenStreetMap** data © OpenStreetMap contributors (ODbL), credited on the map by its
+  attribution control
 - **Municipal valuation rolls** (Public data per MPRA)
 
 ---

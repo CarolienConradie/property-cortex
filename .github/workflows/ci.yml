@@ -88,12 +88,16 @@ jobs:
       # conftest.py drops and recreates this database and runs `alembic upgrade
       # head` against it, so the schema under test is the one a migration
       # produces rather than one create_all invents.
+      # -rs prints every skip with its reason. The real-data R² guard is opt-in
+      # (PROPERTY_CORTEX_REAL_DB) and cannot run here — CI has no 29.6m-row
+      # database — so it skips by design; it used to skip by accident, on a
+      # caught connection error, with nothing in the log to say why.
       - name: Run tests
         env:
           TEST_DATABASE_URL: postgresql+psycopg://property_cortex:property_cortex@localhost:5432/property_cortex_test
           REDIS_URL: redis://localhost:6379/0
         run: |
-          pytest tests/ -v --cov=src/backend --cov-report=xml --ignore=tests/test_embeddings.py
+          pytest tests/ -v -rs --cov=src/backend --cov-report=xml --ignore=tests/test_embeddings.py
       # This repository is private, so a tokenless upload is rejected. It had
       # been failing on every run since the badge went up, and because the
       # action does not fail the job by default, CI stayed green while Codecov
@@ -176,3 +180,8 @@ jobs:
               -f infra/helm/values.yaml \
               -f "infra/helm/$values.yaml" > /dev/null
           done
+      # Rendering proves the YAML is valid, not that a cluster could pull what it
+      # names. Lint and render both passed while every Bitnami image in the chart
+      # answered 404 or 403. This asks each registry for the manifest, anonymously.
+      - name: Check every third-party image can be pulled
+        run: python3 infra/helm/check_images.py

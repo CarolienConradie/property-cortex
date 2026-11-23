@@ -4,6 +4,7 @@ import { AlertTriangle, Brain, FlaskConical, Layers, TrendingUp } from "lucide-r
 import { apiFetch } from "@/lib/utils";
 import { COUNTRIES, useCountryStore } from "@/stores/useCountryStore";
 import { ChartSkeleton } from "@/components/ui/Skeleton";
+import { evaluationStatus, retryUnlessMissing } from "@/lib/evaluationStatus";
 
 interface EvaluationReport {
   generated_at: string;
@@ -36,10 +37,10 @@ export default function MachineLearning() {
   const country = useCountryStore((s) => s.country);
   const meta = COUNTRIES[country];
 
-  const { data, isLoading } = useQuery<EvaluationReport>({
+  const { data, isLoading, error } = useQuery<EvaluationReport>({
     queryKey: ["ml", "evaluation", country],
     queryFn: () => apiFetch(`/ml/evaluation?country=${country}`),
-    retry: false,
+    retry: retryUnlessMissing,
   });
 
   const lgbm = (data?.cross_validation ?? []).filter((r) => r.model === "lightgbm");
@@ -60,6 +61,17 @@ export default function MachineLearning() {
 
       {isLoading ? (
         <ChartSkeleton height="h-64" />
+      ) : evaluationStatus({ data, error }) === "unavailable" ? (
+        <div className="glass-panel flex items-start gap-3 p-6">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+          <div>
+            <p className="font-semibold text-white">The evaluation report could not be loaded</p>
+            <p className="mt-1 text-sm text-surface-400">
+              The request failed, which says nothing about whether {meta.name} has a model.
+              Reload once the API is running.
+            </p>
+          </div>
+        </div>
       ) : !data ? (
         <div className="glass-panel flex items-start gap-3 p-6">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
@@ -166,7 +178,7 @@ export default function MachineLearning() {
         <div>
           <p className="font-semibold text-white">How much of this accuracy is real?</p>
           <p className="text-sm text-surface-400">
-            The same model scored four ways — a careless split flatters it in both countries.
+            The same model scored four ways — and a careless split flatters it.
           </p>
         </div>
       </Link>
