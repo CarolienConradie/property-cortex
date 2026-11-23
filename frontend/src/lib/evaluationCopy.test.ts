@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { crossTownSummary, crossTownVerdict, isWorseThanTheMean } from "./evaluationCopy";
+import {
+  biasAsPercentage,
+  crossTownSummary,
+  crossTownVerdict,
+  isWorseThanTheMean,
+  temporalSummary,
+} from "./evaluationCopy";
 
 // The two figures the page actually renders, read from data/models/.
 const ZA_CROSS_TOWN = 0.0533;
@@ -16,7 +22,7 @@ describe("isWorseThanTheMean", () => {
   });
 });
 
-describe("the cross-town claim", () => {
+describe("the cross-district claim", () => {
   it("does not call either country's model worse than the mean", () => {
     // This is the regression. Both scores are positive, and the page said
     // "worse than guessing the mean" about both of them.
@@ -53,5 +59,33 @@ describe("the cross-town claim", () => {
   it("prints the score it was given", () => {
     expect(crossTownSummary(GB_CROSS_TOWN)).toContain("0.17");
     expect(crossTownSummary(ZA_CROSS_TOWN)).toContain("0.05");
+  });
+});
+
+describe("the temporal claim", () => {
+  it("converts a log-space bias to a percentage, not a percentage point", () => {
+    // exp(-0.21) - 1 = -0.1894, not -0.21. Small here, and the habit matters.
+    expect(biasAsPercentage(-0.21)).toBeCloseTo(-0.1894, 4);
+    expect(biasAsPercentage(0)).toBe(0);
+  });
+
+  it("leads with the bias and warns that R² is not comparable across splits", () => {
+    const summary = temporalSummary(0.5, -0.21);
+
+    expect(summary).toMatch(/under-predicts by 19%/);
+    // The trap: a lower temporal R² is partly a fact about the test set, because
+    // one year's prices vary far less than thirty years of them.
+    expect(summary).toMatch(/variance of whatever it is scored on/);
+  });
+
+  it("says over-predicts when the model runs hot", () => {
+    expect(temporalSummary(0.5, 0.15)).toMatch(/over-predicts by 16%/);
+  });
+
+  it("does not invent a bias that is not there", () => {
+    const summary = temporalSummary(0.6, -0.005);
+
+    expect(summary).toMatch(/no material bias/);
+    expect(summary).not.toMatch(/under-predicts/);
   });
 });

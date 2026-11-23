@@ -339,6 +339,108 @@ price level would. Revisit if more municipalities make cross-town validation les
 
 ---
 
+## Holding out time
+
+Every evaluation above holds out **space** — a neighbourhood, a district. None held
+out **time**, so all of them describe a model predicting an unseen area *in the same
+period*. That is not the question the application is asked. A buyer wants today's
+price, and today is always after the last row the model was fitted on.
+
+The fifth strategy is a rolling origin: train on every sale before a year, test on
+that year, five times, over the sixteen districts and 2,000,006 sales. The window
+expands rather than slides, because that is what a deployment would do. The final
+year is held back — Price Paid registers a sale weeks to months after it completes,
+so the newest year is always partial, and
+[`last_complete_year`](../../src/backend/app/infrastructure/ml/evaluation/splits.py)
+finds it from the row counts rather than from the calendar.
+
+### It is not the hardest split, and saying so is the point
+
+| Evaluation | R² | Median error |
+|---|---:|---:|
+| Correct features + spatial blocks | 0.679 | 26% |
+| Correct features + cross-district | 0.175 | 35% |
+| **Correct features + temporal** | **0.731** | **18%** |
+
+Temporal scores *better* than spatial blocking on both. That is not the model doing
+well at the hard thing — it is a different question. A temporal fold holds out *when*
+and keeps *where*: every test property sits in a neighbourhood the model knows
+intimately, which is most of what this model's accuracy comes from. Spatial blocking
+removes exactly that.
+
+So the five rows are not a difficulty ranking, and presenting them as one would be the
+same error as publishing the random-k-fold number. They are different questions, and
+the cell-median baseline makes the point: it scores 0.223 under spatial blocking and
+**0.047** here, because a median over thirty years of nominal prices is a poor guess
+for any particular year.
+
+### What actually goes wrong is a bias
+
+The aggregate hides it. Per fold:
+
+| Test year | R² | Median error | Bias |
+|---|---:|---:|---:|
+| 2021 | 0.739 | 18.4% | **−7.0%** |
+| 2022 | 0.740 | 18.5% | **−8.4%** |
+| 2023 | 0.727 | 18.8% | +0.3% |
+| 2024 | 0.725 | 18.4% | −0.0% |
+| 2025 | 0.722 | 18.1% | −2.4% |
+
+R² barely moves. The bias does, and it moves with the market: 2021 and 2022 were a
+sharp rise and the model ran 7–8% low into both; 2023 and 2024 were broadly flat and
+it was unbiased. **A model trained to last year is fine until prices move, and wrong by
+roughly however much they moved.** Nothing in the feature set can express a price level
+outside the training range.
+
+### Which is why it compounds with the horizon
+
+One model, trained once through 2018, asked about each following year:
+
+| Years ahead | R² | Median error | Bias | Median price vs 2018 |
+|---:|---:|---:|---:|---:|
+| +1 (2019) | 0.735 | 17.8% | −2.5% | 1.06× |
+| +2 (2020) | 0.733 | 19.2% | −6.5% | 1.23× |
+| +3 (2021) | 0.682 | 20.9% | −13.2% | 1.35× |
+| +4 (2022) | 0.601 | 24.9% | −20.7% | 1.40× |
+| +5 (2023) | 0.571 | 25.7% | −19.7% | 1.41× |
+| +6 (2024) | 0.547 | 25.9% | −20.1% | 1.44× |
+| +7 (2025) | 0.503 | 26.9% | −21.7% | 1.47× |
+
+A one-year-old model is close to its in-period accuracy. A seven-year-old one carries a
+22% systematic shortfall and has lost 0.23 of R². The last column is the **median** sale
+price against 2018, which conflates price change with a change in what happened to sell
+— the reason this project builds a repeat-sales index rather than comparing medians.
+Read it for direction, not as a number to subtract from the bias.
+
+The operational conclusion is not a better validation score. It is that **this model has
+a shelf life**, and nothing in the repository currently retrains it on a schedule.
+
+### `sale_year` is the feature that cannot survive this split, and removing it is worse
+
+`sale_year` is in the model, and a gradient-boosted tree cannot split past the largest
+value it was trained on: asked for 2025 by a model trained through 2024, every tree
+answers 2024. It is the one feature whose value provably does not transfer across a
+temporal boundary, which makes dropping it the obvious move.
+
+Measured, it is clearly wrong:
+
+| | R² | Median error | Bias |
+|---|---:|---:|---:|
+| With `sale_year` (shipped) | **0.731** | **18%** | −3.6% |
+| Without | 0.109 | 38% | −35.1% |
+
+Removing it costs 0.62 of R² and triples the bias. The feature's inability to
+extrapolate is real and is what the horizon table measures; its *other* job — telling
+the model that a 1996 price and a 2024 price are different quantities across thirty
+years of training data — is worth far more. A model without it is asked to reconcile
+both as one number, which is the failure the README records from the first UK
+evaluation, when the model lost to a one-line baseline.
+
+The lesson generalises past this feature: "this feature cannot extrapolate" is an
+argument for retraining and for reading the bias, not for deleting the feature.
+
+---
+
 ## Prediction intervals
 
 A point estimate with a 26% median error is false precision, so every prediction is
@@ -531,11 +633,17 @@ Measured out-of-fold under spatial blocking. Detail in
    [`docs/datasets/`](../datasets/README.md); the served model is trained on a sample
    drawn from all 467. Nothing measures whether a district outside the sixteen needs a
    larger correction, and cross-district R² of 0.175 is a reason to expect it might.
-9. **Nothing measures how the interval ages.** Every split here holds out space, never
-   time, so the coverage figures describe an unseen neighbourhood in the same period —
-   not next year's prices. `sale_year` is a feature and a gradient-boosted tree cannot
-   extrapolate past its training range, so a temporal holdout is the obvious next
-   measurement and it has not been done.
+9. **Nothing measures how the *interval* ages.** The point estimate now has a temporal
+   evaluation (see *Holding out time*), and it shows a bias that grows with the
+   forecast horizon — reaching −22% seven years out. The conformal correction is still
+   calibrated on spatially held-out blocks *within* the same period, so no figure here
+   says what coverage an 80% interval achieves a year after training. Given a bias that
+   large at the horizon, it is unlikely to be 80%, and an interval centred on a drifting
+   estimate will miss low. That measurement has not been done.
+10. **The model has a shelf life and nothing enforces it.** The horizon table shows a
+    one-year-old model near its in-period accuracy and a seven-year-old one 22% low.
+    Nothing in the repository retrains on a schedule, and no served response says how
+    old the model it came from is.
 
 ---
 

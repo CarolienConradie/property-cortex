@@ -16,16 +16,58 @@
  * better. A page whose subject is honest reporting cannot hardcode either.
  */
 
+/**
+ * How far off the model's typical prediction is, as a percentage.
+ *
+ * Residuals are in log space because the model is fitted on log(price), so a
+ * bias of -0.21 is not "21% low" — it is exp(-0.21) - 1, about 19% low. The
+ * difference is small here and the habit is not: the same slip on a wider
+ * interval would be badly wrong.
+ */
+export function biasAsPercentage(medianBiasLog: number): number {
+  return Math.exp(medianBiasLog) - 1;
+}
+
+/**
+ * The sentence under the temporal row.
+ *
+ * Deliberately leads with the bias rather than the R². Holding out a year is
+ * not the same shape of test as holding out a neighbourhood: a single year's
+ * sale prices vary far less than thirty years of them do, and R² is measured
+ * against the variance of whatever it is scored on. A lower temporal R² is
+ * therefore partly a fact about the test set, not only about the model — the
+ * same trap the model card records for the South African scoping. The bias is
+ * comparable, and it is the number that says what goes wrong.
+ */
+export function temporalSummary(r2: number, medianBiasLog: number): string {
+  const direction = medianBiasLog < 0 ? "under" : "over";
+  const magnitude = Math.abs(Math.round(biasAsPercentage(medianBiasLog) * 100));
+  const score = r2.toFixed(2);
+
+  if (magnitude < 2) {
+    return (
+      `Temporal R² of ${score}, with no material bias. The model's predictions do not ` +
+      `drift systematically in a year it was not trained on.`
+    );
+  }
+  return (
+    `Temporal R² of ${score}, and the model ${direction}-predicts by ${magnitude}% in a ` +
+    `year it has never seen. Compare the R² with the other rows carefully: one year's ` +
+    `prices vary far less than thirty years of them, and R² is measured against the ` +
+    `variance of whatever it is scored on. The bias is the comparable number.`
+  );
+}
+
 /** True when the score is worse than simply predicting the mean. */
 export function isWorseThanTheMean(r2: number): boolean {
   return r2 < 0;
 }
 
-/** The short verdict shown beside the cross-town row. */
+/** The short verdict shown beside the cross-district row. */
 export function crossTownVerdict(r2: number): string {
   if (isWorseThanTheMean(r2)) return "Worse than predicting the mean";
   if (r2 < 0.2) return "Barely better than predicting the mean";
-  return "Holds up in a town it has never seen";
+  return "Holds up in a district it has never seen";
 }
 
 /**
@@ -36,18 +78,18 @@ export function crossTownSummary(r2: number): string {
   const score = r2.toFixed(2);
   if (isWorseThanTheMean(r2)) {
     return (
-      `Cross-town R² of ${score} means a model trained on one town does worse than ` +
-      `guessing the mean in the other.`
+      `Cross-district R² of ${score} means a model trained on one district does worse ` +
+      `than guessing the mean in another.`
     );
   }
   if (r2 < 0.2) {
     return (
-      `Cross-town R² of ${score} means a model trained on one town barely beats ` +
-      `guessing the mean in the other — better than nothing, and not much more.`
+      `Cross-district R² of ${score} means a model trained on one district barely beats ` +
+      `guessing the mean in another — better than nothing, and not much more.`
     );
   }
   return (
-    `Cross-town R² of ${score} means a model trained on one town still explains ` +
-    `${Math.round(r2 * 100)}% of the variance in a town it has never seen.`
+    `Cross-district R² of ${score} means a model trained on one district still explains ` +
+    `${Math.round(r2 * 100)}% of the variance in one it has never seen.`
   );
 }

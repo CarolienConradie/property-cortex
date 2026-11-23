@@ -1,10 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { crossTownSummary, crossTownVerdict } from "@/lib/evaluationCopy";
+import {
+  biasAsPercentage,
+  crossTownSummary,
+  crossTownVerdict,
+  temporalSummary,
+} from "@/lib/evaluationCopy";
 import {
   AlertTriangle,
   ArrowDownRight,
   CheckCircle2,
   FlaskConical,
+  CalendarClock,
   Globe2,
   MapPin,
   Shuffle,
@@ -95,6 +101,32 @@ interface EvaluationReport {
     remeasured?: CoverageBlock & { trained_on?: string };
     remeasured_at?: string;
   };
+  /** Absent on every report generated before the temporal split existed, and on
+   *  any dataset without a usable time axis — a valuation roll holds one year. */
+  temporal_evaluation?: {
+    last_complete_year: number | null;
+    temporal: {
+      r2: number;
+      r2_sd: number;
+      median_ape: number;
+      median_bias: number;
+      baseline_r2: number;
+      folds: { test_year: number; trained_through: number; median_bias: number }[];
+    };
+    without_sale_year?: { r2: number; median_ape: number; median_bias: number };
+    by_horizon?: {
+      cutoff: number;
+      years: {
+        year: number;
+        years_ahead: number;
+        n: number;
+        r2: number;
+        median_ape: number;
+        median_bias: number;
+        median_price_vs_cutoff: number;
+      }[];
+    };
+  };
   /** Absent on every report generated before conformal calibration existed. */
   conformal_intervals?: {
     nominal: number;
@@ -133,10 +165,16 @@ const STRATEGY_META: Record<
     tone: "text-emerald-600 dark:text-emerald-400",
   },
   cross_town: {
-    label: "Cross-town",
-    blurb: "Trained on one municipality, tested on another it has never seen.",
+    label: "Cross-district",
+    blurb: "Trained on one district, tested on another it has never seen.",
     icon: Globe2,
     tone: "text-slate-600 dark:text-slate-300",
+  },
+  temporal: {
+    label: "Temporal",
+    blurb: "Trained on every sale before a year, tested on that year. The only split that holds out time.",
+    icon: CalendarClock,
+    tone: "text-amber-600 dark:text-amber-400",
   },
 };
 
@@ -203,7 +241,7 @@ export default function ModelEvaluation() {
 
   // The argument depends on reading these in descending order of honesty, so the
   // report's alphabetical ordering is overridden here.
-  const STRATEGY_ORDER = ["random_kfold", "spatial_block", "cross_town"];
+  const STRATEGY_ORDER = ["random_kfold", "spatial_block", "cross_town", "temporal"];
   const lgbm = data.cross_validation
     .filter((r) => r.model === "lightgbm")
     .sort((a, b) => STRATEGY_ORDER.indexOf(a.strategy) - STRATEGY_ORDER.indexOf(b.strategy));
@@ -235,7 +273,9 @@ export default function ModelEvaluation() {
           ? "Still wrong — the split is the larger leak"
           : r.strategy === "spatial_block"
             ? "Honest: performance in an unseen neighbourhood"
-            : crossTownVerdict(r.r2),
+            : r.strategy === "temporal"
+              ? "The deployment case: a year that had not happened yet"
+              : crossTownVerdict(r.r2),
       bad: r.strategy === "random_kfold",
     })),
   ].filter(Boolean) as {
@@ -331,7 +371,7 @@ export default function ModelEvaluation() {
       {/* Comparison table */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
         <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-          The same model, evaluated four ways
+          The same model, evaluated five ways
         </h2>
         <div className="mt-4 space-y-3">
           {rows.map((row) => (
@@ -378,6 +418,14 @@ export default function ModelEvaluation() {
         <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
           {crossTownSummary(crossTown)}
         </p>
+        {data.temporal_evaluation != null && (
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            {temporalSummary(
+              data.temporal_evaluation.temporal.r2,
+              data.temporal_evaluation.temporal.median_bias,
+            )}
+          </p>
+        )}
       </section>
 
       {/* Honest limits */}
@@ -397,6 +445,66 @@ export default function ModelEvaluation() {
           </div>
         </div>
       </section>
+
+      {/* How the failure is shaped: one model, frozen at a cutoff, asked about
+          each following year. A single temporal score hides this. */}
+      {data.temporal_evaluation?.by_horizon != null && (
+        <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            What happens as the model ages
+          </h2>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
+            One model, trained once on every sale through{" "}
+            {data.temporal_evaluation.by_horizon.cutoff}, then asked about each year after it.{" "}
+            <strong>sale_year is a feature</strong>, and a gradient-boosted tree cannot split
+            past the largest value it was trained on — so every year below lands in the leaf
+            for {data.temporal_evaluation.by_horizon.cutoff}. The model does not decline to
+            answer. It answers with the last year it knows.
+          </p>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-400 dark:border-slate-700">
+                  <th className="pb-2 pr-4 font-medium">Year</th>
+                  <th className="pb-2 pr-4 text-right font-medium">Ahead</th>
+                  <th className="pb-2 pr-4 text-right font-medium">Median error</th>
+                  <th className="pb-2 pr-4 text-right font-medium">Model bias</th>
+                  <th className="pb-2 text-right font-medium">Median price</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {data.temporal_evaluation.by_horizon.years.map((row) => (
+                  <tr key={row.year}>
+                    <td className="py-2 pr-4 font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                      {row.year}
+                    </td>
+                    <td className="py-2 pr-4 text-right text-slate-400">+{row.years_ahead}</td>
+                    <td className="py-2 pr-4 text-right font-mono tabular-nums">
+                      {pct(row.median_ape)}
+                    </td>
+                    <td className="py-2 pr-4 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                      {(biasAsPercentage(row.median_bias) * 100).toFixed(0)}%
+                    </td>
+                    <td className="py-2 text-right font-mono tabular-nums text-slate-500">
+                      {row.median_price_vs_cutoff.toFixed(2)}×
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800/50 dark:text-slate-300">
+            Read the last two columns together: the shortfall grows as prices rise above the
+            level the model was frozen at, because nothing in the feature set can express a
+            price level it never saw. This is not a tuning problem —{" "}
+            <strong>it is what trees are</strong>, and it is why a model like this needs
+            retraining on a schedule rather than a better validation score. The last column is
+            the <em>median</em> sale price against the cutoff year, which conflates price
+            change with a change in what happened to sell — the reason this project builds a
+            repeat-sales index elsewhere. Read it for direction, not as a number to subtract.
+          </p>
+        </section>
+      )}
 
       {/* Prediction intervals */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">

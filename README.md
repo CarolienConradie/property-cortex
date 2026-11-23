@@ -31,8 +31,16 @@ Wales. The only thing that changes between rows is **how the data is divided**.
 |---|---:|---:|---|
 | Leaky features + random k-fold | **0.839** | 17% | The careless number again |
 | Correct features + random k-fold | **0.836** | 18% | |
-| **Correct features + spatial blocks** | **0.679** | **26%** | **Honest** |
+| **Correct features + spatial blocks** | **0.679** | **26%** | **Honest, in an unseen neighbourhood** |
 | Correct features + cross-district | **0.175** | 35% | Weak, in an unseen district |
+| Correct features + temporal | **0.731** | 18% | A year that had not happened yet — see below |
+
+These are five different questions, not a difficulty ranking. The temporal row scores
+*better* than spatial blocking because it holds out **when** and keeps **where**: every
+test property sits in a neighbourhood the model knows. What goes wrong over time is not
+a worse score but a **bias** — the model ran 7–8% low through the 2021–22 price surge
+and was unbiased through the flat years that followed. Frozen for seven years it is 22%
+low. [The detail](docs/ml/model-card.md#holding-out-time).
 
 The UK model's largest gain came from something Price Paid always recorded and the
 loader threw away: whether a home is **detached, semi-detached, terraced or a flat**,
@@ -617,7 +625,8 @@ Independently evaluated, with the numbers above and in the
 - [x] HM Land Registry Price Paid ingest — 29,604,634 sales, all of England and Wales
 - [x] ONS Postcode Directory geocoding (2,723,596 postcodes) and OSM amenity pipeline (552,631)
 - [x] Feature engineering: amenity distances, environment, build form, tenure, new build, `sale_year`
-- [x] Valuation model under four split strategies — random, spatial block, cross-district, plus feature ablation
+- [x] Valuation model under five split strategies — random, spatial block, cross-district, temporal, plus feature ablation
+- [x] **Temporal validation** — rolling origin, plus error by forecast horizon and a `sale_year` ablation
 - [x] **Conformal prediction intervals**, calibrated on held-out H3 blocks — 80.4% coverage against a nominal 80%
 - [x] Repeat-sales growth index, built once per ingest
 - [x] Preference recommender and asking-price appraisal, priced by held-out fold models
@@ -641,13 +650,14 @@ been re-evaluated on real data under spatial cross-validation.
 Listed because earlier versions of this file implied they were planned work in
 progress rather than ideas.
 
-- [ ] Temporal validation — train on sales before a cutoff, test after. The one split
-      strategy missing, and the one a buyer is actually in; `sale_year` is a feature and
-      a gradient-boosted tree cannot extrapolate past its training range
 - [ ] EPC floor area and energy rating — [pipeline written, awaiting credentials](docs/datasets/README.md)
 - [ ] External validation against the official UK House Price Index
 - [ ] Isochrone analysis, walkability scoring, PDF reports, portfolio tracking
 - [ ] A public demo — the app runs locally under Docker Compose only
+- [ ] Scheduled retraining. The temporal evaluation shows a model frozen for seven
+      years running 22% low; nothing retrains it, and no response says how old it is
+- [ ] Interval coverage over time — the conformal correction is calibrated across space
+      within one period, so nothing measures what an 80% interval achieves a year on
 
 Pipelines that exist but write to empty tables (SAPS crime, SARB, Census) are marked
 ❌ in the [dataset catalogue](#dataset-catalogue) rather than listed here as progress.

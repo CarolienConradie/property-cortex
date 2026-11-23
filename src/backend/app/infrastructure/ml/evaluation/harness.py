@@ -20,7 +20,15 @@ from sqlalchemy.orm import Session
 from .conformal import DEFAULT_ALPHA, calibrate, coverage_report
 from .features import NeighbourhoodPriceEncoder, leaky_neighbourhood_feature
 from .roll_categories import classify_roll_category
-from .splits import cross_town_splits, random_kfold, spatial_block_kfold, spatial_holdout
+from .splits import (
+    NotEnoughPeriodsError,
+    cross_town_splits,
+    last_complete_year,
+    random_kfold,
+    spatial_block_kfold,
+    spatial_holdout,
+    temporal_splits,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -965,7 +973,26 @@ def run_evaluation(
         "random_kfold": lambda: random_kfold(df, n_splits=n_splits, seed=seed),
         "spatial_block": lambda: spatial_block_kfold(df, n_splits=n_splits),
         "cross_town": lambda: cross_town_splits(df),
+        "temporal": lambda: temporal_splits(
+            df, n_splits=n_splits, last_test_year=last_complete_year(df)
+        ),
     }
+
+    # Not every dataset has a usable time axis: South Africa holds one roll year
+    # per municipality, so no property has two observations and a temporal fold
+    # has nothing to train on. Skipping with the reason in the log is the choice
+    # the growth index makes for the same data — better than a fabricated row,
+    # and better than failing the whole report over one strategy.
+    #
+    # Only NotEnoughPeriodsError is caught. A missing `sale_year` would raise
+    # KeyError, and that is a bug worth crashing on rather than skipping past:
+    # the column is in NUMERIC_FEATURES, so a frame without it could not have
+    # been scored under any of the other three either.
+    try:
+        next(iter(strategies["temporal"]()))
+    except NotEnoughPeriodsError as reason:
+        logger.info("temporal evaluation skipped: %s", reason)
+        del strategies["temporal"]
 
     for strategy_name, make_splits in strategies.items():
         for train_idx, test_idx in make_splits():
