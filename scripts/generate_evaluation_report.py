@@ -5,11 +5,12 @@ The harness takes several minutes, so the API reads a precomputed JSON file
 rather than running cross-validation inside a request. Regenerate after any
 change to the model, features, or ingested data:
 
-    PYTHONPATH=src/backend python scripts/generate_evaluation_report.py --country ZA
+    PYTHONPATH=src/backend python scripts/generate_evaluation_report.py --country GB
 
-One artifact per country. The two countries' targets are different quantities — a
-municipal valuation and a sale price — so a single shared file would let one
-country's accuracy be displayed under the other's name.
+One artifact per country. Only GB remains, but the suffix is kept: the targets of
+two countries are different quantities — a municipal valuation and a sale price —
+and a single shared file would let one country's accuracy be displayed under the
+other's name.
 """
 
 import argparse
@@ -24,6 +25,9 @@ from app.infrastructure.db.base import SessionLocal
 from app.infrastructure.ml.evaluation import harness
 from app.infrastructure.ml.evaluation.harness import (
     ADMINISTRATIVE_USE_CLASSES,
+    CONFORMAL_GROUP_COLUMN,
+    EVALUATION_REGIONS,
+    conformal_intervals,
     load_evaluation_frame,
     out_of_fold_predictions,
     quantile_intervals,
@@ -36,36 +40,6 @@ logger = logging.getLogger(__name__)
 
 OUTPUT_DIR = Path("data/models")
 N_SPLITS = 5
-
-# The UK is evaluated on a fixed set of sixteen districts, not nationally, for two
-# reasons that are both about feasibility rather than choice. Cross-district
-# validation holds out one district per fold, and England and Wales have 466: that
-# is 466 model fits, repeated for each ablation. And the harness reads the frame
-# into memory before sampling it, which for 29.6m sales does not fit. These sixteen
-# are the districts the published UK evaluation has always used — urban and rural,
-# north and south — so figures stay comparable across regenerations. South Africa's
-# four municipalities are evaluated whole.
-EVALUATION_REGIONS: dict[str, list[str] | None] = {
-    "ZA": None,
-    "GB": [
-        "birmingham",
-        "blackpool",
-        "bournemouth, christchurch and poole",
-        "bradford",
-        "brighton and hove",
-        "buckinghamshire",
-        "city of kingston upon hull",
-        "cornwall",
-        "county durham",
-        "leeds",
-        "liverpool",
-        "north yorkshire",
-        "sheffield",
-        "somerset",
-        "wiltshire",
-        "york",
-    ],
-}
 
 
 def output_path(country: str) -> Path:
@@ -86,6 +60,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--country", default="ZA", choices=sorted(harness.COUNTRY_SOURCES))
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     country = args.country
 
@@ -196,15 +171,25 @@ def main() -> None:
         }
         scope["market_model_r2_pooled"] = round(float(r2_score(df["log_value"], df["pred_log"])), 4)
 
-    logger.info("4/5 quantile prediction intervals")
+    logger.info("4/6 quantile prediction intervals")
     intervals = quantile_intervals(df, n_splits=N_SPLITS)
     coverage = {
         "nominal": 0.80,
         "empirical": round(float(intervals["covered"].mean()), 4),
         "median_width_ratio": round(float(intervals["width_ratio"].median()), 3),
+        "method": "quantile_regression",
+        # Kept, and kept first, because it is the interval the application served
+        # before calibration and the figure the conformal result is measured
+        # against. Removing it would leave the improvement unfalsifiable.
+        "guarantee": "none",
     }
 
-    logger.info("5/5 writing artifact")
+    logger.info("5/6 conformal prediction intervals")
+    _, conformal = conformal_intervals(
+        df, n_splits=N_SPLITS, seed=args.seed, group_column=CONFORMAL_GROUP_COLUMN.get(country)
+    )
+
+    logger.info("6/6 writing artifact")
     payload = {
         "generated_at": datetime.now(UTC).isoformat(),
         "country": country,
@@ -242,6 +227,7 @@ def main() -> None:
             "by_geocode_accuracy": _records(by_accuracy),
         },
         "prediction_intervals": coverage,
+        "conformal_intervals": conformal,
     }
 
     destination = args.output or output_path(country)
@@ -249,6 +235,7 @@ def main() -> None:
     destination.write_text(json.dumps(payload, indent=2))
     logger.info("wrote %s", destination)
     print(json.dumps(payload["prediction_intervals"], indent=2))
+    print(json.dumps(payload["conformal_intervals"]["calibrated_spatially"], indent=2))
 
 
 if __name__ == "__main__":

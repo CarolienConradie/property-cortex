@@ -26,6 +26,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from ..evaluation.conformal import Calibration
 from ..evaluation.features import NeighbourhoodPriceEncoder
 from ..evaluation.harness import (
     AMENITY_FEATURES,
@@ -138,6 +139,12 @@ class ValuationModel:
     # prices will happily score another's and return a confident number in the
     # wrong currency and the wrong price regime — see `explain`.
     country: str | None = None
+    # The conformal correction applied to the raw quantile bounds, measured
+    # out-of-fold under spatial blocking (see ml/evaluation/conformal.py). None
+    # on a model trained before calibration existed, or where the evaluation
+    # artifact carried no conformal section: the interval is then served exactly
+    # as it used to be, and `explain` says so rather than implying a guarantee.
+    calibration: Calibration | None = None
 
     # ------------------------------------------------------------------ train
 
@@ -147,6 +154,7 @@ class ValuationModel:
         df: pd.DataFrame,
         honest_metrics: dict[str, float] | None = None,
         country: str | None = None,
+        calibration: Calibration | None = None,
     ):
         import lightgbm as lgb
 
@@ -190,6 +198,7 @@ class ValuationModel:
             trained_at=datetime.now(UTC).isoformat(),
             n_training_rows=len(df),
             country=country,
+            calibration=calibration,
         )
 
     def save(self, path: Path = MODEL_PATH) -> Path:
@@ -232,6 +241,46 @@ class ValuationModel:
             if df[column].isna().all():
                 df[column] = self.amenity_medians.get(column, 0.0)
         return df
+
+    def _interval(
+        self, raw_lower: float, raw_upper: float, lower: float, upper: float
+    ) -> dict[str, Any]:
+        """
+        The served interval, saying which method produced it and what that
+        method was measured to achieve.
+
+        `nominal_coverage` is what the interval is built for and
+        `measured_coverage` what it reached on held-out neighbourhoods. They
+        were 0.80 and 0.64 before calibration. Both are returned either way,
+        because a client that sees only the nominal figure cannot tell a
+        guaranteed interval from a hopeful one.
+        """
+        interval: dict[str, Any] = {
+            "lower": round(float(np.exp(lower)), 2),
+            "upper": round(float(np.exp(upper)), 2),
+            "nominal_coverage": round(UPPER_QUANTILE - LOWER_QUANTILE, 2),
+        }
+        if self.calibration is None:
+            interval |= {
+                "method": "quantile_regression",
+                "calibrated": False,
+                "measured_coverage": self.honest_metrics.get("interval_empirical_coverage"),
+            }
+            return interval
+
+        interval |= {
+            "method": "conformalised_quantile_regression",
+            "calibrated": True,
+            "measured_coverage": self.honest_metrics.get("interval_empirical_coverage"),
+            # What calibration added, as a multiplier on the raw band. 1.0 would
+            # mean the quantile models were already right.
+            "widened_by": round(float(np.exp(upper - lower) / np.exp(raw_upper - raw_lower)), 3),
+            "uncalibrated": {
+                "lower": round(float(np.exp(raw_lower)), 2),
+                "upper": round(float(np.exp(raw_upper)), 2),
+            },
+        }
+        return interval
 
     def explain(self, row: pd.Series) -> dict[str, Any]:
         """
@@ -288,8 +337,24 @@ class ValuationModel:
         X = _design_matrix(df, neighbourhood)[self.feature_columns]
 
         median_log = float(self.median_model.predict(X)[0])
-        lower_log = float(self.lower_model.predict(X)[0])
-        upper_log = float(self.upper_model.predict(X)[0])
+        raw_lower_log = float(self.lower_model.predict(X)[0])
+        raw_upper_log = float(self.upper_model.predict(X)[0])
+
+        # Widen the raw quantile band by the conformal correction. Uncalibrated,
+        # these bounds measured 64% coverage at a nominal 80% — see the model
+        # card — so serving them bare states a confidence the model does not
+        # have. A build form with its own correction gets that one; anything
+        # else, including a form absent from calibration, gets the pooled one.
+        if self.calibration is not None:
+            group = row.get("build_form") if self.calibration.group_corrections else None
+            lower_arr, upper_arr = self.calibration.apply(
+                np.array([raw_lower_log]),
+                np.array([raw_upper_log]),
+                groups=None if group is None else np.array([str(group)]),
+            )
+            lower_log, upper_log = float(lower_arr[0]), float(upper_arr[0])
+        else:
+            lower_log, upper_log = raw_lower_log, raw_upper_log
 
         explainer = shap.TreeExplainer(self.median_model)
         shap_values = explainer.shap_values(X)[0]
@@ -319,11 +384,7 @@ class ValuationModel:
             "property_id": str(row["property_id"]),
             "municipality": str(row["municipality"]),
             "predicted_value": round(predicted, 2),
-            "interval": {
-                "lower": round(float(np.exp(lower_log)), 2),
-                "upper": round(float(np.exp(upper_log)), 2),
-                "nominal_coverage": round(UPPER_QUANTILE - LOWER_QUANTILE, 2),
-            },
+            "interval": self._interval(raw_lower_log, raw_upper_log, lower_log, upper_log),
             "roll_value": actual,
             "ratio_to_roll": round(predicted / actual, 3) if actual else None,
             "neighbourhood_leave_one_out": in_training,
@@ -385,11 +446,44 @@ def train_and_save(
     db: Session,
     honest_metrics: dict[str, float] | None = None,
     country: str = DEFAULT_COUNTRY,
+    calibration: Calibration | None = None,
 ) -> ValuationModel:
     df = load_evaluation_frame(db, country=country)
-    model = ValuationModel.fit(df, honest_metrics=honest_metrics, country=country)
+    model = ValuationModel.fit(
+        df, honest_metrics=honest_metrics, country=country, calibration=calibration
+    )
     model.save()
     return model
+
+
+def calibration_from_report(report: dict) -> Calibration | None:
+    """
+    Read the serving correction out of an evaluation artifact.
+
+    The correction is measured out-of-fold under spatial blocking by
+    `conformal_intervals`, not refitted here: this model is trained on every
+    row, so it has no held-out rows of its own to calibrate on, and a correction
+    taken from its own training rows would be close to zero — which is exactly
+    the failure `calibrated_in_sample` records. Taking it from the folded
+    measurement makes it mildly conservative for a model fitted on more data,
+    which is the safe direction for an interval.
+
+    Returns None for an artifact written before conformal calibration existed,
+    so an old report degrades to the uncalibrated interval rather than failing.
+    """
+    serving = (report.get("conformal_intervals") or {}).get("serving")
+    if not serving:
+        return None
+    return Calibration(
+        alpha=float(serving["alpha"]),
+        correction=float(serving["correction"]),
+        n=int(serving["calibration_rows"]),
+        group_corrections={
+            k: float(v) for k, v in (serving.get("group_corrections") or {}).items()
+        },
+        group_counts={k: int(v) for k, v in (serving.get("group_counts") or {}).items()},
+        pooled_groups=tuple(serving.get("pooled_groups") or ()),
+    )
 
 
 __all__ = [
@@ -398,6 +492,7 @@ __all__ = [
     "MODEL_PATH",
     "NUMERIC_FEATURES",
     "ValuationModel",
+    "calibration_from_report",
     "load_property_row",
     "train_and_save",
 ]

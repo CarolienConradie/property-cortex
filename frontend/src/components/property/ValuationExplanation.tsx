@@ -1,13 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { apiFetch, formatCurrency } from "@/lib/utils";
+import { coverageSentence, intervalCaption } from "@/lib/intervalCopy";
 import { ChartSkeleton } from "@/components/ui/Skeleton";
 
 export interface ValuationExplanationResponse {
   property_id: string;
   municipality: string;
   predicted_value: number;
-  interval: { lower: number; upper: number; nominal_coverage: number };
+  interval: {
+    lower: number;
+    upper: number;
+    nominal_coverage: number;
+    /** Absent on a response from a model trained before calibration existed. */
+    method?: string;
+    calibrated?: boolean;
+    measured_coverage?: number | null;
+    /** How much wider the correction made the raw quantile band. */
+    widened_by?: number;
+    uncalibrated?: { lower: number; upper: number };
+  };
   roll_value: number | null;
   ratio_to_roll: number | null;
   neighbourhood_leave_one_out: boolean;
@@ -30,6 +42,10 @@ export interface ValuationExplanationResponse {
       median_abs_pct_error?: number;
       interval_nominal_coverage?: number;
       interval_empirical_coverage?: number;
+      interval_method?: string;
+      interval_uncalibrated_coverage?: number;
+      interval_worst_group?: string | null;
+      interval_worst_group_coverage?: number | null;
     };
   };
 }
@@ -90,9 +106,19 @@ export default function ValuationExplanation({ propertyId }: { propertyId: strin
             {formatCurrency(data.predicted_value)}
           </p>
           <p className="mt-1 text-xs text-surface-500">
-            {Math.round(data.interval.nominal_coverage * 100)}% interval{" "}
-            {formatCurrency(data.interval.lower)} – {formatCurrency(data.interval.upper)}
+            {intervalCaption(data.interval)} {formatCurrency(data.interval.lower)} –{" "}
+            {formatCurrency(data.interval.upper)}
           </p>
+          {/* What calibration cost in width. Shown because the honest interval is
+              visibly wider than the one this replaced, and a reader comparing it
+              against a screenshot deserves to see why rather than guess. */}
+          {data.interval.uncalibrated != null && data.interval.widened_by != null && (
+            <p className="mt-0.5 text-[11px] text-surface-600">
+              {data.interval.widened_by.toFixed(2)}× wider than the uncalibrated{" "}
+              {formatCurrency(data.interval.uncalibrated.lower)} –{" "}
+              {formatCurrency(data.interval.uncalibrated.upper)}
+            </p>
+          )}
         </div>
         {data.roll_value != null && (
           <div className="text-right">
@@ -116,10 +142,8 @@ export default function ValuationExplanation({ propertyId }: { propertyId: strin
             error</strong> on unseen neighbourhoods (R² {metrics.r2?.toFixed(2)} under spatial
             cross-validation). It is not suitable for valuing an individual property, a rates
             objection, or a lending decision.
-            {metrics.interval_empirical_coverage != null &&
-              ` The interval above is also miscalibrated — built for ${Math.round(
-                (metrics.interval_nominal_coverage ?? 0.8) * 100,
-              )}% coverage, it achieves ${Math.round(metrics.interval_empirical_coverage * 100)}%.`}
+            {coverageSentence(data.interval, metrics) != null &&
+              ` ${coverageSentence(data.interval, metrics)}`}
           </p>
         </div>
       )}
@@ -176,7 +200,9 @@ export default function ValuationExplanation({ propertyId }: { propertyId: strin
         {data.neighbourhood_leave_one_out
           ? "This property was in the training set, so its neighbourhood feature excludes its own value — otherwise it would partly be explaining itself."
           : "This property was not in the training set."}{" "}
-        Model trained on {data.model.training_rows.toLocaleString()} real valuations.
+        {/* "valuations" was the South African word for these. A Price Paid row is
+            a recorded sale price — the distinction the project refuses to blur. */}
+        Model trained on {data.model.training_rows.toLocaleString()} real recorded sales.
       </p>
     </div>
   );

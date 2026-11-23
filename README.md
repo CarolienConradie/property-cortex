@@ -198,7 +198,7 @@ both rather than implying they will fill in later.
 
 ### Intelligence
 - Automated property valuation, evaluated under spatial cross-validation and served
-  with its honest metrics and a prediction interval attached
+  with its honest metrics and a conformally calibrated prediction interval attached
 - Per-property SHAP explanation ("why this valuation")
 - **Preference recommender** — rank properties by value, preference fit and area growth, with the weights supplied per request rather than baked into the model
 - **Asking-price appraisal** — judge any listing's price against real comparable sales at the same postcode, age-adjusted using the repeat-sales index
@@ -263,7 +263,7 @@ both rather than implying they will fill in later.
 | Optuna | Hyperparameter optimisation |
 | SHAP | Model explainability |
 | MLflow | Experiment tracking |
-| Quantile Regression | Confidence intervals |
+| Quantile regression + conformal prediction | Calibrated prediction intervals |
 
 ### Infrastructure
 | Technology | Purpose |
@@ -442,7 +442,8 @@ Configure via `LLM_PROVIDER` / `OLLAMA_MODEL` in `.env` (defaults to the local p
 Requires the Postgres container to be running (`make db-start`).
 
 ```bash
-make test   # pytest with coverage — 263 tests across 25 files (CI runs 256: it leaves out test_embeddings.py)
+make test   # pytest with coverage — 300 tests across 29 files (CI runs 293: it leaves out test_embeddings.py)
+            # plus 49 frontend tests across 9 files (cd frontend && npm test)
 ```
 
 ### Full stack with Docker
@@ -488,7 +489,7 @@ property-cortex/
 │   ├── docker/                  # nginx config
 │   └── helm/                    # Kubernetes chart (never deployed)
 ├── scripts/                     # Ingest and build scripts
-├── tests/                       # 25 files
+├── tests/                       # 29 files
 └── research/                    # jupytext notebooks
 ```
 
@@ -547,10 +548,43 @@ four numbers are far below what a random split would report. The UK baseline onc
 the model close — at 0.319 against 0.431 — and briefly beat it; with build form and
 tenure the model now clears it by a wide margin.
 
-Prediction intervals come from quantile regression and are **honestly miscalibrated**:
-built for 80% coverage, they achieve 55% in South Africa while already 5.1× wide, and 64%
-in the UK at 2.1× wide. Reported rather
-than hidden, because an over-confident interval is more dangerous than a wide one.
+### The intervals now carry a guarantee, and it cost 21% of their width
+
+Prediction intervals used to come from quantile regression, which offers **no coverage
+guarantee** — and did not deliver one. Built for 80%, the UK interval measured 74%.
+
+They are now conformalised, calibrated on whole H3 blocks held out of training, and
+measure **80.2% against a nominal 80%** on 2,000,006 sales. The cost is width: 3.02×
+rather than 2.50×.
+
+| Interval | Coverage | Median width |
+|---|---:|---:|
+| Quantile regression — what was served | 0.741 | 2.57× |
+| Quantile regression, smaller training set¹ | 0.721 | 2.50× |
+| Conformal, calibrated in-sample | 0.721 | 2.50× |
+| **Conformal, calibrated on held-out blocks** | **0.802** | **3.02×** |
+
+¹ The conformal rows hold a quarter of each training fold back to calibrate on, so
+their quantile models see 60% of the data rather than 80%. Rows two and three are the
+controlled pair — identical models, and only the calibration differs.
+
+**The third row is the point.** Calibrated on a random sample of its own training
+rows, the correction came out at −0.0001 to −0.0007 — essentially zero, and slightly
+negative, so it made the interval marginally *worse* (0.7214 → 0.7210) while carrying
+the language of a guarantee. Conformal prediction only guarantees coverage when the calibration rows are
+exchangeable with the rows being predicted, and rows from neighbourhoods the model
+trained on are not. **Where the calibration rows come from is the result**, not the
+method's name.
+
+A correction is also computed per build form, which brings every form from a 0.673–0.775
+spread to within about a point of nominal — and terraced houses needed 4.8× the
+correction detached ones did. Full numbers, and the two qualifications the served
+correction carries, are in the [model card](docs/ml/model-card.md#prediction-intervals).
+
+One thing that did not reproduce: the artifact has recorded 64% coverage since
+September and the same configuration measures 74% today. Both are in the file; the
+likely cause is that the underlying rows moved, and it is labelled as an inference
+rather than a measurement.
 
 ### Other models — not independently validated
 
@@ -566,48 +600,57 @@ demonstrations of the platform's architecture, not as measured results.
 
 ---
 
-## Roadmap
+## Status
 
-### Phase 1 — Foundation ✅
-- [x] Research & data sourcing
-- [x] Architecture design (medallion lake, routers over infrastructure)
-- [x] Database schema (PostGIS + H3)
-- [x] Project scaffolding
+This section used to be a six-phase roadmap with Phases 2 through 6 entirely
+unticked — while the deck.gl map, H3 aggregation, SHAP explanations, the valuation
+model and the RAG assistant were all shipping. It described a plan the repository had
+already overtaken, which is the same defect as an empty table behind a ✅. What
+follows is what is actually here, in the three categories that matter.
 
-### Phase 2 — Core Data (In Progress)
-- [ ] ETL for Cape Town valuation rolls
-- [ ] OSM import pipeline
-- [ ] SAPS crime statistics ETL
-- [ ] SARB economic data pipeline
-- [ ] Basic property search API
+### Built and measured
 
-### Phase 3 — Machine Learning
-- [ ] Feature engineering pipeline
-- [ ] Ensemble valuation model
-- [ ] Rental prediction model
-- [ ] Model training with Optuna
-- [ ] MLflow experiment tracking
-- [ ] SHAP explainability integration
+Independently evaluated, with the numbers above and in the
+[model card](docs/ml/model-card.md).
 
-### Phase 4 — Geospatial Intelligence
-- [ ] Interactive map with Deck.gl
-- [ ] H3 hexagon aggregation
-- [ ] Heatmap layers
-- [ ] Isochrone analysis
-- [ ] Walkability scoring
+- [x] Medallion lake (raw → bronze → silver → gold → feature store), gated by Great Expectations
+- [x] HM Land Registry Price Paid ingest — 29,604,634 sales, all of England and Wales
+- [x] ONS Postcode Directory geocoding (2,723,596 postcodes) and OSM amenity pipeline (552,631)
+- [x] Feature engineering: amenity distances, environment, build form, tenure, new build, `sale_year`
+- [x] Valuation model under four split strategies — random, spatial block, cross-district, plus feature ablation
+- [x] **Conformal prediction intervals**, calibrated on held-out H3 blocks — 80.4% coverage against a nominal 80%
+- [x] Repeat-sales growth index, built once per ingest
+- [x] Preference recommender and asking-price appraisal, priced by held-out fold models
+- [x] Property search, interactive map, H3 aggregation, coverage map
+- [x] SHAP per-property explanations, as multipliers rather than a currency waterfall
+- [x] Model evaluation page — the honest metrics, in the app
 
-### Phase 5 — Investment Tools
-- [ ] Investment scoring engine
-- [ ] Buy/hold/wait recommendations
-- [ ] Portfolio tracker
-- [ ] Alert system
-- [ ] PDF report generation
+### Built, not independently validated
 
-### Phase 6 — AI Assistant
-- [ ] RAG pipeline over structured data
-- [ ] Natural language property search
-- [ ] Conversational analysis
-- [ ] Auto-generated insights
+These run. None carries a defensible accuracy figure, for the reasons under
+*Other models* above — they were built against the synthetic seed data and have not
+been re-evaluated on real data under spatial cross-validation.
+
+- [x] Rental prediction, appreciation forecasting, investment score
+- [x] Neighbourhood clustering (K-Means + HDBSCAN), similar-property search
+- [x] Optuna hyperparameter search and MLflow tracking (wired, not part of any published result)
+- [x] RAG assistant over the platform's own data (local Ollama, falls back to deterministic retrieval)
+
+### Not built
+
+Listed because earlier versions of this file implied they were planned work in
+progress rather than ideas.
+
+- [ ] Temporal validation — train on sales before a cutoff, test after. The one split
+      strategy missing, and the one a buyer is actually in; `sale_year` is a feature and
+      a gradient-boosted tree cannot extrapolate past its training range
+- [ ] EPC floor area and energy rating — [pipeline written, awaiting credentials](docs/datasets/README.md)
+- [ ] External validation against the official UK House Price Index
+- [ ] Isochrone analysis, walkability scoring, PDF reports, portfolio tracking
+- [ ] A public demo — the app runs locally under Docker Compose only
+
+Pipelines that exist but write to empty tables (SAPS crime, SARB, Census) are marked
+❌ in the [dataset catalogue](#dataset-catalogue) rather than listed here as progress.
 
 ---
 
@@ -651,4 +694,4 @@ Key ADRs are documented in [docs/adr/](docs/adr/):
 
 ---
 
-*Built with dedication to South African property intelligence.* 🏡
+*Built for England and Wales, on HM Land Registry open data.* 🏡

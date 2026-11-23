@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { apiFetch } from "@/lib/utils";
+import { formatMoney } from "@/stores/useCountryStore";
 import CoverageMap from "@/components/map/CoverageMap";
 import { ChartSkeleton, StatCardSkeleton } from "@/components/ui/Skeleton";
 import { evaluationStatus, retryUnlessMissing } from "@/lib/evaluationStatus";
@@ -88,7 +89,31 @@ interface EvaluationReport {
     nominal: number;
     empirical: number;
     median_width_ratio: number;
+    /** The same uncalibrated interval, re-measured when the conformal result was
+     *  produced. Present only on an artifact patched by
+     *  scripts/measure_conformal_intervals.py. */
+    remeasured?: CoverageBlock & { trained_on?: string };
+    remeasured_at?: string;
   };
+  /** Absent on every report generated before conformal calibration existed. */
+  conformal_intervals?: {
+    nominal: number;
+    folds: number;
+    raw_quantile: CoverageBlock;
+    calibrated_in_sample: CoverageBlock;
+    calibrated_spatially: CoverageBlock;
+    serving?: { correction: number; group_column: string | null; calibration_rows: number };
+  };
+}
+
+interface CoverageBlock {
+  nominal?: number;
+  empirical: number;
+  median_width_ratio: number;
+  n?: number;
+  worst_group?: string;
+  worst_group_coverage?: number;
+  by_group?: { group: string; n: number; empirical: number; median_width_ratio: number }[];
 }
 
 const STRATEGY_META: Record<
@@ -115,12 +140,9 @@ const STRATEGY_META: Record<
   },
 };
 
-const rand = (value: number) =>
-  new Intl.NumberFormat("en-ZA", {
-    style: "currency",
-    currency: "ZAR",
-    maximumFractionDigits: 0,
-  }).format(value);
+// Was a local helper hardcoded to ZAR, left behind by the narrowing to
+// England and Wales: it rendered HM Land Registry sale prices with a rand sign.
+const money = formatMoney;
 
 const pct = (value: number) => `${(value * 100).toFixed(0)}%`;
 
@@ -236,8 +258,8 @@ export default function ModelEvaluation() {
           How much of this model&rsquo;s accuracy is real?
         </h1>
         <p className="mt-2 max-w-3xl text-slate-600 dark:text-slate-400">
-          One model, one feature set, {data.dataset.valuations.toLocaleString()} real municipal
-          valuations{scoped ? " of market property" : ""}. The only thing that changes below is{" "}
+          One model, one feature set, {data.dataset.valuations.toLocaleString()} real recorded
+          sales{scoped ? " of market property" : ""}. The only thing that changes below is{" "}
           <strong>how the data is divided</strong>. Most applications hide their evaluation. This
           page is the project.
         </p>
@@ -382,9 +404,123 @@ export default function ModelEvaluation() {
           Prediction intervals
         </h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Quantile regression, held out spatially — so the coverage below is what you would
-          actually get in an unseen neighbourhood, not on rows the model has already seen.
+          Held out spatially — so the coverage below is what you would actually get in an unseen
+          neighbourhood, not on rows the model has already seen.
         </p>
+
+        {/* The calibration comparison. Three methods, one frame, one set of folds:
+            the only thing that changes between rows is where the correction was
+            learned from, which is the whole finding. */}
+        {data.conformal_intervals != null && (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-400 dark:border-slate-700">
+                  <th className="pb-2 pr-4 font-medium">Method</th>
+                  <th className="pb-2 pr-4 text-right font-medium">Coverage</th>
+                  <th className="pb-2 pr-4 text-right font-medium">Width</th>
+                  <th className="pb-2 font-medium">Guarantee</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {(
+                  [
+                    [
+                      "Quantile regression",
+                      "What this app served until now",
+                      data.conformal_intervals.raw_quantile,
+                      "None",
+                      false,
+                    ],
+                    [
+                      "Conformal, calibrated in-sample",
+                      "Corrected using rows from the neighbourhoods it trained on",
+                      data.conformal_intervals.calibrated_in_sample,
+                      "Void — calibration rows are not exchangeable with test rows",
+                      false,
+                    ],
+                    [
+                      "Conformal, calibrated on held-out blocks",
+                      "Corrected using whole H3 blocks absent from training",
+                      data.conformal_intervals.calibrated_spatially,
+                      `≥ ${pct(data.conformal_intervals.nominal)}`,
+                      true,
+                    ],
+                  ] as [string, string, CoverageBlock, string, boolean][]
+                ).map(([label, blurb, block, guarantee, highlight]) => (
+                  <tr
+                    key={label}
+                    className={
+                      highlight ? "bg-emerald-50/60 dark:bg-emerald-950/20" : undefined
+                    }
+                  >
+                    <td className="py-2 pr-4">
+                      <div
+                        className={
+                          highlight
+                            ? "font-semibold text-slate-900 dark:text-slate-100"
+                            : "text-slate-700 dark:text-slate-300"
+                        }
+                      >
+                        {label}
+                      </div>
+                      <div className="text-xs text-slate-400">{blurb}</div>
+                    </td>
+                    <td className="py-2 pr-4 text-right font-mono tabular-nums">
+                      {pct(block.empirical)}
+                    </td>
+                    <td className="py-2 pr-4 text-right font-mono tabular-nums text-slate-500">
+                      {block.median_width_ratio.toFixed(2)}×
+                    </td>
+                    <td className="py-2 text-xs text-slate-500">{guarantee}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800/50 dark:text-slate-300">
+              The middle row is the point. Conformal prediction guarantees coverage only when
+              the rows it calibrates on are exchangeable with the rows it predicts — and rows
+              from neighbourhoods the model trained on are not: their errors are far smaller
+              than an unseen neighbourhood's. Calibrated that way the correction comes out near
+              zero and buys almost nothing, while still carrying the language of a guarantee.
+              The same arithmetic, calibrated on whole blocks held out of training, reaches the
+              nominal level. <strong>Where the calibration rows come from is the result.</strong>
+            </p>
+            {data.conformal_intervals.calibrated_spatially.by_group != null && (
+              <div className="mt-4">
+                <div className="text-xs uppercase text-slate-400">
+                  Calibrated coverage by build form
+                </div>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  The guarantee above is <em>marginal</em> — an average over every home. It is
+                  the honest overall figure and it is not a promise about one property, so the
+                  breakdown is published beside it.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  {data.conformal_intervals.calibrated_spatially.by_group.map((row) => (
+                    <div
+                      key={row.group}
+                      className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
+                    >
+                      <div className="text-xs capitalize text-slate-500">
+                        {row.group.replace(/_/g, "-")}
+                      </div>
+                      <div className="font-mono text-lg tabular-nums text-slate-900 dark:text-slate-100">
+                        {pct(row.empirical)}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {row.n.toLocaleString()} sales · {row.median_width_ratio.toFixed(2)}×
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {/* The pre-calibration view, kept for an artifact with no conformal
+            section — every report generated before this existed. */}
+        {data.conformal_intervals == null && (
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <div>
             <div className="text-xs uppercase text-slate-400">Nominal coverage</div>
@@ -405,7 +541,9 @@ export default function ModelEvaluation() {
             </div>
           </div>
         </div>
-        {data.prediction_intervals.empirical < data.prediction_intervals.nominal - 0.05 && (
+        )}
+        {data.conformal_intervals == null &&
+          data.prediction_intervals.empirical < data.prediction_intervals.nominal - 0.05 && (
           <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
             <strong>These intervals are miscalibrated.</strong> They are built to contain{" "}
             {pct(data.prediction_intervals.nominal)} of true values but actually contain{" "}
@@ -446,7 +584,7 @@ export default function ModelEvaluation() {
                     {row.n.toLocaleString()}
                   </td>
                   <td className="py-2 text-right font-mono text-slate-500">
-                    {rand(row.median_value)}
+                    {money(row.median_value)}
                   </td>
                   <td
                     className={`py-2 text-right font-mono font-semibold ${
@@ -481,7 +619,7 @@ export default function ModelEvaluation() {
               return (
                 <div key={row.value_decile} className="flex items-center gap-2 text-xs">
                   <span className="w-24 shrink-0 text-right font-mono text-slate-400">
-                    {rand(row.lowest)}
+                    {money(row.lowest)}
                   </span>
                   <div className="flex h-4 flex-1 items-center">
                     <div className="flex w-1/2 justify-end">
@@ -597,9 +735,9 @@ export default function ModelEvaluation() {
 
       <footer className="border-t border-slate-100 pt-4 text-xs text-slate-400 dark:border-slate-800">
         Generated {new Date(data.generated_at).toLocaleString()} ·{" "}
-        {data.dataset.valuations.toLocaleString()} valuations ·{" "}
+        {data.dataset.valuations.toLocaleString()} recorded sales ·{" "}
         {data.dataset.municipalities.join(", ")} · {data.dataset.h3_cells} H3 cells · values{" "}
-        {rand(data.dataset.min_value)}–{rand(data.dataset.max_value)}
+        {money(data.dataset.min_value)}–{money(data.dataset.max_value)}
       </footer>
     </div>
   );

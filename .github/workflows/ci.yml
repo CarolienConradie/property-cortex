@@ -3,8 +3,21 @@ name: CI
 on:
   push:
     branches: [main]
+  # Every pull request, whatever it targets — no `branches:` filter.
+  #
+  # This used to read `branches: [main]`, which filters on the pull request's
+  # BASE. A stack of four branches reviewing into each other therefore ran no
+  # CI at all, and neither did nine commits pushed to a branch whose pull
+  # request had already merged: the workflow went quiet for five weeks and
+  # nothing said so, because a workflow that never triggers reports no failure.
+  #
+  # Omitting the filter rather than listing `levelup/**` and `audit/**` fixes
+  # the class rather than this instance — the next branch naming convention
+  # will not silently fall outside it. The cost is one run per pull request in
+  # a stack, which at roughly three minutes a run is a rounding error against
+  # the monthly allowance, and `concurrency` below already cancels superseded
+  # runs per ref.
   pull_request:
-    branches: [main]
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}

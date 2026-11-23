@@ -265,6 +265,324 @@
   "prediction_intervals": {
     "nominal": 0.8,
     "empirical": 0.6407,
-    "median_width_ratio": 2.068
+    "median_width_ratio": 2.068,
+    "remeasured": {
+      "nominal": 0.8,
+      "empirical": 0.7413,
+      "median_width_ratio": 2.566,
+      "guarantee": "none",
+      "trained_on": "the whole of each training fold"
+    },
+    "remeasured_at": "2026-11-22T16:06:50.753341+00:00"
+  },
+  "conformal_intervals": {
+    "nominal": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibration": "spatial_blocks_held_out_of_training",
+    "folds": 5,
+    "raw_quantile": {
+      "nominal": 0.8,
+      "empirical": 0.7214,
+      "median_width_ratio": 2.503,
+      "n": 2000006,
+      "by_group": [
+        {
+          "group": "detached",
+          "n": 358319,
+          "share": 0.17916,
+          "empirical": 0.7749,
+          "median_width_ratio": 2.868
+        },
+        {
+          "group": "flat",
+          "n": 320393,
+          "share": 0.1602,
+          "empirical": 0.718,
+          "median_width_ratio": 2.612
+        },
+        {
+          "group": "semi_detached",
+          "n": 609347,
+          "share": 0.30467,
+          "empirical": 0.7486,
+          "median_width_ratio": 2.377
+        },
+        {
+          "group": "terraced",
+          "n": 711696,
+          "share": 0.35585,
+          "empirical": 0.6727,
+          "median_width_ratio": 2.422
+        },
+        {
+          "group": "unknown",
+          "n": 251,
+          "share": 0.00013,
+          "empirical": 0.6972,
+          "median_width_ratio": 4.077
+        }
+      ],
+      "worst_group": "terraced",
+      "worst_group_coverage": 0.6727,
+      "worst_group_share": 0.35585,
+      "groups_below_share_floor": [
+        "unknown"
+      ]
+    },
+    "calibrated_in_sample": {
+      "nominal": 0.8,
+      "empirical": 0.721,
+      "median_width_ratio": 2.501,
+      "n": 2000006,
+      "by_group": [
+        {
+          "group": "detached",
+          "n": 358319,
+          "share": 0.17916,
+          "empirical": 0.7745,
+          "median_width_ratio": 2.866
+        },
+        {
+          "group": "flat",
+          "n": 320393,
+          "share": 0.1602,
+          "empirical": 0.7176,
+          "median_width_ratio": 2.61
+        },
+        {
+          "group": "semi_detached",
+          "n": 609347,
+          "share": 0.30467,
+          "empirical": 0.7482,
+          "median_width_ratio": 2.376
+        },
+        {
+          "group": "terraced",
+          "n": 711696,
+          "share": 0.35585,
+          "empirical": 0.6722,
+          "median_width_ratio": 2.42
+        },
+        {
+          "group": "unknown",
+          "n": 251,
+          "share": 0.00013,
+          "empirical": 0.6972,
+          "median_width_ratio": 4.075
+        }
+      ],
+      "worst_group": "terraced",
+      "worst_group_coverage": 0.6722,
+      "worst_group_share": 0.35585,
+      "groups_below_share_floor": [
+        "unknown"
+      ]
+    },
+    "calibrated_spatially": {
+      "nominal": 0.8,
+      "empirical": 0.8021,
+      "median_width_ratio": 3.018,
+      "n": 2000006,
+      "by_group": [
+        {
+          "group": "detached",
+          "n": 358319,
+          "share": 0.17916,
+          "empirical": 0.7942,
+          "median_width_ratio": 3.002
+        },
+        {
+          "group": "flat",
+          "n": 320393,
+          "share": 0.1602,
+          "empirical": 0.8203,
+          "median_width_ratio": 3.419
+        },
+        {
+          "group": "semi_detached",
+          "n": 609347,
+          "share": 0.30467,
+          "empirical": 0.8054,
+          "median_width_ratio": 2.674
+        },
+        {
+          "group": "terraced",
+          "n": 711696,
+          "share": 0.35585,
+          "empirical": 0.7952,
+          "median_width_ratio": 3.195
+        },
+        {
+          "group": "unknown",
+          "n": 251,
+          "share": 0.00013,
+          "empirical": 0.761,
+          "median_width_ratio": 4.939
+        }
+      ],
+      "worst_group": "detached",
+      "worst_group_coverage": 0.7942,
+      "worst_group_share": 0.17916,
+      "groups_below_share_floor": [
+        "unknown"
+      ]
+    },
+    "per_fold": [
+      {
+        "fold": 0,
+        "train_rows": 1156422,
+        "calibration_rows": 443582,
+        "test_rows": 400002,
+        "spatial_correction": 0.094,
+        "in_sample_correction": -0.0001,
+        "group_corrections": {
+          "detached": 0.0362,
+          "flat": 0.1502,
+          "semi_detached": 0.0508,
+          "terraced": 0.1385
+        },
+        "pooled_groups": [
+          "unknown"
+        ]
+      },
+      {
+        "fold": 1,
+        "train_rows": 1199365,
+        "calibration_rows": 400640,
+        "test_rows": 400001,
+        "spatial_correction": 0.0732,
+        "in_sample_correction": -0.0006,
+        "group_corrections": {
+          "detached": -0.0138,
+          "flat": 0.068,
+          "semi_detached": 0.0405,
+          "terraced": 0.1482
+        },
+        "pooled_groups": [
+          "unknown"
+        ]
+      },
+      {
+        "fold": 2,
+        "train_rows": 1165250,
+        "calibration_rows": 434755,
+        "test_rows": 400001,
+        "spatial_correction": 0.1004,
+        "in_sample_correction": -0.0007,
+        "group_corrections": {
+          "detached": 0.0609,
+          "flat": 0.1214,
+          "semi_detached": 0.0711,
+          "terraced": 0.1399
+        },
+        "pooled_groups": [
+          "unknown"
+        ]
+      },
+      {
+        "fold": 3,
+        "train_rows": 1148826,
+        "calibration_rows": 451179,
+        "test_rows": 400001,
+        "spatial_correction": 0.1502,
+        "in_sample_correction": -0.0003,
+        "group_corrections": {
+          "detached": 0.0452,
+          "flat": 0.2517,
+          "semi_detached": 0.0931,
+          "terraced": 0.171
+        },
+        "pooled_groups": [
+          "unknown"
+        ]
+      },
+      {
+        "fold": 4,
+        "train_rows": 1172904,
+        "calibration_rows": 427101,
+        "test_rows": 400001,
+        "spatial_correction": 0.0549,
+        "in_sample_correction": -0.0004,
+        "group_corrections": {
+          "detached": -0.0127,
+          "flat": 0.0858,
+          "semi_detached": 0.0378,
+          "terraced": 0.0931
+        },
+        "pooled_groups": [
+          "unknown"
+        ]
+      }
+    ],
+    "serving": {
+      "alpha": 0.2,
+      "correction": 0.09,
+      "group_column": "build_form",
+      "group_corrections": {
+        "detached": 0.0304,
+        "flat": 0.1025,
+        "semi_detached": 0.0533,
+        "terraced": 0.1451,
+        "unknown": 0.2358
+      },
+      "group_counts": {
+        "detached": 358319,
+        "flat": 320393,
+        "semi_detached": 609347,
+        "terraced": 711696,
+        "unknown": 251
+      },
+      "pooled_groups": [],
+      "calibration_rows": 2000006,
+      "coverage_on_calibration_rows": {
+        "nominal": 0.8,
+        "empirical": 0.8,
+        "median_width_ratio": 3.015,
+        "n": 2000006,
+        "by_group": [
+          {
+            "group": "detached",
+            "n": 358319,
+            "share": 0.17916,
+            "empirical": 0.8,
+            "median_width_ratio": 3.048
+          },
+          {
+            "group": "flat",
+            "n": 320393,
+            "share": 0.1602,
+            "empirical": 0.8,
+            "median_width_ratio": 3.206
+          },
+          {
+            "group": "semi_detached",
+            "n": 609347,
+            "share": 0.30467,
+            "empirical": 0.8,
+            "median_width_ratio": 2.645
+          },
+          {
+            "group": "terraced",
+            "n": 711696,
+            "share": 0.35585,
+            "empirical": 0.8,
+            "median_width_ratio": 3.238
+          },
+          {
+            "group": "unknown",
+            "n": 251,
+            "share": 0.00013,
+            "empirical": 0.8048,
+            "median_width_ratio": 6.534
+          }
+        ],
+        "worst_group": "detached",
+        "worst_group_coverage": 0.8,
+        "worst_group_share": 0.17916,
+        "groups_below_share_floor": [
+          "unknown"
+        ]
+      }
+    }
   }
 }

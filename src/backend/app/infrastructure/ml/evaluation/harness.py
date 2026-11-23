@@ -17,9 +17,10 @@ from sklearn.metrics import mean_absolute_error, r2_score
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from .conformal import DEFAULT_ALPHA, calibrate, coverage_report
 from .features import NeighbourhoodPriceEncoder, leaky_neighbourhood_feature
 from .roll_categories import classify_roll_category
-from .splits import cross_town_splits, random_kfold, spatial_block_kfold
+from .splits import cross_town_splits, random_kfold, spatial_block_kfold, spatial_holdout
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,43 @@ COUNTRY_REGION_SQL = {
     "GB": "lower(v.category)",
 }
 DEFAULT_COUNTRY = "GB"
+
+# The districts the published UK evaluation is scored on, fixed so figures stay
+# comparable between regenerations. Not a national evaluation, for two reasons
+# that are both feasibility: cross-district validation holds out one district per
+# fold and England and Wales have 467, and the harness reads the frame into
+# memory before sampling, which at 29.6m sales does not fit. Urban and rural,
+# north and south.
+#
+# Lives here rather than in the script that writes the report, because more than
+# one measurement is scored on them now and a second copy of the list would be a
+# second answer to "which districts are these numbers about".
+EVALUATION_REGIONS: dict[str, list[str] | None] = {
+    "GB": [
+        "birmingham",
+        "blackpool",
+        "bournemouth, christchurch and poole",
+        "bradford",
+        "brighton and hove",
+        "buckinghamshire",
+        "city of kingston upon hull",
+        "cornwall",
+        "county durham",
+        "leeds",
+        "liverpool",
+        "north yorkshire",
+        "sheffield",
+        "somerset",
+        "wiltshire",
+        "york",
+    ],
+}
+
+# What a group-conditional (Mondrian) correction is grouped by, per country. The
+# group has to be readable from the features and never from the price, so build
+# form qualifies and the sale price does not. Build form is also the field the
+# loader used to discard, which makes it the most interesting cut available.
+CONFORMAL_GROUP_COLUMN = {"GB": "build_form"}
 
 TRAINING_QUERY_TEMPLATE = """
     SELECT
@@ -681,6 +719,229 @@ def quantile_intervals(
     # will actually interpret it ("between R400k and R1.2m" is 3x wide).
     out["width_ratio"] = np.exp(out["upper"] - out["lower"])
     return out
+
+
+def _fit_quantile_models(
+    train: pd.DataFrame, seed: int, lower: float, upper: float
+) -> tuple[NeighbourhoodPriceEncoder, dict[str, Any], list[str]]:
+    """Fit the lower, median and upper estimators on one training frame."""
+    import lightgbm as lgb
+
+    y_train = train["log_value"].to_numpy()
+    encoder = NeighbourhoodPriceEncoder().fit(train, y_train)
+    X_train = _design_matrix(train, encoder.transform(train, y_train))
+
+    models = {}
+    for name, alpha in (("lower", lower), ("median", 0.5), ("upper", upper)):
+        model = lgb.LGBMRegressor(
+            objective="quantile",
+            alpha=alpha,
+            n_estimators=400,
+            learning_rate=0.05,
+            random_state=seed,
+            verbosity=-1,
+        )
+        model.fit(X_train, y_train)
+        models[name] = model
+    return encoder, models, list(X_train.columns)
+
+
+def _predict_bounds(
+    models: dict[str, Any],
+    encoder: NeighbourhoodPriceEncoder,
+    frame: pd.DataFrame,
+    columns: list[str],
+    in_training: bool = False,
+) -> dict[str, np.ndarray]:
+    """Raw quantile predictions for a frame, in log space."""
+    neighbourhood = (
+        encoder.transform(frame, frame["log_value"].to_numpy())
+        if in_training
+        else encoder.transform(frame)
+    )
+    X = _design_matrix(frame, neighbourhood)[columns]
+    return {name: model.predict(X) for name, model in models.items()}
+
+
+def conformal_intervals(
+    df: pd.DataFrame,
+    n_splits: int = 5,
+    seed: int = 42,
+    alpha: float = DEFAULT_ALPHA,
+    lower: float = 0.1,
+    upper: float = 0.9,
+    calibration_size: float = 0.25,
+    group_column: str | None = None,
+) -> tuple[pd.DataFrame, dict]:
+    """
+    Conformalised quantile intervals under nested spatial blocking.
+
+    Three disjoint sets of H3 blocks per fold, which is the point of the whole
+    exercise: the model trains on one set, the correction is learned on a second,
+    and coverage is measured on a third. Calibration rows from blocks the model
+    never saw are exchangeable with test rows from other unseen blocks, so the
+    correction transfers and the guarantee holds where it is claimed.
+
+    Each fold also calibrates a second way, on a random sample of its own
+    training rows, because that is the mistake worth measuring rather than
+    merely warning about: it is what "add conformal prediction" looks like when
+    the spatial structure is ignored, and on this data it under-covers for
+    exactly the reason the raw quantile models do. Both come from one fit, so
+    the comparison differs only in which rows the correction was learned from.
+
+    Returns the per-row frame and a summary comparing raw, in-sample-calibrated
+    and spatially-calibrated coverage.
+    """
+    columns = ["lower", "median", "upper", "cal_lower", "cal_upper", "naive_lower", "naive_upper"]
+    out = pd.DataFrame(index=df.index, columns=columns, dtype=float)
+    corrections: list[dict] = []
+
+    for fold, (rest_idx, test_idx) in enumerate(spatial_block_kfold(df, n_splits=n_splits)):
+        rest, test = df.iloc[rest_idx], df.iloc[test_idx]
+
+        # Split what is left by whole block, so the calibration rows sit in
+        # neighbourhoods absent from training exactly as the test rows do.
+        train_local, cal_local = spatial_holdout(
+            rest["h3_8"], test_size=calibration_size, seed=seed + fold
+        )
+        train, cal = rest.iloc[train_local], rest.iloc[cal_local]
+
+        encoder, models, feature_columns = _fit_quantile_models(train, seed, lower, upper)
+
+        cal_bounds = _predict_bounds(models, encoder, cal, feature_columns)
+        test_bounds = _predict_bounds(models, encoder, test, feature_columns)
+        groups = cal[group_column].astype(str).to_numpy() if group_column else None
+        test_groups = test[group_column].astype(str).to_numpy() if group_column else None
+
+        spatial = calibrate(
+            cal["log_value"].to_numpy(),
+            cal_bounds["lower"],
+            cal_bounds["upper"],
+            alpha=alpha,
+            groups=groups,
+        )
+
+        # The same models, calibrated on their own training rows instead.
+        sample = train.sample(n=min(len(cal), len(train)), random_state=seed + fold)
+        in_sample_bounds = _predict_bounds(
+            models, encoder, sample, feature_columns, in_training=True
+        )
+        in_sample = calibrate(
+            sample["log_value"].to_numpy(),
+            in_sample_bounds["lower"],
+            in_sample_bounds["upper"],
+            alpha=alpha,
+        )
+
+        cal_low, cal_high = spatial.apply(
+            test_bounds["lower"], test_bounds["upper"], groups=test_groups
+        )
+        naive_low, naive_high = in_sample.apply(test_bounds["lower"], test_bounds["upper"])
+
+        positions = [out.columns.get_loc(c) for c in columns]
+        for position, values in zip(
+            positions,
+            [
+                test_bounds["lower"],
+                test_bounds["median"],
+                test_bounds["upper"],
+                cal_low,
+                cal_high,
+                naive_low,
+                naive_high,
+            ],
+            strict=True,
+        ):
+            out.iloc[test_idx, position] = values
+
+        corrections.append(
+            {
+                "fold": fold,
+                "train_rows": int(len(train)),
+                "calibration_rows": int(len(cal)),
+                "test_rows": int(len(test)),
+                "spatial_correction": round(spatial.correction, 4),
+                "in_sample_correction": round(in_sample.correction, 4),
+                "group_corrections": {k: round(v, 4) for k, v in spatial.group_corrections.items()},
+                "pooled_groups": list(spatial.pooled_groups),
+            }
+        )
+        logger.info(
+            "fold %d: spatial correction %.4f, in-sample %.4f",
+            fold,
+            spatial.correction,
+            in_sample.correction,
+        )
+
+    out["actual"] = df["log_value"].to_numpy()
+    out["covered"] = (out["actual"] >= out["cal_lower"]) & (out["actual"] <= out["cal_upper"])
+    out["width_ratio"] = np.exp(out["cal_upper"] - out["cal_lower"])
+
+    actual = out["actual"].to_numpy()
+    group_values = df[group_column].astype(str).to_numpy() if group_column else None
+    summary = {
+        "nominal": round(1.0 - alpha, 4),
+        "method": "conformalised_quantile_regression",
+        "calibration": "spatial_blocks_held_out_of_training",
+        "folds": n_splits,
+        # The interval the application used to serve: quantile regression, no
+        # correction. The figure this work exists to move.
+        "raw_quantile": coverage_report(
+            actual, out["lower"].to_numpy(), out["upper"].to_numpy(), group_values, alpha
+        ),
+        # Conformal done without regard for space — the plausible mistake.
+        "calibrated_in_sample": coverage_report(
+            actual,
+            out["naive_lower"].to_numpy(),
+            out["naive_upper"].to_numpy(),
+            group_values,
+            alpha,
+        ),
+        "calibrated_spatially": coverage_report(
+            actual, out["cal_lower"].to_numpy(), out["cal_upper"].to_numpy(), group_values, alpha
+        ),
+        "per_fold": corrections,
+    }
+
+    # The correction the API serves.
+    #
+    # Each fold's correction is learned from that fold's calibration blocks
+    # alone, which is what makes `calibrated_spatially` above an honest held-out
+    # figure — measured on blocks that were in neither the training nor the
+    # calibration set. For serving, the same quantity is wanted but estimated as
+    # precisely as possible, so it is taken from every out-of-fold row at once:
+    # each row's raw bounds come from a model that never saw its neighbourhood,
+    # so the pooled scores answer exactly "how wrong is this interval in an
+    # unseen neighbourhood", over the whole dataset rather than a fifth of it.
+    #
+    # The coverage this pooled correction achieves on the same rows is reported
+    # too, and it is mildly optimistic — one scalar fitted and measured on the
+    # same data. With millions of rows and a single parameter the optimism is
+    # negligible, but `calibrated_spatially` is the figure to quote, and it is
+    # the one the served model carries.
+    serving = calibrate(
+        actual,
+        out["lower"].to_numpy(),
+        out["upper"].to_numpy(),
+        alpha=alpha,
+        groups=group_values,
+    )
+    pooled_low, pooled_high = serving.apply(
+        out["lower"].to_numpy(), out["upper"].to_numpy(), groups=group_values
+    )
+    summary["serving"] = {
+        "alpha": round(float(alpha), 4),
+        "correction": round(serving.correction, 4),
+        "group_column": group_column,
+        "group_corrections": {k: round(v, 4) for k, v in serving.group_corrections.items()},
+        "group_counts": serving.group_counts,
+        "pooled_groups": list(serving.pooled_groups),
+        "calibration_rows": serving.n,
+        "coverage_on_calibration_rows": coverage_report(
+            actual, pooled_low, pooled_high, group_values, alpha
+        ),
+    }
+    return out, summary
 
 
 def run_evaluation(

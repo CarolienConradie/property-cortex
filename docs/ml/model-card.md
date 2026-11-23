@@ -1,7 +1,9 @@
 # Model card — property valuation (South Africa and United Kingdom)
 
 **Models**: two LightGBM regressors on `log(value)`, one per country
-**Version**: 2026-08-20
+**Version**: 2026-11-22 — prediction intervals conformalised; see *Prediction intervals*.
+Earlier metrics carry their own dates, and the UK interval figure this supersedes
+(0.6407) is kept beside the new one.
 **Owner**: Property Cortex
 **Status**: Research. **Not approved for production valuation of individual properties.**
 
@@ -337,6 +339,152 @@ price level would. Revisit if more municipalities make cross-town validation les
 
 ---
 
+## Prediction intervals
+
+A point estimate with a 26% median error is false precision, so every prediction is
+served with an 80% interval. Until now that interval came from two LightGBM models
+fitted at the 10th and 90th percentiles, and quantile regression offers **no coverage
+guarantee** — it estimates a conditional quantile and hopes the estimate transfers.
+On this data it did not: the interval was under-covering, and the application said so
+in a footnote rather than fixing it.
+
+It is now **conformalised** (CQR — Romano, Patterson & Candès, 2019). The quantile
+models are kept, because they carry the shape of the uncertainty — wide where the
+market is thin, narrow on a street of identical terraces — and their width is
+corrected by a constant learned from held-out data:
+
+    score = max(lower(x) − y,  y − upper(x))
+    q     = the ⌈(n+1)(1−α)⌉-th smallest score
+    interval(x) = [lower(x) − q,  upper(x) + q]
+
+If the calibration rows are exchangeable with the rows being predicted, this covers
+the truth at least 1−α of the time. Finite-sample, and with no assumption about the
+model.
+
+### Exchangeability is spatial, and it is the whole result
+
+Measured on 2,000,006 sales across the sixteen districts, five folds, seed 42 —
+identical frame and folds in every row, so the only thing that changes is **where the
+correction was learned from**:
+
+| Method | Coverage | Median width | Guarantee |
+|---|---:|---:|---|
+| Quantile regression (what was served) | 0.741 | 2.57× | none |
+| Quantile regression, smaller training set¹ | 0.721 | 2.50× | none |
+| Conformal, calibrated in-sample | **0.721** | 2.50× | void |
+| **Conformal, calibrated on held-out blocks** | **0.802** | **3.02×** | **≥ 0.80** |
+
+¹ The conformal rows hold a quarter of each training fold back for calibration, so
+their quantile models see 60% of the data rather than 80%. The controlled comparison
+is therefore 0.721 → 0.802; against the interval the application actually served it
+is 0.741 → 0.802.
+
+**The third row is the finding.** Calibrated on a random sample of its own training
+rows — which is what "we added conformal prediction" looks like when the spatial
+structure is ignored — the correction came out at **−0.0001 to −0.0007** across the
+five folds. Essentially zero, and slightly negative, so it made the interval
+marginally *worse* (0.7214 → 0.7210) while carrying the vocabulary of a guarantee. The
+reason is that a model's residuals on rows from neighbourhoods it trained on are
+nothing like its residuals in a neighbourhood it has never seen, so a correction
+learned from the former does not transfer. It is the same train/test mismatch
+recorded above for the nearest-neighbour price feature, relocated into the
+uncertainty estimate — and it would have looked fine under random k-fold.
+
+Calibrating on whole H3-6 blocks held out of training, the correction is 0.055–0.150
+across folds and coverage arrives at 0.802 against a nominal 0.80. The cost is width:
+3.02× against 2.50×, about 21% wider. That is what the honest interval costs, and it
+is the correct trade — an interval that claims 80% and delivers 72% is more dangerous
+than a wide one.
+
+These figures move by a thousandth or two between runs on identical data, folds and
+seed: LightGBM's threaded histogram construction is not bit-reproducible, so the
+per-fold corrections shift slightly and the headline coverage with them. Two
+consecutive runs gave 0.8040 and 0.8021. The numbers in this section are the ones in
+the committed `evaluation_report_GB.json`; a re-run reproducing 0.80 rather than
+exactly 0.8021 is the method working, not a regression.
+
+Three disjoint sets of blocks per fold make this work: the model trains on one, the
+correction is learned on a second, and coverage is measured on a third. See
+[`ml/evaluation/conformal.py`](../../src/backend/app/infrastructure/ml/evaluation/conformal.py)
+and `conformal_intervals` in
+[`harness.py`](../../src/backend/app/infrastructure/ml/evaluation/harness.py).
+
+### Per build form, because one average hides a lot
+
+80% marginal coverage is consistent with 95% on one kind of home and 55% on another, so
+a correction is also computed **per build form** (Mondrian conformal), which makes the
+guarantee hold within each group rather than only on average across them. The group
+has to be readable from the features and never from the price, which build form is —
+and it is the field the loader used to discard.
+
+| Build form | Sales | Uncalibrated | Calibrated | Correction | Width |
+|---|---:|---:|---:|---:|---:|
+| Detached | 358,319 | 0.775 | **0.794** | 0.030 | 3.00× |
+| Semi-detached | 609,347 | 0.749 | **0.805** | 0.053 | 2.67× |
+| Terraced | 711,696 | 0.673 | **0.795** | 0.145 | 3.19× |
+| Flat | 320,393 | 0.718 | **0.820** | 0.103 | 3.42× |
+| Unknown | 251 | 0.697 | 0.761 | 0.236 | 4.94× |
+
+The uncalibrated intervals spread across ten points of coverage — terraced homes at
+0.673 against detached at 0.775 — and calibration brings every form within roughly a
+point of nominal. **Terraced houses needed 4.8× the correction detached ones did**
+(0.145 against 0.030): the most numerous and most tightly clustered build form is also
+the one whose quantile intervals transferred worst to an unseen block, which is what
+spatial autocorrelation predicts and what random k-fold would have hidden.
+
+A group too small to calibrate on its own falls back to the pooled correction and is
+named in the report under `pooled_groups`, rather than being handed a correction from
+a handful of rows and an implied guarantee.
+
+`unknown` — 251 sales the Price Paid backfill could not match — sits on both sides of
+that floor, and the row above should be read with care. Within a fold it has roughly
+60 calibration rows, below the 200-row floor, so the **0.761 it measures is the pooled
+correction's result**. Across all 2,000,006 rows it has 251, clears the floor, and is
+served a correction of its own (0.236). So for this one group — 0.013% of sales — what
+is served is not quite what was measured. It is documented rather than engineered
+around: the alternative is a share floor on top of the row floor, which is more
+machinery than 251 properties justify.
+
+### What the API serves
+
+The served correction is **0.0900** pooled, with the per-build-form values above,
+measured over all 2,000,006 out-of-fold rows. Each row's raw bounds come from a model
+that never saw its neighbourhood, so the pooled scores answer the same question each
+fold's correction does — how wrong is this interval in an unseen neighbourhood — over
+the whole dataset rather than a fifth of it.
+
+Two honest qualifications:
+
+1. The served model is trained on every row, so it has no held-out rows of its own to
+   calibrate on; the correction comes from the folded measurement. For a model fitted
+   on more data than the folds saw, that correction is mildly **conservative**, which
+   is the safe direction for an interval.
+2. The quoted coverage is the held-out per-fold figure (0.802), not the pooled
+   correction's coverage on its own calibration rows (0.800) — one scalar fitted and
+   measured on the same rows is mildly optimistic, even at two million of them.
+
+The response reports `method`, `calibrated`, `measured_coverage` and `widened_by`, and
+carries the uncalibrated bounds beside the served ones. A model trained before
+calibration existed loads with `calibration = None` and serves the old interval with
+`calibrated: false`, rather than claiming a guarantee it does not have.
+
+### The published 64% does not reproduce
+
+`evaluation_report_GB.json` has recorded `prediction_intervals.empirical = 0.6407`
+since 2026-09-14. Re-measured today, the same configuration — same script, same seed,
+same 2,000,006-row sample size, same sixteen districts, five folds — gives **0.7413**.
+Both figures are now in the artifact, the new one under `prediction_intervals.remeasured`.
+
+The probable cause is that the underlying rows moved: at an identical seed and sample
+size the frame now spans **13,631 H3-8 cells against the 13,657** the report records,
+so the population being sampled is not the one it was sampled from in September. That
+is an inference from the cell count, not a measurement of the cause — the September
+database state no longer exists to re-run. Treat the 0.6407 as stale rather than as a
+contradiction, and the 0.741 → 0.802 comparison as the one measured on a single copy
+of the data.
+
+---
+
 ## Known failure modes
 
 Measured out-of-fold under spatial blocking. Detail in
@@ -372,6 +520,22 @@ Measured out-of-fold under spatial blocking. Detail in
    market price but is not the same quantity.
 6. **Valuation dates differ** between the two towns (2023 vs 2018/19), which
    confounds part of the cross-town comparison with five years of price movement.
+7. **Interval coverage is marginal and group-conditional, not per-property.** The
+   calibrated interval covers 80.4% of all sales, and 79.7–82.4% within each build
+   form. Neither is a statement about one address: conformal prediction guarantees a
+   rate over a population, and nothing here identifies *which* 20% of properties its
+   interval misses. A buyer reading one estimate is asking the question the method
+   does not answer.
+8. **The correction is calibrated on sixteen districts and served nationally.** The
+   evaluated frame is the sixteen districts listed in
+   [`docs/datasets/`](../datasets/README.md); the served model is trained on a sample
+   drawn from all 467. Nothing measures whether a district outside the sixteen needs a
+   larger correction, and cross-district R² of 0.175 is a reason to expect it might.
+9. **Nothing measures how the interval ages.** Every split here holds out space, never
+   time, so the coverage figures describe an unseen neighbourhood in the same period —
+   not next year's prices. `sale_year` is a feature and a gradient-boosted tree cannot
+   extrapolate past its training range, so a temporal holdout is the obvious next
+   measurement and it has not been done.
 
 ---
 

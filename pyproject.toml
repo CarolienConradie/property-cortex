@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "property-cortex"
 version = "0.1.0"
-description = "South African Property Intelligence Platform"
+description = "Property intelligence for England and Wales"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 

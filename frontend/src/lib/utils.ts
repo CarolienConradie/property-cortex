@@ -1,17 +1,28 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { COUNTRIES, DEFAULT_COUNTRY, formatMoney } from "@/stores/useCountryStore";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/**
+ * Money, in the currency of the country the app is scoped to.
+ *
+ * This used to be a hardcoded `R ${amount}`, which survived the narrowing to
+ * England and Wales: every price in the application — sale prices, model
+ * estimates, prediction intervals — was rendered with a South African rand
+ * sign, so the median UK sale read "R 140 000". `formatMoney` already did this
+ * correctly from the country metadata, so this delegates rather than keeping a
+ * second answer to what a price looks like.
+ */
 export function formatCurrency(amount: number | null | undefined): string {
   if (amount == null) return "-";
-  return `R ${Math.round(amount).toLocaleString("en-US")}`;
+  return formatMoney(amount);
 }
 
 export function formatNumber(num: number): string {
-  return new Intl.NumberFormat("en-ZA").format(num);
+  return new Intl.NumberFormat(COUNTRIES[DEFAULT_COUNTRY].locale).format(num);
 }
 
 export function formatPercentage(value: number): string {

@@ -15,7 +15,10 @@ from pathlib import Path
 
 from app.infrastructure.db.base import SessionLocal
 from app.infrastructure.ml.evaluation.harness import DEFAULT_COUNTRY
-from app.infrastructure.ml.serving.valuation_model import train_and_save
+from app.infrastructure.ml.serving.valuation_model import (
+    calibration_from_report,
+    train_and_save,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -26,8 +29,8 @@ def evaluation_report_path(country: str) -> Path:
     return Path("data/models") / f"evaluation_report_{country}.json"
 
 
-def honest_metrics(country: str) -> dict:
-    """Pull the spatial-CV numbers from the evaluation artifact, if it exists."""
+def load_report(country: str) -> dict:
+    """The evaluation artifact, or an empty dict if it has not been generated."""
     path = evaluation_report_path(country)
     if not path.exists():
         logger.warning(
@@ -36,20 +39,45 @@ def honest_metrics(country: str) -> dict:
             path,
         )
         return {}
+    return json.loads(path.read_text())
 
-    report = json.loads(path.read_text())
+
+def honest_metrics(report: dict) -> dict:
+    """Pull the spatial-CV numbers from the evaluation artifact, if it exists."""
+    if not report:
+        return {}
+
     row = next(
         r
         for r in report["cross_validation"]
         if r["model"] == "lightgbm" and r["strategy"] == "spatial_block"
     )
-    return {
+    metrics = {
         "strategy": "spatial_block_cv",
         "r2": row["r2"],
         "median_abs_pct_error": report["residuals"]["overall_median_pct_error"],
         "interval_nominal_coverage": report["prediction_intervals"]["nominal"],
         "interval_empirical_coverage": report["prediction_intervals"]["empirical"],
     }
+
+    # Where the artifact carries a conformal section, the coverage the served
+    # interval actually achieves is the calibrated one, and reporting the
+    # uncalibrated 64% beside a calibrated interval would understate it as badly
+    # as the reverse overstated it. The held-out per-fold figure is the one
+    # quoted, not the pooled correction's coverage on its own calibration rows.
+    conformal = report.get("conformal_intervals") or {}
+    if conformal.get("calibrated_spatially"):
+        metrics |= {
+            "interval_method": "conformalised_quantile_regression",
+            "interval_empirical_coverage": conformal["calibrated_spatially"]["empirical"],
+            "interval_median_width_ratio": conformal["calibrated_spatially"]["median_width_ratio"],
+            "interval_uncalibrated_coverage": conformal["raw_quantile"]["empirical"],
+            "interval_worst_group": conformal["calibrated_spatially"].get("worst_group"),
+            "interval_worst_group_coverage": conformal["calibrated_spatially"].get(
+                "worst_group_coverage"
+            ),
+        }
+    return metrics
 
 
 def main() -> None:
@@ -58,8 +86,24 @@ def main() -> None:
     args = parser.parse_args()
 
     db = SessionLocal()
-    metrics = honest_metrics(args.country)
-    model = train_and_save(db, honest_metrics=metrics, country=args.country)
+    report = load_report(args.country)
+    metrics = honest_metrics(report)
+    calibration = calibration_from_report(report)
+    if calibration is None:
+        logger.warning(
+            "no conformal section in the evaluation artifact — the interval will be "
+            "served uncalibrated. Run scripts/measure_conformal_intervals.py."
+        )
+    else:
+        logger.info(
+            "conformal correction %.4f from %d out-of-fold rows, %d group correction(s)",
+            calibration.correction,
+            calibration.n,
+            len(calibration.group_corrections),
+        )
+    model = train_and_save(
+        db, honest_metrics=metrics, country=args.country, calibration=calibration
+    )
     logger.info("trained on %d rows", model.n_training_rows)
     print(json.dumps(metrics, indent=2))
 
