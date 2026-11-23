@@ -105,6 +105,49 @@ expensive ends. See the [model card](docs/ml/model-card.md) and
 
 </details>
 
+### Check it yourself, in about two minutes
+
+Everything above is a claim about numbers you cannot see. So the repository
+commits a **24,180-sale extract of real HM Land Registry data** — three districts,
+2000–2025, every row a genuine recorded transfer — and runs the same evaluation
+harness the published figures come from:
+
+```bash
+make db-start && make demo
+```
+
+```
+Evaluation                                       R²   Median error
+------------------------------------------------------------------
+Leaky features + random k-fold                0.740           18%
+Correct features + random k-fold              0.689           19%
+Correct features + spatial blocks             0.510           27%
+Correct features + cross-district             0.046           39%
+Correct features + temporal                   0.663           20%
+------------------------------------------------------------------
+  baseline (H3 cell median), random_kfold     0.332           29%
+  baseline (H3 cell median), spatial_block    0.122           34%
+
+The illusion: 0.180 of R² evaporates when whole neighbourhoods are held out.
+Same model, same features, same rows. Only the split changed.
+```
+
+No download, no API key, no 5.5 GB national file. It builds its own database
+(`property_cortex_demo`, created and dropped by the script, which refuses to run
+against any name not ending `_demo`), migrates it, loads the extract and scores it.
+
+**These are not the published numbers and the script says so.** Three districts
+against sixteen, 24,180 sales against 2,000,006, and none of the amenity,
+environment or building features — worth roughly 0.3 of spatial-block R² in the
+[model card's ablation](docs/ml/model-card.md#features). The absolute scores are
+lower and are not comparable. **The gap between the rows is the claim, and the gap
+reproduces.** Expect the third decimal to move between runs: LightGBM's threaded
+histogram building is not bit-reproducible.
+
+The extract is built by [`scripts/build_demo_fixture.py`](scripts/build_demo_fixture.py)
+from the full database, and is redistributable because both sources are Open
+Government Licence v3.0 — attributed below and under every page of the app.
+
 ### A model that lost to a one-line baseline
 
 The first UK evaluation scored **0.124** under spatial blocking against **0.264** for a
@@ -445,6 +488,15 @@ ollama pull llama3.2   # one-time model download
 
 Configure via `LLM_PROVIDER` / `OLLAMA_MODEL` in `.env` (defaults to the local path).
 
+### Reproduce the evaluation
+
+Requires only the Postgres container (`make db-start`). No downloads — the extract
+is committed.
+
+```bash
+make demo
+```
+
 ### Run the tests
 
 Requires the Postgres container to be running (`make db-start`).
@@ -485,8 +537,9 @@ property-cortex/
 │       ├── lib/                 # API client, formatting, basemap
 │       └── stores/              # Zustand
 ├── alembic/versions/            # 24 migrations
-├── data/                        # Medallion lake (gitignored)
-│   ├── raw/ bronze/ silver/ gold/ feature_store/
+├── data/
+│   ├── demo/                    # Committed 24,180-sale real extract (`make demo`)
+│   ├── raw/ bronze/ silver/ gold/ feature_store/   # Medallion lake (gitignored)
 │   └── models/                  # Fitted model + evaluation reports
 ├── docs/
 │   ├── adr/                     # Decision records
@@ -633,6 +686,8 @@ Independently evaluated, with the numbers above and in the
 - [x] Property search, interactive map, H3 aggregation, coverage map
 - [x] SHAP per-property explanations, as multipliers rather than a currency waterfall
 - [x] Model evaluation page — the honest metrics, in the app
+- [x] **`make demo`** — reproduces the five-way evaluation on a committed 24,180-sale
+      real extract in about two minutes, with no downloads
 
 ### Built, not independently validated
 
@@ -653,7 +708,8 @@ progress rather than ideas.
 - [ ] EPC floor area and energy rating — [pipeline written, awaiting credentials](docs/datasets/README.md)
 - [ ] External validation against the official UK House Price Index
 - [ ] Isochrone analysis, walkability scoring, PDF reports, portfolio tracking
-- [ ] A public demo — the app runs locally under Docker Compose only
+- [ ] A publicly hosted demo — the app itself still runs locally under Docker
+      Compose only; `make demo` reproduces the evaluation but does not host the app
 - [ ] Scheduled retraining. The temporal evaluation shows a model frozen for seven
       years running 22% low; nothing retrains it, and no response says how old it is
 - [ ] Interval coverage over time — the conformal correction is calibrated across space

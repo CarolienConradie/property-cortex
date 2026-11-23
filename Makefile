@@ -1,4 +1,4 @@
-.PHONY: help install lock dev db-start db-migrate test lint format clean run run-dev build deploy \
+.PHONY: help install lock dev demo db-start db-migrate test lint format clean run run-dev build deploy \
         helm-deps helm-lint helm-package helm-deploy-dev helm-deploy-staging helm-deploy-prod
 
 help:
@@ -8,6 +8,7 @@ help:
 	@echo "  install      Install Python dependencies"
 	@echo "  lock         Regenerate requirements.lock and requirements-dev.lock"
 	@echo "  dev          Install dev dependencies"
+	@echo "  demo         Reproduce the evaluation on a committed real extract (~2 min)"
 	@echo "  db-start     Start PostgreSQL + PostGIS + Redis"
 	@echo "  db-migrate   Run database migrations"
 	@echo "  test         Run tests"
@@ -47,6 +48,9 @@ lock:
 dev: install
 	pip install -e ".[dev]"
 	.venv/bin/pre-commit install
+
+demo:
+	@PYTHONPATH=src/backend .venv/bin/python scripts/run_demo.py
 
 db-start:
 	docker compose up -d postgres redis

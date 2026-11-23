@@ -23,6 +23,7 @@ and what is wrong with it.
 | ONS Postcode Directory | Live | 2,723,596 postcodes | geocoding source, `scripts/load_onspd.py` |
 | Properties **for sale** | **Not ingested — no free licensed feed exists** | 0 | [uk-for-sale-listings.md](uk-for-sale-listings.md) |
 | EPC (floor area, energy rating) | **Pipeline written, not yet ingesting** | 0 | — |
+| Demo extract (committed) | Live | 24,180 sales at 22,824 addresses | [demo-extract.md](demo-extract.md) |
 
 Price Paid covers **England and Wales only**. Scotland is Registers of Scotland
 and Northern Ireland is Land & Property Services — separate registries, neither

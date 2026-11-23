@@ -662,6 +662,21 @@ Measured out-of-fold under spatial blocking. Detail in
 
 ## Reproducing
 
+The fastest check needs no data of your own. It runs the same harness on a
+committed 24,180-sale extract of real Price Paid data and takes about two minutes:
+
+```bash
+make db-start && make demo
+```
+
+It reproduces the *shape* of the table above — naive above honest, cross-district
+near zero — on three districts rather than sixteen and without the amenity,
+environment and building features, so its absolute scores are lower and are not
+comparable to the published ones. See
+[docs/datasets/demo-extract.md](../datasets/demo-extract.md).
+
+For the full evaluation:
+
 ```bash
 PYTHONPATH=src/backend python -m pytest tests/test_ml_evaluation.py -m integration
 ```
