@@ -14,6 +14,57 @@
 
 ---
 
+## Highlights
+
+Every number here is measured, reproducible, and linked to where it comes from.
+Several of them are unflattering, which is the point.
+
+**One model, 29,604,634 recorded sales, five ways of scoring it.** R² 0.839 with
+leaked neighbourhoods, **0.679** holding out whole neighbourhoods, 0.175 in an
+unseen district, 0.731 in a year that had not happened yet. Same model, same
+features, same rows — only the split changes.
+[↓](#the-question-this-project-answers)
+
+**You can check that in 88 seconds.** `make demo` runs the same harness over a
+committed 24,180-sale extract of real HM Land Registry data. No download, no key,
+no 5.5 GB file — and 0.178 of R² still evaporates under spatial blocking.
+[↓](#check-it-yourself-in-about-two-minutes)
+
+**The prediction intervals carry a proof, and the proof cost 21% of their width.**
+Quantile regression claimed 80% coverage and delivered 74%. Conformalised and
+calibrated on held-out H3 blocks, they measure **80.2%**. Calibrated the obvious
+wrong way — on the model's own training rows — the correction comes out at
+−0.0001 and buys nothing. *Where the calibration rows come from is the result.*
+[↓](#the-intervals-now-carry-a-guarantee-and-it-cost-21-of-their-width)
+
+**The model has a shelf life.** Held out by year rather than by place, R² barely
+moves — but the bias tracks the market: 7–8% low through the 2021–22 surge, zero
+through the flat years after. Frozen for seven years it runs **22% low**. Nothing
+retrains it on a schedule, and the model card says so.
+[↗](docs/ml/model-card.md#holding-out-time)
+
+**The biggest honest gain came from fields the loader was throwing away.** Whether
+a home is detached, semi-detached, terraced or a flat, freehold or leasehold, new
+build — all recorded by Price Paid, all discarded. Restored, they were worth
+**0.092–0.096** of spatial-block R² at each of three seeds.
+[↗](docs/ml/model-card.md#features)
+
+**A gradient booster that loses to a one-line baseline is a finding, not an
+embarrassment.** The first UK evaluation scored 0.124 against an H3-cell-median
+baseline's 0.264. The baseline is still in every report, for exactly that reason.
+[↓](#a-model-that-lost-to-a-one-line-baseline)
+
+**Five pages, not ten.** Five were deleted after an audit found them backed by
+synthetic or empty tables — one reported average prices of R6.6m–R8.0m against a
+real median of R230,000.
+[↓](#overview)
+
+329 backend tests across 31 files (322 in CI, which leaves out `test_embeddings.py`)
+and 57 frontend tests across 10, CI green on lint, tests, frontend build and a
+rendered Helm chart.
+
+---
+
 ## The question this project answers
 
 **How much of a property model's apparent accuracy is an illusion?**
@@ -502,8 +553,8 @@ make demo
 Requires the Postgres container to be running (`make db-start`).
 
 ```bash
-make test   # pytest with coverage — 300 tests across 29 files (CI runs 293: it leaves out test_embeddings.py)
-            # plus 49 frontend tests across 9 files (cd frontend && npm test)
+make test   # pytest with coverage — 329 tests across 31 files (CI runs 322: it leaves out test_embeddings.py)
+            # plus 57 frontend tests across 10 files (cd frontend && npm test)
 ```
 
 ### Full stack with Docker
@@ -550,7 +601,7 @@ property-cortex/
 │   ├── docker/                  # nginx config
 │   └── helm/                    # Kubernetes chart (never deployed)
 ├── scripts/                     # Ingest and build scripts
-├── tests/                       # 29 files
+├── tests/                       # 31 files
 └── research/                    # jupytext notebooks
 ```
 
@@ -722,9 +773,13 @@ Pipelines that exist but write to empty tables (SAPS crime, SARB, Census) are ma
 
 ## Contributing
 
-This is a portfolio project and learning platform. Contributions, ideas, and discussions are welcome.
+This is a private portfolio project rather than an open one, so there is no
+contribution process — and the `CONTRIBUTING.md` this section used to link to was
+never written, which is the kind of thing an audit of this repository keeps
+finding. Ideas and corrections are welcome by email or issue.
 
-See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for guidelines.
+If you want to check something rather than read about it, `make demo` reproduces
+the central result in about ninety seconds and needs no data of your own.
 
 ---
 
@@ -750,6 +805,16 @@ The app shows the first two under every page, in each publisher's own wording.
 - **Municipal valuation rolls** (Public data per MPRA)
 
 ---
+
+## Documentation
+
+| Document | What it is |
+|---|---|
+| [Model card](docs/ml/model-card.md) | Intended use, every measured figure, and the limitations in full |
+| [Dataset catalogue](docs/datasets/README.md) | One page per source, including the ones that do not work |
+| [Demo extract](docs/datasets/demo-extract.md) | What `make demo` loads, and what it cannot show |
+| [60-second demo script](docs/demo-script.md) | How to show this project to someone in a minute |
+| [Domain model](docs/architecture/domain-model.md) | The entities and how they relate |
 
 ## Architecture Decisions
 
