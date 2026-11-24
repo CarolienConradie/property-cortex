@@ -59,9 +59,10 @@ synthetic or empty tables — one reported average prices of R6.6m–R8.0m again
 real median of R230,000.
 [↓](#overview)
 
-329 backend tests across 31 files (322 in CI, which leaves out `test_embeddings.py`)
-and 57 frontend tests across 10, CI green on lint, tests, frontend build and a
-rendered Helm chart.
+351 backend tests across 33 files (344 in CI, which leaves out `test_embeddings.py`)
+and 60 frontend tests across 10, CI green on lint, tests, frontend build and a
+rendered Helm chart. One of those tests checks that these very numbers are
+still true, because they had already gone stale twice.
 
 ---
 
@@ -553,8 +554,8 @@ make demo
 Requires the Postgres container to be running (`make db-start`).
 
 ```bash
-make test   # pytest with coverage — 329 tests across 31 files (CI runs 322: it leaves out test_embeddings.py)
-            # plus 57 frontend tests across 10 files (cd frontend && npm test)
+make test   # pytest with coverage — 351 tests across 33 files (CI runs 344: it leaves out test_embeddings.py)
+            # plus 60 frontend tests across 10 files (cd frontend && npm test)
 ```
 
 ### Full stack with Docker
@@ -601,7 +602,7 @@ property-cortex/
 │   ├── docker/                  # nginx config
 │   └── helm/                    # Kubernetes chart (never deployed)
 ├── scripts/                     # Ingest and build scripts
-├── tests/                       # 31 files
+├── tests/                       # 33 files
 └── research/                    # jupytext notebooks
 ```
 

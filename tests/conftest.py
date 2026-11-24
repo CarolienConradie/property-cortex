@@ -108,3 +108,14 @@ def client(db_session):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+# What the collection actually found, for tests/test_readme_counts.py. Recorded
+# here because pytest knows the number exactly and nothing else does: five test
+# files use @parametrize, so counting `def test_` in the source undercounts.
+COLLECTED: dict[str, object] = {}
+
+
+def pytest_collection_modifyitems(session, config, items):
+    COLLECTED["count"] = len(items)
+    COLLECTED["files"] = {item.path.name for item in items if hasattr(item, "path")}
