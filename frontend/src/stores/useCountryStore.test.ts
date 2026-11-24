@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { COUNTRIES, PERSIST_KEY, PERSIST_VERSION, migrateCountryState } from "./useCountryStore";
 
 describe("the country roster", () => {
-  it("carries the United Kingdom", () => {
-    expect(COUNTRIES.GB.name).toBe("United Kingdom");
+  it("names England and Wales, which is what Price Paid covers", () => {
+    // Not "United Kingdom": Scotland and Northern Ireland have their own
+    // registries and this project holds neither.
+    expect(COUNTRIES.GB.name).toBe("England and Wales");
     expect(COUNTRIES.GB.currency).toBe("GBP");
   });
 

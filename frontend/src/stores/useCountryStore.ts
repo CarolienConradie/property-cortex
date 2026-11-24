@@ -22,7 +22,12 @@ export interface CountryMeta {
 export const COUNTRIES: Record<CountryCode, CountryMeta> = {
   GB: {
     code: "GB",
-    name: "United Kingdom",
+    // England and Wales, not the United Kingdom. Scotland is Registers of
+    // Scotland and Northern Ireland is Land & Property Services — separate
+    // registries, neither free, and the map dims both. The coverage caption
+    // reads this, so "466 districts in United Kingdom" was claiming two
+    // countries' worth of data this project has never held.
+    name: "England and Wales",
     flag: "🇬🇧",
     currency: "GBP",
     locale: "en-GB",

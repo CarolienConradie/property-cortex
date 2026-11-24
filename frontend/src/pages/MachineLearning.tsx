@@ -178,7 +178,7 @@ export default function MachineLearning() {
         <div>
           <p className="font-semibold text-white">How much of this accuracy is real?</p>
           <p className="text-sm text-surface-400">
-            The same model scored four ways — and a careless split flatters it.
+            The same model scored five ways — and a careless split flatters it.
           </p>
         </div>
       </Link>

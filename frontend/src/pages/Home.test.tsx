@@ -91,7 +91,7 @@ describe("the dashboard when a request fails", () => {
     const missing = new HttpStatusError("No evaluation report for GB.", 404);
     const html = render({ coverage: { data: COVERAGE }, evaluation: { error: missing } });
 
-    expect(html).toMatch(/no model has been evaluated for United Kingdom yet/);
+    expect(html).toMatch(/no model has been evaluated for England and Wales yet/);
   });
 });
 

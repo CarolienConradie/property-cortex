@@ -4,6 +4,7 @@ from app.api.v1.valuations import latest_valuation_lateral, region_name
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.amenity import Amenity
 from app.infrastructure.db.models.property import Property
+from app.infrastructure.ml.evaluation.harness import DEFAULT_COUNTRY
 from fastapi import APIRouter, Depends, Query
 from geoalchemy2 import functions as geo_func
 from sqlalchemy import text
@@ -11,6 +12,19 @@ from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Session
 
 router = APIRouter()
+
+
+def _as_float(value) -> float | None:
+    """A region with no rows for a column serves null rather than a 0.0."""
+    return float(value) if value is not None else None
+
+
+def _centre(row) -> list[float] | None:
+    """Both halves of a centroid or neither, so the client never gets half a point."""
+    if row["centre_lat"] is None or row["centre_lng"] is None:
+        return None
+    return [float(row["centre_lng"]), float(row["centre_lat"])]
+
 
 # Zoomed out, points are decorative and 5,000 is plenty. Zoomed in, a viewport
 # covers a neighbourhood rather than a country, so a higher cap still bounds the
@@ -133,43 +147,53 @@ def get_map_amenities(
 
 
 @router.get("/coverage")
-def get_municipality_coverage(db: Session = Depends(get_db)):
+def get_municipality_coverage(
+    country: str = Query(DEFAULT_COUNTRY),
+    db: Session = Depends(get_db),
+):
     """
-    The data footprint of each municipality, with its value distribution.
+    The data footprint of each region, with its value distribution.
 
-    The polygon is a concave hull of the properties we actually hold — it is the
-    area this project covers, NOT an official municipal boundary, and the two are
-    not the same thing. Median values differ roughly sevenfold across these four
-    towns, which is why municipality is one of the model's strongest features.
+    The polygon is a concave hull of the properties actually held — the area
+    this project covers, NOT an official administrative boundary, and the two
+    are not the same thing. Median values differ several-fold across regions,
+    which is why region is one of the model's strongest features.
+
+    Read from `coverage_by_region`, built by scripts/build_coverage_summary.py.
+    This used to run its own query, filtered to `valuation_roll_%` with the
+    region read by stripping that prefix off the valuation source — South
+    Africa's provenance scheme. It therefore answered every request, including
+    the UK ones the only caller makes, with the four Western Cape
+    municipalities, and the evaluation page captioned them "4 districts in
+    United Kingdom". It is the same defect fixed in /map/properties, in the
+    endpoint next to it, left behind because nothing tested this one.
+
+    Computing the hulls per request is also not an option at UK scale: 22
+    seconds over 15.7m properties against a fraction of a second over South
+    Africa's 96,395. They are built once per ingest instead, like the
+    repeat-sales index, because nothing in the answer changes between loads.
+
+    `country=ZA` still answers, because the roll data is still in the database,
+    but its regions are rates categories ("residential", "resimp") rather than
+    municipalities: the coverage build reads the region from `category` for
+    every country, and a South African row keeps its rates category there while
+    a UK row keeps its district. That is a leftover of the narrowing to England
+    and Wales rather than a feature, and it is stated here rather than left for
+    someone to discover in the response.
     """
+    country = country.upper()
     rows = (
         db.execute(
             text(
                 """
-            SELECT
-                replace(v.source, 'valuation_roll_', '') AS municipality,
-                count(*) AS properties,
-                round(min(v.market_value)) AS min_value,
-                round(percentile_cont(0.5) WITHIN GROUP (ORDER BY v.market_value)) AS median_value,
-                round(max(v.market_value)) AS max_value,
-                max(v.roll_year) AS roll_year,
-                round((st_area(st_convexhull(st_collect(p.location))::geography) / 1e6)::numeric)
-                    AS area_km2,
-                st_y(st_centroid(st_collect(p.location))) AS centre_lat,
-                st_x(st_centroid(st_collect(p.location))) AS centre_lng,
-                st_asgeojson(
-                    st_simplify(
-                        st_concavehull(st_collect(p.location), 0.85),
-                        0.002
-                    )
-                ) AS hull
-            FROM properties p
-            JOIN property_valuations v ON v.property_id = p.id
-            WHERE v.source LIKE 'valuation_roll_%'
-            GROUP BY 1
-            ORDER BY 2 DESC
+            SELECT municipality, properties, min_value, median_value, max_value,
+                   roll_year, area_km2, centre_lat, centre_lng, hull
+            FROM coverage_by_region
+            WHERE country_code = :country
+            ORDER BY properties DESC
             """
-            )
+            ),
+            {"country": country},
         )
         .mappings()
         .all()
@@ -184,12 +208,12 @@ def get_municipality_coverage(db: Session = Depends(get_db)):
                 "properties": {
                     "municipality": r["municipality"],
                     "properties_count": r["properties"],
-                    "min_value": float(r["min_value"]),
-                    "median_value": float(r["median_value"]),
-                    "max_value": float(r["max_value"]),
+                    "min_value": _as_float(r["min_value"]),
+                    "median_value": _as_float(r["median_value"]),
+                    "max_value": _as_float(r["max_value"]),
                     "roll_year": r["roll_year"],
-                    "area_km2": float(r["area_km2"]) if r["area_km2"] else None,
-                    "centre": [float(r["centre_lng"]), float(r["centre_lat"])],
+                    "area_km2": _as_float(r["area_km2"]),
+                    "centre": _centre(r),
                 },
             }
             for r in rows

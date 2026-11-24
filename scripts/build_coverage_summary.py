@@ -57,9 +57,27 @@ BY_REGION = """
         min(v.market_value) AS min_value,
         percentile_cont(0.5) WITHIN GROUP (ORDER BY v.market_value) AS median_value,
         max(v.market_value) AS max_value,
-        min(v.roll_year) AS roll_year
+        min(v.roll_year) AS roll_year,
+        -- The map's footprint for this region, built here rather than per
+        -- request. /map/coverage used to compute these hulls on every call,
+        -- which was tolerable over South Africa's 96,395 properties and takes
+        -- 22 seconds over England and Wales' 15.7m — the same reason the
+        -- repeat-sales index moved to ingest time. Nothing in the answer
+        -- changes between loads.
+        --
+        -- A concave hull of the properties actually held, NOT an official
+        -- boundary. Simplified so the GeoJSON stays small enough to serve 467
+        -- of them, and the area is from the convex hull because a concave one
+        -- understates the ground a district covers.
+        round((st_area(st_convexhull(st_collect(p.location))::geography) / 1e6)::numeric)
+            AS area_km2,
+        st_y(st_centroid(st_collect(p.location))) AS centre_lat,
+        st_x(st_centroid(st_collect(p.location))) AS centre_lng,
+        st_asgeojson(st_simplify(st_concavehull(st_collect(p.location), 0.85), 0.002))
+            AS hull
     FROM properties p
     JOIN latest_valuation v ON v.property_id = p.id
+    WHERE p.location IS NOT NULL
     GROUP BY 1, 2
 """
 

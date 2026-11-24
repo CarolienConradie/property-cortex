@@ -152,7 +152,7 @@ export default function Home() {
           <div>
             <p className="font-semibold text-white">How much of this model&rsquo;s accuracy is real?</p>
             <p className="text-sm text-surface-400">
-              The same model scored four ways, and a careless split flatters it.
+              The same model scored five ways, and a careless split flatters it.
             </p>
           </div>
         </div>
@@ -247,7 +247,7 @@ export default function Home() {
           <MapIcon className="h-4 w-4 text-brand-400" />
           <div>
             <p className="text-sm font-medium text-white">Interactive map</p>
-            <p className="text-xs text-surface-500">Valuations across the Western Cape</p>
+            <p className="text-xs text-surface-500">Recorded sales across England and Wales</p>
           </div>
         </Link>
       </section>
