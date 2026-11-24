@@ -739,6 +739,9 @@ Independently evaluated, with the numbers above and in the
 - [x] Model evaluation page — the honest metrics, in the app
 - [x] **`make demo`** — reproduces the five-way evaluation on a committed 24,180-sale
       real extract in about two minutes, with no downloads
+- [x] **Model staleness reporting** — every prediction says how many years past its
+      training data it reaches and the drift the temporal evaluation measures there;
+      past 5% the property page says the estimate is likely too low
 
 ### Built, not independently validated
 
@@ -761,8 +764,11 @@ progress rather than ideas.
 - [ ] Isochrone analysis, walkability scoring, PDF reports, portfolio tracking
 - [ ] A publicly hosted demo — the app itself still runs locally under Docker
       Compose only; `make demo` reproduces the evaluation but does not host the app
-- [ ] Scheduled retraining. The temporal evaluation shows a model frozen for seven
-      years running 22% low; nothing retrains it, and no response says how old it is
+- [ ] *Automated* scheduled retraining — not possible on free infrastructure: the
+      database is 19 GB on one machine, GitHub Actions cannot reach it, and every free
+      host that could run PostGIS at this size wants a card. `make retrain` rebuilds the
+      chain in one command and every prediction reports its own drift, but nothing runs
+      it on a timer
 - [ ] Interval coverage over time — the conformal correction is calibrated across space
       within one period, so nothing measures what an 80% interval achieves a year on
 

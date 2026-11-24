@@ -1,4 +1,4 @@
-.PHONY: help install lock dev demo db-start db-migrate test lint format clean run run-dev build deploy \
+.PHONY: help install lock dev demo retrain db-start db-migrate test lint format clean run run-dev build deploy \
         helm-deps helm-lint helm-package helm-deploy-dev helm-deploy-staging helm-deploy-prod
 
 help:
@@ -9,6 +9,7 @@ help:
 	@echo "  lock         Regenerate requirements.lock and requirements-dev.lock"
 	@echo "  dev          Install dev dependencies"
 	@echo "  demo         Reproduce the evaluation on a committed real extract (~2 min)"
+	@echo "  retrain      Rebuild the evaluation artifact and the served model (~40 min)"
 	@echo "  db-start     Start PostgreSQL + PostGIS + Redis"
 	@echo "  db-migrate   Run database migrations"
 	@echo "  test         Run tests"
@@ -51,6 +52,17 @@ dev: install
 
 demo:
 	@PYTHONPATH=src/backend .venv/bin/python scripts/run_demo.py
+
+# The order matters: the served model reads the correction, the honest metrics
+# and the drift curve out of the evaluation artifact, so the artifact has to be
+# rebuilt before the model that embeds it. Roughly 40 minutes on the full
+# database, almost all of it cross-validation.
+retrain:
+	PYTHONPATH=src/backend .venv/bin/python scripts/generate_evaluation_report.py --country GB
+	PYTHONPATH=src/backend .venv/bin/python scripts/measure_conformal_intervals.py --patch-report
+	PYTHONPATH=src/backend .venv/bin/python scripts/measure_temporal_evaluation.py --patch-report
+	PYTHONPATH=src/backend .venv/bin/python scripts/train_valuation_model.py --country GB
+	PYTHONPATH=src/backend .venv/bin/python scripts/build_coverage_summary.py
 
 db-start:
 	docker compose up -d postgres redis

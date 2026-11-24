@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { coverageSentence, intervalCaption, readableBuildForm } from "./intervalCopy";
+import {
+  coverageSentence,
+  intervalCaption,
+  readableBuildForm,
+  stalenessWarning,
+} from "./intervalCopy";
 
 // The figures the page renders, read from data/models/evaluation_report_GB.json.
 const UNCALIBRATED = { nominal_coverage: 0.8, calibrated: false, measured_coverage: 0.6407 };
@@ -83,5 +88,24 @@ describe("readableBuildForm", () => {
   it("writes the Price Paid codes as words", () => {
     expect(readableBuildForm("semi_detached")).toBe("semi-detached");
     expect(readableBuildForm("detached")).toBe("detached");
+  });
+});
+
+describe("stalenessWarning", () => {
+  it("warns only when a measurement says the model has drifted", () => {
+    expect(
+      stalenessWarning({ stale: true, staleness_note: "Fitted on sales through 2023." }),
+    ).toBe("Fitted on sales through 2023.");
+  });
+
+  it("says nothing for a model still inside the tolerance", () => {
+    expect(stalenessWarning({ stale: false, staleness_note: "within the 5%" })).toBeNull();
+  });
+
+  it("says nothing for a model nothing has measured", () => {
+    // `stale: null` is unknown, not fresh. Reassuring here would repeat the
+    // error of the nominal 80% interval that delivered 74%.
+    expect(stalenessWarning({ stale: null, staleness_note: "no temporal evaluation" })).toBeNull();
+    expect(stalenessWarning(undefined)).toBeNull();
   });
 });

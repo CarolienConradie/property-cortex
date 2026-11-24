@@ -413,7 +413,35 @@ price against 2018, which conflates price change with a change in what happened 
 Read it for direction, not as a number to subtract from the bias.
 
 The operational conclusion is not a better validation score. It is that **this model has
-a shelf life**, and nothing in the repository currently retrains it on a schedule.
+a shelf life**.
+
+### What the shelf life is, and what is done about it
+
+The curve sets the cadence rather than a guess doing it. Drift passes **5%** between the
+first and second year, which makes this an **annual** model. Five per cent is not a
+round number picked for comfort: the served interval is conformally calibrated for 80%
+coverage around the point estimate, so a systematic bias shifts the whole band and eats
+the calibration a spatial holdout paid for.
+
+**There is no automated retraining, and on free infrastructure there cannot be.**
+Retraining needs the 19 GB database, which exists on one machine. GitHub Actions cannot
+reach it, and every free host that could run PostgreSQL with PostGIS at this size wants
+a card on file. Claiming a schedule that does not exist would be the same failure as the
+nominal 80% interval that delivered 74%, so what exists instead is:
+
+- `make retrain` — one command, in the order the artifacts depend on each other: the
+  evaluation report, then the conformal correction, then the temporal measurement, then
+  the model that embeds all three, then the coverage summary. About forty minutes.
+- **Every prediction reports its own age.** The response carries `data_through`, how
+  many years past that it is being asked to reach, and the drift the temporal evaluation
+  measures at that distance. Past 5% the property page says the estimate is likely too
+  low and that the interval is shifted with it.
+
+Age is measured against the **data**, not the fit: a model refitted today on sales
+ending in 2024 is two years stale in the way that matters, and a check reading the fit
+date would call it new. A model with no temporal evaluation reports `stale: null` rather
+than `false` — unmeasured is not the same as fresh. See
+[`ml/serving/staleness.py`](../../src/backend/app/infrastructure/ml/serving/staleness.py).
 
 ### `sale_year` is the feature that cannot survive this split, and removing it is worse
 
@@ -640,10 +668,13 @@ Measured out-of-fold under spatial blocking. Detail in
    says what coverage an 80% interval achieves a year after training. Given a bias that
    large at the horizon, it is unlikely to be 80%, and an interval centred on a drifting
    estimate will miss low. That measurement has not been done.
-10. **The model has a shelf life and nothing enforces it.** The horizon table shows a
-    one-year-old model near its in-period accuracy and a seven-year-old one 22% low.
-    Nothing in the repository retrains on a schedule, and no served response says how
-    old the model it came from is.
+10. **The model has a shelf life, and nothing enforces it automatically.** Every
+    response now reports how far past its training data it reaches and what that is
+    measured to cost, and `make retrain` rebuilds the chain in one command — but
+    nothing *runs* that command on a schedule, and on free infrastructure nothing can:
+    the database is 19 GB on a single machine. A model left unretrained will keep
+    answering, and keep saying that it is stale, which is a mitigation rather than a
+    fix.
 
 ---
 

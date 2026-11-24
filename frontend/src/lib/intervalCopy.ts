@@ -97,3 +97,24 @@ export function coverageSentence(
     conditional
   );
 }
+
+export interface StalenessFacts {
+  data_through?: number | null;
+  years_past_training_data?: number | null;
+  expected_bias?: number | null;
+  stale?: boolean | null;
+  staleness_note?: string;
+}
+
+/**
+ * The sentence shown when a served model has drifted past what this project
+ * carries.
+ *
+ * Returns null unless there is a measurement saying so. A model nothing has
+ * evaluated is `stale: null`, and inventing a reassurance for it would be the
+ * same error as the nominal 80% interval that delivered 74%.
+ */
+export function stalenessWarning(staleness: StalenessFacts | undefined): string | null {
+  if (!staleness || staleness.stale !== true) return null;
+  return staleness.staleness_note ?? null;
+}

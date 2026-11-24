@@ -42,6 +42,7 @@ from ..evaluation.harness import (
     load_evaluation_frame,
     prepare_price_paid_columns,
 )
+from . import staleness
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +146,12 @@ class ValuationModel:
     # artifact carried no conformal section: the interval is then served exactly
     # as it used to be, and `explain` says so rather than implying a guarantee.
     calibration: Calibration | None = None
+    # The latest sale year in the training frame, and the measured drift curve
+    # from the temporal evaluation. Age is reported against the data rather than
+    # the fit date: a model refitted today on data ending in 2024 is two years
+    # stale in the way that matters. None on an artifact trained before this.
+    data_through: int | None = None
+    horizon_bias: list[dict] | None = None
 
     # ------------------------------------------------------------------ train
 
@@ -155,6 +162,7 @@ class ValuationModel:
         honest_metrics: dict[str, float] | None = None,
         country: str | None = None,
         calibration: Calibration | None = None,
+        horizon_bias: list[dict] | None = None,
     ):
         import lightgbm as lgb
 
@@ -199,6 +207,12 @@ class ValuationModel:
             n_training_rows=len(df),
             country=country,
             calibration=calibration,
+            data_through=(
+                int(pd.to_datetime(df["valuation_date"]).dt.year.max())
+                if "valuation_date" in df
+                else None
+            ),
+            horizon_bias=horizon_bias,
         )
 
     def save(self, path: Path = MODEL_PATH) -> Path:
@@ -396,6 +410,15 @@ class ValuationModel:
             "model": {
                 "trained_at": self.trained_at,
                 "training_rows": self.n_training_rows,
+                # How far past its training data this prediction reaches, and
+                # what the temporal evaluation measures that to cost. Nothing
+                # retrains this model on a schedule, so saying so is the
+                # mitigation — see ml/serving/staleness.py.
+                "staleness": staleness.describe(
+                    self.trained_at,
+                    getattr(self, "data_through", None),
+                    getattr(self, "horizon_bias", None),
+                ),
                 # Carried alongside every prediction on purpose.
                 "honest_metrics": self.honest_metrics,
             },
@@ -447,10 +470,15 @@ def train_and_save(
     honest_metrics: dict[str, float] | None = None,
     country: str = DEFAULT_COUNTRY,
     calibration: Calibration | None = None,
+    horizon_bias: list[dict] | None = None,
 ) -> ValuationModel:
     df = load_evaluation_frame(db, country=country)
     model = ValuationModel.fit(
-        df, honest_metrics=honest_metrics, country=country, calibration=calibration
+        df,
+        honest_metrics=honest_metrics,
+        country=country,
+        calibration=calibration,
+        horizon_bias=horizon_bias,
     )
     model.save()
     return model

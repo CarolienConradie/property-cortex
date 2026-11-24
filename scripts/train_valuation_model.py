@@ -101,10 +101,24 @@ def main() -> None:
             calibration.n,
             len(calibration.group_corrections),
         )
+    # The measured drift curve travels with the model, so a served prediction
+    # can say how far past its training data it reaches. Absent on a report with
+    # no temporal section, and then the response says "unknown" rather than
+    # guessing that the model is fresh.
+    horizon = ((report.get("temporal_evaluation") or {}).get("by_horizon") or {}).get("years")
+    if not horizon:
+        logger.warning(
+            "no temporal section in the evaluation artifact — the model will not be "
+            "able to report its own staleness. Run scripts/measure_temporal_evaluation.py."
+        )
     model = train_and_save(
-        db, honest_metrics=metrics, country=args.country, calibration=calibration
+        db,
+        honest_metrics=metrics,
+        country=args.country,
+        calibration=calibration,
+        horizon_bias=horizon,
     )
-    logger.info("trained on %d rows", model.n_training_rows)
+    logger.info("trained on %d rows, data through %s", model.n_training_rows, model.data_through)
     print(json.dumps(metrics, indent=2))
 
 

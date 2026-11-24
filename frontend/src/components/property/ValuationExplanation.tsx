@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { apiFetch, formatCurrency } from "@/lib/utils";
-import { coverageSentence, intervalCaption } from "@/lib/intervalCopy";
+import {
+  coverageSentence,
+  intervalCaption,
+  stalenessWarning,
+  type StalenessFacts,
+} from "@/lib/intervalCopy";
 import { ChartSkeleton } from "@/components/ui/Skeleton";
 
 export interface ValuationExplanationResponse {
@@ -36,6 +41,8 @@ export interface ValuationExplanationResponse {
   model: {
     trained_at: string | null;
     training_rows: number;
+    /** Absent on a model trained before staleness reporting existed. */
+    staleness?: StalenessFacts;
     honest_metrics: {
       strategy?: string;
       r2?: number;
@@ -144,6 +151,17 @@ export default function ValuationExplanation({ propertyId }: { propertyId: strin
             objection, or a lending decision.
             {coverageSentence(data.interval, metrics) != null &&
               ` ${coverageSentence(data.interval, metrics)}`}
+          </p>
+        </div>
+      )}
+
+      {stalenessWarning(data.model.staleness) != null && (
+        <div className="flex items-start gap-2 rounded-lg border border-rose-700/40 bg-rose-500/10 p-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <p className="text-xs text-rose-200">
+            <strong>This model is out of date.</strong>{" "}
+            {stalenessWarning(data.model.staleness)} The estimate above is likely to be too
+            low, and the interval around it is shifted with it.
           </p>
         </div>
       )}
