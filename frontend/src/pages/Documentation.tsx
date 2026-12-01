@@ -1,7 +1,10 @@
 import { Link } from "react-router-dom";
 import { BookOpen, ExternalLink, FlaskConical, Layers } from "lucide-react";
 
-const REPO = "https://github.com/CarolienConradie/property-cortex/blob/master";
+// `main`, not `master`: the repository has no master branch, so every link
+// built from this constant answered 404 — including for the one person who
+// can see the repository at all.
+const REPO = "https://github.com/CarolienConradie/property-cortex/blob/main";
 
 interface Entry {
   label: string;

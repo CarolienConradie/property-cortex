@@ -47,9 +47,28 @@ class Settings(BaseSettings):
     ollama_model: str = Field("llama3.2", alias="OLLAMA_MODEL")
     llm_timeout_seconds: float = Field(30.0, alias="LLM_TIMEOUT_SECONDS")
 
+    # Who may create an account, as a comma-separated list of email addresses.
+    #
+    # Empty by default, which means nobody. POST /api/v1/auth/register used to
+    # create an account for any caller who could reach it — no invite, no
+    # allowlist, no flag — so a deployment reachable from the internet handed
+    # out accounts on request. This application is invite-only, and the default
+    # has to be the closed one: a gate that is open until someone remembers to
+    # shut it is not a gate.
+    registration_allowlist: str = Field("", alias="REGISTRATION_ALLOWLIST")
+
     secret_key: str = Field(DEFAULT_SECRET_KEY, alias="SECRET_KEY")
     sentry_dsn: str | None = None
     log_level: str = "INFO"
+
+    @property
+    def invited_emails(self) -> frozenset[str]:
+        """The allowlist as a set, lowercased and stripped. Empty means closed."""
+        return frozenset(
+            entry.strip().lower()
+            for entry in self.registration_allowlist.split(",")
+            if entry.strip()
+        )
 
     # SettingsConfigDict, not ConfigDict: pydantic-settings reads its own keys
     # (env_file, case_sensitive) from this, and ConfigDict is the plain-model

@@ -98,3 +98,18 @@ data/raw/osm/*.ndjson
 # Helm subcharts, fetched by `helm dependency update`. Vendored tarballs are
 # build output, not source; Chart.yaml and Chart.lock pin what gets fetched.
 infra/helm/charts/
+
+# The demo bundle's Parquet files, built by scripts/build_demo_export.py.
+#
+# Not committed, for the reason docs/datasets/demo-extract.md gives about the
+# extract's own size: raising check-added-large-files to fit them would be
+# tuning the guard to pass the commit it exists to catch. They are 991 KB and
+# 832 KB against a 500 KB limit, and they are derived — four minutes to rebuild.
+#
+# The small JSON beside them IS committed, so the four-way evaluation, the
+# worked valuations and the manifest can be read in the diff without running
+# anything. That is the same bargain the committed extract makes.
+frontend/public/demo/*.parquet
+
+# The demo bundle's build output, from `npm run build:demo`. Derived, like dist/.
+frontend/dist-demo/

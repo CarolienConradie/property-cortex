@@ -5,6 +5,8 @@ import TopBar from "./TopBar";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
 import DataAttribution from "./DataAttribution";
 import { useAppStore } from "@/stores/useAppStore";
+import { DEMO } from "@/demo/flag";
+import DemoBanner from "@/demo/DemoBanner";
 
 export default function Layout() {
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
@@ -60,6 +62,9 @@ export default function Layout() {
       )}
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+        {/* Above the top bar and outside <main>, so it is the first thing in
+            the reading order on every page and scrolls away with none of them. */}
+        {DEMO && <DemoBanner />}
         <TopBar menuButtonRef={menuButton} />
         <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto p-4 md:p-6">
           <ErrorBoundary>

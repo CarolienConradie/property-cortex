@@ -1,0 +1,80 @@
+{
+ "generated_at": "2026-11-24T10:44:53Z",
+ "git_commit": "b5c3403",
+ "counts": {
+  "sales": 24180,
+  "properties": 22824,
+  "amenities": 35698,
+  "valuations": 12
+ },
+ "districts": [
+  "york",
+  "cornwall",
+  "blackpool"
+ ],
+ "sources": [
+  {
+   "name": "HM Land Registry Price Paid",
+   "file": "data/demo/price_paid_demo.csv.gz",
+   "licence": "Open Government Licence v3.0",
+   "attribution": "Contains HM Land Registry data (c) Crown copyright and database right 2026, licensed under the Open Government Licence v3.0.",
+   "rows": 24180
+  },
+  {
+   "name": "ONS Postcode Directory (postcode centroids)",
+   "licence": "Open Government Licence v3.0",
+   "attribution": "Contains OS data (c) Crown copyright and database right 2026; contains Royal Mail data (c) Royal Mail copyright and database right 2026; source: Office for National Statistics licensed under the Open Government Licence v3.0."
+  },
+  {
+   "name": "OpenStreetMap amenities",
+   "file": "data/raw/osm/*.amenities.ndjson",
+   "licence": "Open Database License (ODbL) 1.0",
+   "attribution": "(c) OpenStreetMap contributors",
+   "rows": 35698
+  },
+  {
+   "name": "Published evaluation report",
+   "file": "data/models/evaluation_report_GB.json",
+   "generated_at": "2026-09-14T13:22:33.083254+00:00",
+   "evaluated_rows": 2000006,
+   "districts": 16
+  }
+ ],
+ "model": {
+  "trained_on_rows": 2000032,
+  "trained_at": "2026-11-24T05:34:21.375165+00:00",
+  "feature_sources": {
+   "dist_education_m": "measured",
+   "dist_health_m": "measured",
+   "dist_retail_m": "measured",
+   "dist_food_m": "measured",
+   "dist_recreation_m": "measured",
+   "dist_transport_m": "measured",
+   "dist_finance_m": "measured",
+   "dist_safety_m": "measured",
+   "dist_community_m": "measured",
+   "dist_rail_m": "measured",
+   "nearest_amenity_m": "measured",
+   "amenity_count_1km": "measured",
+   "amenity_count_2km": "measured",
+   "dist_coast_m": "training_median",
+   "elevation_m": "training_median",
+   "terrain_roughness_m": "training_median",
+   "building_count": "absent",
+   "building_footprint_m2": "absent",
+   "largest_building_m2": "absent",
+   "footprint_ratio": "absent",
+   "build_form": "measured",
+   "tenure": "measured",
+   "new_build": "measured"
+  }
+ },
+ "caveats": [
+  "Seeded, public data only. Nothing here belongs to a real customer, and no account can be created or reached from this demo.",
+  "Read-only by construction: this is a static site with no backend, so there is nothing to write to.",
+  "The map and the property pages hold 3 districts and 24,180 sales. The evaluation table beside them is the published run over 2,000,006 sales across 16 districts. The two are different scales and are labelled separately.",
+  "All three demo districts are inside the sixteen the model trained on, so a valuation shown here is in-sample geography \u2014 the spatial-block case, not the cross-district one.",
+  "Environment features (coast distance, elevation, terrain) and building-footprint features could not be rebuilt from local data. The model substitutes the medians it was fitted on, and each feature says which it is.",
+  "1995-1999 and 2026 are absent from the extract."
+ ]
+}

@@ -36,8 +36,17 @@ export function apiUrl(path: string): string {
 import type { TokenResponse } from "@/types/auth";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { HttpStatusError } from "./httpError";
+import { DEMO } from "@/demo/flag";
 
 export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  // The demo build has no backend. Answer from the exported bundle instead,
+  // and refuse anything that would write. Dynamically imported so that neither
+  // the adapter nor DuckDB-WASM reaches the real application's bundle.
+  if (DEMO) {
+    const { demoFetch } = await import("@/demo/adapter");
+    return demoFetch<T>(path, options);
+  }
+
   const accessToken = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",

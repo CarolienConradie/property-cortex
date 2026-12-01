@@ -1,10 +1,30 @@
 """Integration tests for auth endpoints (requires DB + TestClient)."""
 
+import pytest
 from app.core.auth import hash_password
+from app.core.config import settings
 from app.infrastructure.db.models.auth import User
 
 
-def test_register_user(client):
+@pytest.fixture
+def invited(monkeypatch):
+    """
+    Open registration to the addresses a test uses.
+
+    Registration is invite-only and closed by default, so a test that wants an
+    account has to say which address is invited — exactly as an operator would.
+    These two tests used to pass because the endpoint accepted anyone; asserting
+    the old behaviour would now be asserting the bug.
+    """
+
+    def _invite(*emails: str) -> None:
+        monkeypatch.setattr(settings, "registration_allowlist", ",".join(emails))
+
+    return _invite
+
+
+def test_register_user(client, invited):
+    invited("newuser@example.com")
     response = client.post(
         "/api/v1/auth/register",
         json={
@@ -20,7 +40,8 @@ def test_register_user(client):
     assert data["token_type"] == "bearer"
 
 
-def test_register_duplicate_email(client, db_session):
+def test_register_duplicate_email(client, db_session, invited):
+    invited("existing@example.com")
     db_session.add(
         User(
             email="existing@example.com",

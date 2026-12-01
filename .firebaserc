@@ -1,0 +1,12 @@
+{
+  "projects": {
+    "default": "property-cortex-demo"
+  },
+  "targets": {
+    "property-cortex-demo": {
+      "hosting": {
+        "demo": ["property-cortex-demo"]
+      }
+    }
+  }
+}

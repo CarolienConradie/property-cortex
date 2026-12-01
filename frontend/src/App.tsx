@@ -1,6 +1,7 @@
 import { Routes, Route } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import Layout from "./components/layout/Layout";
+import { DEMO } from "@/demo/flag";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -29,21 +30,38 @@ export default function App() {
         }}
       />
       <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
+        {/* The demo registers no authentication routes at all. Hiding the link
+            would not be enough: /register is reachable by typing it, and the
+            real registration endpoint creates an account for anyone who asks.
+            Not rendering the route means the demo build has no page that can
+            submit one. The endpoint itself is closed separately, server-side,
+            by app.core.config.registration_allowlist. */}
+        {!DEMO && <Route path="/login" element={<Login />} />}
+        {!DEMO && <Route path="/register" element={<Register />} />}
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
-          <Route path="/recommend" element={<Recommender />} />
+          {/* The recommender ranks national stock. Across three districts it
+              would be a weak version of the best feature in the product, so the
+              demo leaves it out rather than shipping a thin one. */}
+          {!DEMO && <Route path="/recommend" element={<Recommender />} />}
           <Route path="/properties" element={<PropertySearch />} />
           <Route path="/properties/:id" element={<PropertyDetail />} />
           <Route path="/map" element={<InteractiveMap />} />
-          <Route path="/docs" element={<Documentation />} />
+          {/* Eleven of its twelve links point into the repository, which is
+              private, so a reviewer following any of them gets GitHub's 404.
+              A page that is mostly dead ends is worse than no page; the one
+              internal link it carries is already in the sidebar. */}
+          {!DEMO && <Route path="/docs" element={<Documentation />} />}
           <Route path="/model-evaluation" element={<ModelEvaluation />} />
-          <Route element={<ProtectedRoute />}>
-            <Route path="/ml" element={<MachineLearning />} />
-            <Route path="/admin" element={<Admin />} />
-            <Route path="/api-keys" element={<ApiKeys />} />
-          </Route>
+          {/* Training runs, pipeline triggers and API-key minting. All three
+              need a live backend, and the last must never appear in a demo. */}
+          {!DEMO && (
+            <Route element={<ProtectedRoute />}>
+              <Route path="/ml" element={<MachineLearning />} />
+              <Route path="/admin" element={<Admin />} />
+              <Route path="/api-keys" element={<ApiKeys />} />
+            </Route>
+          )}
         </Route>
       </Routes>
     </>

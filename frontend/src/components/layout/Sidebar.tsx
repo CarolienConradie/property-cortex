@@ -17,15 +17,19 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/useAuthStore";
-import { auth } from "@/lib/api";
+import { DEMO } from "@/demo/flag";
 
 const publicNav = [
   { name: "Dashboard", href: "/", icon: Home },
-  { name: "Find a property", href: "/recommend", icon: Compass },
+  // Only in the full application: the demo registers no /recommend route, and a
+  // link to a route that does not exist is a dead end rather than a feature.
+  ...(DEMO ? [] : [{ name: "Find a property", href: "/recommend", icon: Compass }]),
   { name: "Interactive Map", href: "/map", icon: Map },
   { name: "Property Search", href: "/properties", icon: Search },
   { name: "Model Evaluation", href: "/model-evaluation", icon: FlaskConical },
-  { name: "Documentation", href: "/docs", icon: BookOpen },
+  // Same reason as /recommend: the demo registers no /docs route, because
+  // almost every link on that page goes into the private repository.
+  ...(DEMO ? [] : [{ name: "Documentation", href: "/docs", icon: BookOpen }]),
 ];
 
 const protectedNav = [
@@ -51,13 +55,21 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
   }, [open]);
 
   const handleLogout = async () => {
-    try {
-      await auth.logout();
-    } catch {
-      // ignore errors on logout
+    // Imported here rather than at module scope, and behind the flag, so that
+    // `lib/api.ts` — the only module that names /auth/login, /auth/register and
+    // the API-key endpoints — is eliminated from the demo build entirely. With
+    // DEMO a literal, Rollup drops this branch and the import with it, leaving
+    // the demo bundle with no code that can call an auth endpoint at all.
+    if (!DEMO) {
+      try {
+        const { auth } = await import("@/lib/api");
+        await auth.logout();
+      } catch {
+        // ignore errors on logout
+      }
     }
     logout();
-    navigate("/login");
+    navigate(DEMO ? "/" : "/login");
   };
 
   return (
@@ -178,6 +190,17 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
               <LogOut className="w-4 h-4" />
             </button>
           </div>
+        </div>
+      ) : DEMO ? (
+        /* No sign-in link: the demo has no /login route and the application is
+           invite-only, so the honest footer says what the build is rather than
+           offering a door that opens onto nothing. */
+        <div className="p-4 border-t border-surface-700/50">
+          <p className="px-3 text-[10px] leading-relaxed text-surface-500">
+            Public demo · read-only
+            <br />
+            Accounts are invite-only.
+          </p>
         </div>
       ) : (
         <div className="p-4 border-t border-surface-700/50">

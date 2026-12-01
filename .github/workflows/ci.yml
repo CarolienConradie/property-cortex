@@ -166,6 +166,35 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      # The public demo is a second, separate bundle from the same source, built
+      # with VITE_DEMO=1 into dist-demo/. Both are built here because the check
+      # below is a comparison between them.
+      - name: Build the public demo
+        run: npm run build:demo
+      # The property that makes the demo safe to publish: it carries no code
+      # that can call an authentication endpoint. /auth/register creates a real
+      # account for anyone who posts to it, so the demo must not ship a client
+      # that knows the path.
+      #
+      # The second half of each loop is the part that matters. A grep asserting
+      # a string is absent passes just as happily when it is pointed at the
+      # wrong directory, or when a refactor renames the endpoints, or when the
+      # build silently produced nothing. Requiring the REAL build to contain
+      # what the demo must not makes this check fail when it stops being
+      # meaningful, instead of going quietly green.
+      - name: The demo bundle cannot reach an auth endpoint
+        run: |
+          for path in auth/register auth/login auth/api-keys auth/me/password; do
+            if grep -rqF "$path" dist-demo/; then
+              echo "::error::$path is present in the demo bundle"
+              exit 1
+            fi
+            if ! grep -rqF "$path" dist/; then
+              echo "::error::$path is absent from the real build too, so this check proves nothing"
+              exit 1
+            fi
+            echo "ok: $path is in dist/ and not in dist-demo/"
+          done
 
   # The chart has never been deployed and nothing checked that it still renders.
   # Twenty seconds a run is the cheapest way to keep "untested" from becoming

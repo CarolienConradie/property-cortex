@@ -1,0 +1,3042 @@
+{
+ "valuations": [
+  {
+   "property_id": "a27a75c4-0f22-4ab5-9353-048bc4948359",
+   "municipality": "blackpool",
+   "predicted_value": 100392.19,
+   "interval": {
+    "lower": 57067.23,
+    "upper": 167343.51,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.337,
+    "uncalibrated": {
+     "lower": 65978.58,
+     "upper": 144741.4
+    }
+   },
+   "roll_value": 65000.0,
+   "ratio_to_roll": 1.544,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": -0.63,
+      "multiplier": 0.533,
+      "value": 11.0526
+     },
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.5667,
+      "multiplier": 1.762,
+      "value": 2025.0
+     },
+     {
+      "feature": "category",
+      "log_contribution": -0.2691,
+      "multiplier": 0.764,
+      "value": "blackpool"
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": -0.1646,
+      "multiplier": 0.848,
+      "value": "terraced"
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": 0.0436,
+      "multiplier": 1.045,
+      "value": 204.0
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": 0.0297,
+      "multiplier": 1.03,
+      "value": "freehold"
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": 0.0257,
+      "multiplier": 1.026,
+      "value": "house"
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": 0.0252,
+      "multiplier": 1.026,
+      "value": 588.0
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": -0.0183,
+      "multiplier": 0.982,
+      "value": 4.9646
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.0152,
+      "multiplier": 0.985,
+      "value": 0.0
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": -0.0086,
+      "multiplier": 0.991,
+      "value": 6.2653
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": 0.0071,
+      "multiplier": 1.007,
+      "value": 6.2364
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.0028,
+      "multiplier": 0.997,
+      "value": 5.1803
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": -0.0024,
+      "multiplier": 0.998,
+      "value": 5.4253
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": -0.0024,
+      "multiplier": 0.998,
+      "value": 6.387
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.0021,
+      "multiplier": 0.998,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": -0.0018,
+      "multiplier": 0.998,
+      "value": 5.1098
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": 0.0017,
+      "multiplier": 1.002,
+      "value": 4.9617
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.0014,
+      "multiplier": 0.999,
+      "value": 4.5836
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": 0.0007,
+      "multiplier": 1.001,
+      "value": 4.5836
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": -0.0002,
+      "multiplier": 1.0,
+      "value": 5.5694
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "blackpool"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "blackpool",
+    "sale_date": "2025-12-16",
+    "recorded_price": 65000.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "b03e72d8-1ec9-476a-af89-64ca73327a96",
+   "municipality": "blackpool",
+   "predicted_value": 107689.99,
+   "interval": {
+    "lower": 68560.41,
+    "upper": 172116.95,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.337,
+    "uncalibrated": {
+     "lower": 79266.48,
+     "upper": 148870.11
+    }
+   },
+   "roll_value": 85000.0,
+   "ratio_to_roll": 1.267,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.5622,
+      "multiplier": 1.754,
+      "value": 2025.0
+     },
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": -0.4219,
+      "multiplier": 0.656,
+      "value": 11.2382
+     },
+     {
+      "feature": "category",
+      "log_contribution": -0.2315,
+      "multiplier": 0.793,
+      "value": "blackpool"
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": -0.1711,
+      "multiplier": 0.843,
+      "value": "terraced"
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": -0.0777,
+      "multiplier": 0.925,
+      "value": "leasehold"
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": 0.0269,
+      "multiplier": 1.027,
+      "value": "house"
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.0181,
+      "multiplier": 0.982,
+      "value": 0.0
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": 0.0142,
+      "multiplier": 1.014,
+      "value": 6.3024
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": -0.0077,
+      "multiplier": 0.992,
+      "value": 6.2003
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": -0.0063,
+      "multiplier": 0.994,
+      "value": 307.0
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": -0.0042,
+      "multiplier": 0.996,
+      "value": 7.6863
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": -0.0033,
+      "multiplier": 0.997,
+      "value": 7.2629
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": -0.0031,
+      "multiplier": 0.997,
+      "value": 5.0866
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.0026,
+      "multiplier": 0.997,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.002,
+      "multiplier": 0.998,
+      "value": 6.6343
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.0019,
+      "multiplier": 0.998,
+      "value": 5.0866
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": -0.0013,
+      "multiplier": 0.999,
+      "value": 6.0932
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": 0.0009,
+      "multiplier": 1.001,
+      "value": 89.0
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": -0.0006,
+      "multiplier": 0.999,
+      "value": 6.3413
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": 0.0004,
+      "multiplier": 1.0,
+      "value": 5.7535
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": 0.0001,
+      "multiplier": 1.0,
+      "value": 5.8464
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "blackpool"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "blackpool",
+    "sale_date": "2025-12-17",
+    "recorded_price": 85000.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "03bc5fb2-92ca-4b1e-9955-9c34a907361b",
+   "municipality": "blackpool",
+   "predicted_value": 165052.79,
+   "interval": {
+    "lower": 115232.43,
+    "upper": 245400.6,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.112,
+    "uncalibrated": {
+     "lower": 121540.95,
+     "upper": 232663.21
+    }
+   },
+   "roll_value": 127000.0,
+   "ratio_to_roll": 1.3,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.5711,
+      "multiplier": 1.77,
+      "value": 2025.0
+     },
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": -0.2953,
+      "multiplier": 0.744,
+      "value": 11.5066
+     },
+     {
+      "feature": "category",
+      "log_contribution": -0.2719,
+      "multiplier": 0.762,
+      "value": "blackpool"
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": 0.0296,
+      "multiplier": 1.03,
+      "value": "house"
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": 0.0267,
+      "multiplier": 1.027,
+      "value": "freehold"
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": 0.0255,
+      "multiplier": 1.026,
+      "value": 563.0
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": -0.0198,
+      "multiplier": 0.98,
+      "value": 5.2845
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": 0.0172,
+      "multiplier": 1.017,
+      "value": 112.0
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": 0.0111,
+      "multiplier": 1.011,
+      "value": "semi_detached"
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.0105,
+      "multiplier": 0.99,
+      "value": 0.0
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": 0.009,
+      "multiplier": 1.009,
+      "value": 6.015
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": -0.0083,
+      "multiplier": 0.992,
+      "value": 6.556
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": 0.0062,
+      "multiplier": 1.006,
+      "value": 6.5269
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": -0.0057,
+      "multiplier": 0.994,
+      "value": 7.4536
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.0028,
+      "multiplier": 0.997,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": -0.0027,
+      "multiplier": 0.997,
+      "value": 5.2763
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": 0.0019,
+      "multiplier": 1.002,
+      "value": 5.3563
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": -0.0015,
+      "multiplier": 0.999,
+      "value": 6.0457
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.0014,
+      "multiplier": 0.999,
+      "value": 5.1383
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": 0.0008,
+      "multiplier": 1.001,
+      "value": 5.1383
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.0006,
+      "multiplier": 0.999,
+      "value": 7.3406
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "blackpool"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "blackpool",
+    "sale_date": "2025-12-22",
+    "recorded_price": 127000.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "4ad58d31-404c-499f-95a0-79980dfe1b25",
+   "municipality": "blackpool",
+   "predicted_value": 203720.43,
+   "interval": {
+    "lower": 123338.3,
+    "upper": 369017.91,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.063,
+    "uncalibrated": {
+     "lower": 127145.36,
+     "upper": 357968.57
+    }
+   },
+   "roll_value": 290000.0,
+   "ratio_to_roll": 0.702,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": -0.5654,
+      "multiplier": 0.568,
+      "value": 11.0456
+     },
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.5385,
+      "multiplier": 1.714,
+      "value": 2025.0
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": 0.4391,
+      "multiplier": 1.551,
+      "value": "detached"
+     },
+     {
+      "feature": "category",
+      "log_contribution": -0.2648,
+      "multiplier": 0.767,
+      "value": "blackpool"
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": 0.0672,
+      "multiplier": 1.069,
+      "value": 258.0
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": 0.0517,
+      "multiplier": 1.053,
+      "value": 761.0
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": 0.0267,
+      "multiplier": 1.027,
+      "value": "freehold"
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": 0.0198,
+      "multiplier": 1.02,
+      "value": "house"
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.0088,
+      "multiplier": 0.991,
+      "value": 0.0
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": -0.0087,
+      "multiplier": 0.991,
+      "value": 5.757
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": 0.0067,
+      "multiplier": 1.007,
+      "value": 6.3709
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": 0.0048,
+      "multiplier": 1.005,
+      "value": 5.8534
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.0047,
+      "multiplier": 0.995,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": -0.004,
+      "multiplier": 0.996,
+      "value": 5.0654
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": -0.0032,
+      "multiplier": 0.997,
+      "value": 5.634
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.0027,
+      "multiplier": 0.997,
+      "value": 6.6147
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": -0.0019,
+      "multiplier": 0.998,
+      "value": 4.7819
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.0013,
+      "multiplier": 0.999,
+      "value": 4.4865
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": -0.0006,
+      "multiplier": 0.999,
+      "value": 5.3204
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": 0.0004,
+      "multiplier": 1.0,
+      "value": 5.3699
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": 0.0004,
+      "multiplier": 1.0,
+      "value": 4.4865
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "blackpool"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "blackpool",
+    "sale_date": "2025-12-19",
+    "recorded_price": 290000.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "ade75a11-e2fb-4619-8e09-59c1ff7f2c4e",
+   "municipality": "cornwall",
+   "predicted_value": 182334.61,
+   "interval": {
+    "lower": 109047.17,
+    "upper": 293061.04,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.337,
+    "uncalibrated": {
+     "lower": 126075.46,
+     "upper": 253478.98
+    }
+   },
+   "roll_value": 145000.0,
+   "ratio_to_roll": 1.257,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.6525,
+      "multiplier": 1.92,
+      "value": 2025.0
+     },
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": -0.3731,
+      "multiplier": 0.689,
+      "value": 11.387
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": -0.1406,
+      "multiplier": 0.869,
+      "value": "terraced"
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": 0.0361,
+      "multiplier": 1.037,
+      "value": "freehold"
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": -0.0264,
+      "multiplier": 0.974,
+      "value": 53.0
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": 0.022,
+      "multiplier": 1.022,
+      "value": "house"
+     },
+     {
+      "feature": "category",
+      "log_contribution": 0.0191,
+      "multiplier": 1.019,
+      "value": "cornwall"
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": -0.0129,
+      "multiplier": 0.987,
+      "value": 100.0
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": 0.0125,
+      "multiplier": 1.013,
+      "value": 5.4725
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.0111,
+      "multiplier": 0.989,
+      "value": 0.0
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": 0.0107,
+      "multiplier": 1.011,
+      "value": 6.4029
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": -0.0055,
+      "multiplier": 0.995,
+      "value": 5.3922
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": -0.0046,
+      "multiplier": 0.995,
+      "value": 5.069
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.0031,
+      "multiplier": 0.997,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": 0.0028,
+      "multiplier": 1.003,
+      "value": 5.1908
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.0015,
+      "multiplier": 0.999,
+      "value": 4.8654
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": 0.0013,
+      "multiplier": 1.001,
+      "value": 5.5346
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": 0.0013,
+      "multiplier": 1.001,
+      "value": 6.9682
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.001,
+      "multiplier": 0.999,
+      "value": 5.069
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": -0.0008,
+      "multiplier": 0.999,
+      "value": 5.0912
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": 0.0005,
+      "multiplier": 1.0,
+      "value": 5.6214
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "cornwall"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "cornwall",
+    "sale_date": "2025-11-21",
+    "recorded_price": 145000.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "49ba32ee-c5cd-4ba7-b831-c79095fca4c9",
+   "municipality": "cornwall",
+   "predicted_value": 161819.21,
+   "interval": {
+    "lower": 103759.47,
+    "upper": 267508.64,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.337,
+    "uncalibrated": {
+     "lower": 119962.04,
+     "upper": 231377.8
+    }
+   },
+   "roll_value": 195000.0,
+   "ratio_to_roll": 0.83,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.6527,
+      "multiplier": 1.921,
+      "value": 2025.0
+     },
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": -0.4119,
+      "multiplier": 0.662,
+      "value": 11.3482
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": -0.1462,
+      "multiplier": 0.864,
+      "value": "terraced"
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": 0.0366,
+      "multiplier": 1.037,
+      "value": "freehold"
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": -0.035,
+      "multiplier": 0.966,
+      "value": 21.0
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": 0.0226,
+      "multiplier": 1.023,
+      "value": "house"
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": -0.0137,
+      "multiplier": 0.986,
+      "value": 6.8868
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": -0.0129,
+      "multiplier": 0.987,
+      "value": 7.8784
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": 0.0126,
+      "multiplier": 1.013,
+      "value": 7.8381
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": -0.0122,
+      "multiplier": 0.988,
+      "value": 4.4664
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": -0.0119,
+      "multiplier": 0.988,
+      "value": 37.0
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.0098,
+      "multiplier": 0.99,
+      "value": 0.0
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": -0.0095,
+      "multiplier": 0.991,
+      "value": 4.6845
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": -0.0078,
+      "multiplier": 0.992,
+      "value": 7.7247
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": 0.0032,
+      "multiplier": 1.003,
+      "value": 5.7739
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.003,
+      "multiplier": 0.997,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": 0.0026,
+      "multiplier": 1.003,
+      "value": 4.8944
+     },
+     {
+      "feature": "category",
+      "log_contribution": 0.0019,
+      "multiplier": 1.002,
+      "value": "cornwall"
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": 0.0015,
+      "multiplier": 1.002,
+      "value": 7.7642
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.0014,
+      "multiplier": 0.999,
+      "value": 4.4664
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": 0.0004,
+      "multiplier": 1.0,
+      "value": 4.4397
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "cornwall"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "cornwall",
+    "sale_date": "2025-12-19",
+    "recorded_price": 195000.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "35bfe282-14d4-4e5a-87a5-9b2580412712",
+   "municipality": "cornwall",
+   "predicted_value": 361235.01,
+   "interval": {
+    "lower": 251995.18,
+    "upper": 550818.07,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.063,
+    "uncalibrated": {
+     "lower": 259773.47,
+     "upper": 534325.17
+    }
+   },
+   "roll_value": 270000.0,
+   "ratio_to_roll": 1.338,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.6449,
+      "multiplier": 1.906,
+      "value": 2025.0
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": 0.3286,
+      "multiplier": 1.389,
+      "value": "detached"
+     },
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": -0.0521,
+      "multiplier": 0.949,
+      "value": 11.8469
+     },
+     {
+      "feature": "category",
+      "log_contribution": -0.0431,
+      "multiplier": 0.958,
+      "value": "cornwall"
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": 0.0345,
+      "multiplier": 1.035,
+      "value": "freehold"
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": 0.0202,
+      "multiplier": 1.02,
+      "value": "house"
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": -0.0185,
+      "multiplier": 0.982,
+      "value": 63.0
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": -0.0156,
+      "multiplier": 0.985,
+      "value": 59.0
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": -0.012,
+      "multiplier": 0.988,
+      "value": 9.022
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": 0.0087,
+      "multiplier": 1.009,
+      "value": 6.5292
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.0085,
+      "multiplier": 0.992,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": -0.0077,
+      "multiplier": 0.992,
+      "value": 6.0559
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": 0.0076,
+      "multiplier": 1.008,
+      "value": 6.1565
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.006,
+      "multiplier": 0.994,
+      "value": 0.0
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": -0.0057,
+      "multiplier": 0.994,
+      "value": 8.4199
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": -0.0053,
+      "multiplier": 0.995,
+      "value": 6.8794
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": -0.0051,
+      "multiplier": 0.995,
+      "value": 4.9548
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.0014,
+      "multiplier": 0.999,
+      "value": 6.6748
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.0014,
+      "multiplier": 0.999,
+      "value": 4.9548
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": -0.0003,
+      "multiplier": 1.0,
+      "value": 6.2999
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": 0.0002,
+      "multiplier": 1.0,
+      "value": 5.8135
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "cornwall"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "cornwall",
+    "sale_date": "2025-12-18",
+    "recorded_price": 270000.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "ee385db0-d7e9-40d4-a1e1-4fe8e11ac86e",
+   "municipality": "cornwall",
+   "predicted_value": 367437.55,
+   "interval": {
+    "lower": 256255.89,
+    "upper": 542824.5,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.063,
+    "uncalibrated": {
+     "lower": 264165.69,
+     "upper": 526570.94
+    }
+   },
+   "roll_value": 332500.0,
+   "ratio_to_roll": 1.105,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.6407,
+      "multiplier": 1.898,
+      "value": 2025.0
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": 0.3164,
+      "multiplier": 1.372,
+      "value": "detached"
+     },
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": -0.0442,
+      "multiplier": 0.957,
+      "value": 11.866
+     },
+     {
+      "feature": "category",
+      "log_contribution": -0.0388,
+      "multiplier": 0.962,
+      "value": "cornwall"
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": 0.0356,
+      "multiplier": 1.036,
+      "value": "freehold"
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": 0.0219,
+      "multiplier": 1.022,
+      "value": 7.06
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": 0.0186,
+      "multiplier": 1.019,
+      "value": "house"
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": -0.0172,
+      "multiplier": 0.983,
+      "value": 148.0
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": -0.0163,
+      "multiplier": 0.984,
+      "value": 60.0
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": 0.0112,
+      "multiplier": 1.011,
+      "value": 6.114
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": -0.0105,
+      "multiplier": 0.99,
+      "value": 6.2158
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.0087,
+      "multiplier": 0.991,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": -0.0084,
+      "multiplier": 0.992,
+      "value": 3.3136
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": -0.0083,
+      "multiplier": 0.992,
+      "value": 7.4704
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": -0.0061,
+      "multiplier": 0.994,
+      "value": 6.1505
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.0057,
+      "multiplier": 0.994,
+      "value": 0.0
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": 0.0025,
+      "multiplier": 1.002,
+      "value": 6.2318
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.0014,
+      "multiplier": 0.999,
+      "value": 6.4768
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.0014,
+      "multiplier": 0.999,
+      "value": 3.3136
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": -0.0008,
+      "multiplier": 0.999,
+      "value": 6.4894
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": -0.0001,
+      "multiplier": 1.0,
+      "value": 6.412
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "cornwall"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "cornwall",
+    "sale_date": "2025-12-19",
+    "recorded_price": 332500.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "b82fb159-d751-4896-9d87-694eb65dcb1e",
+   "municipality": "york",
+   "predicted_value": 214761.09,
+   "interval": {
+    "lower": 133277.9,
+    "upper": 370556.55,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.228,
+    "uncalibrated": {
+     "lower": 147663.56,
+     "upper": 334456.25
+    }
+   },
+   "roll_value": 119000.0,
+   "ratio_to_roll": 1.805,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.5937,
+      "multiplier": 1.811,
+      "value": 2025.0
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": -0.1723,
+      "multiplier": 0.842,
+      "value": "apartment"
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": 0.1559,
+      "multiplier": 1.169,
+      "value": 1.0
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": -0.1465,
+      "multiplier": 0.864,
+      "value": "flat"
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": -0.0969,
+      "multiplier": 0.908,
+      "value": "leasehold"
+     },
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": -0.0729,
+      "multiplier": 0.93,
+      "value": 11.8269
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": 0.0469,
+      "multiplier": 1.048,
+      "value": 889.0
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": 0.0452,
+      "multiplier": 1.046,
+      "value": 139.0
+     },
+     {
+      "feature": "category",
+      "log_contribution": 0.0283,
+      "multiplier": 1.029,
+      "value": "york"
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": -0.0267,
+      "multiplier": 0.974,
+      "value": 3.8404
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": -0.012,
+      "multiplier": 0.988,
+      "value": 7.5506
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": 0.0024,
+      "multiplier": 1.002,
+      "value": 7.2076
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.0024,
+      "multiplier": 0.998,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": -0.0018,
+      "multiplier": 0.998,
+      "value": 4.3597
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": 0.0012,
+      "multiplier": 1.001,
+      "value": 5.2273
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": 0.0012,
+      "multiplier": 1.001,
+      "value": 6.2089
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.0011,
+      "multiplier": 0.999,
+      "value": 6.9712
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.0008,
+      "multiplier": 0.999,
+      "value": 3.8404
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": 0.0007,
+      "multiplier": 1.001,
+      "value": 6.1791
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": -0.0002,
+      "multiplier": 1.0,
+      "value": 5.7505
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": -0.0001,
+      "multiplier": 1.0,
+      "value": 5.4955
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "york"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "york",
+    "sale_date": "2025-04-17",
+    "recorded_price": 119000.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "06486329-61d2-4002-8610-d894f7a6dff6",
+   "municipality": "york",
+   "predicted_value": 170323.26,
+   "interval": {
+    "lower": 113257.51,
+    "upper": 297648.08,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.228,
+    "uncalibrated": {
+     "lower": 125482.23,
+     "upper": 268650.65
+    }
+   },
+   "roll_value": 150000.0,
+   "ratio_to_roll": 1.135,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.6201,
+      "multiplier": 1.859,
+      "value": 2025.0
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": -0.168,
+      "multiplier": 0.845,
+      "value": "apartment"
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": -0.158,
+      "multiplier": 0.854,
+      "value": "flat"
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": -0.1406,
+      "multiplier": 0.869,
+      "value": "leasehold"
+     },
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": 0.0623,
+      "multiplier": 1.064,
+      "value": 12.0298
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": -0.0322,
+      "multiplier": 0.968,
+      "value": 34.0
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": -0.0209,
+      "multiplier": 0.979,
+      "value": 4.6316
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.0173,
+      "multiplier": 0.983,
+      "value": 0.0
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": -0.0158,
+      "multiplier": 0.984,
+      "value": 70.0
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": -0.0155,
+      "multiplier": 0.985,
+      "value": 8.8142
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": 0.0068,
+      "multiplier": 1.007,
+      "value": 7.3395
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": -0.0061,
+      "multiplier": 0.994,
+      "value": 6.7915
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": -0.0035,
+      "multiplier": 0.996,
+      "value": 5.7226
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": 0.0034,
+      "multiplier": 1.003,
+      "value": 5.0446
+     },
+     {
+      "feature": "category",
+      "log_contribution": 0.0034,
+      "multiplier": 1.003,
+      "value": "york"
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.003,
+      "multiplier": 0.997,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": -0.0021,
+      "multiplier": 0.998,
+      "value": 5.1595
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": -0.0015,
+      "multiplier": 0.998,
+      "value": 6.0574
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.0012,
+      "multiplier": 0.999,
+      "value": 4.6316
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.0002,
+      "multiplier": 1.0,
+      "value": 7.9876
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": 0.0001,
+      "multiplier": 1.0,
+      "value": 5.6115
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "york"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "york",
+    "sale_date": "2025-12-17",
+    "recorded_price": 150000.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "3cb21509-22a8-4bef-8869-d59fc74918e7",
+   "municipality": "york",
+   "predicted_value": 268777.69,
+   "interval": {
+    "lower": 147481.86,
+    "upper": 502410.48,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.228,
+    "uncalibrated": {
+     "lower": 163400.65,
+     "upper": 453464.72
+    }
+   },
+   "roll_value": 212500.0,
+   "ratio_to_roll": 1.265,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.6042,
+      "multiplier": 1.83,
+      "value": 2025.0
+     },
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": 0.241,
+      "multiplier": 1.273,
+      "value": 12.2622
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": -0.1626,
+      "multiplier": 0.85,
+      "value": "flat"
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": -0.1569,
+      "multiplier": 0.855,
+      "value": "leasehold"
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": -0.1225,
+      "multiplier": 0.885,
+      "value": "apartment"
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": 0.0921,
+      "multiplier": 1.097,
+      "value": 969.0
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": 0.0867,
+      "multiplier": 1.091,
+      "value": 281.0
+     },
+     {
+      "feature": "category",
+      "log_contribution": -0.0167,
+      "multiplier": 0.983,
+      "value": "york"
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.0156,
+      "multiplier": 0.985,
+      "value": 0.0
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": 0.0096,
+      "multiplier": 1.01,
+      "value": 5.9082
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": -0.0071,
+      "multiplier": 0.993,
+      "value": 7.1282
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": 0.0057,
+      "multiplier": 1.006,
+      "value": 6.0046
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": 0.0048,
+      "multiplier": 1.005,
+      "value": 7.3089
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": 0.0031,
+      "multiplier": 1.003,
+      "value": 6.1851
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.0025,
+      "multiplier": 0.997,
+      "value": 8
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": 0.0021,
+      "multiplier": 1.002,
+      "value": 5.4959
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": 0.0017,
+      "multiplier": 1.002,
+      "value": 5.4959
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.001,
+      "multiplier": 0.999,
+      "value": 6.7186
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": 0.0009,
+      "multiplier": 1.001,
+      "value": 6.0699
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": -0.0006,
+      "multiplier": 0.999,
+      "value": 5.7087
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": -0.0003,
+      "multiplier": 1.0,
+      "value": 5.2585
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "york"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "york",
+    "sale_date": "2025-12-19",
+    "recorded_price": 212500.0,
+    "district_in_training_set": true
+   }
+  },
+  {
+   "property_id": "b6c27868-23d8-485b-b33a-9ad48eb55939",
+   "municipality": "york",
+   "predicted_value": 412087.26,
+   "interval": {
+    "lower": 246750.57,
+    "upper": 729723.96,
+    "nominal_coverage": 0.8,
+    "method": "conformalised_quantile_regression",
+    "calibrated": true,
+    "measured_coverage": 0.8021,
+    "widened_by": 1.112,
+    "uncalibrated": {
+     "lower": 260259.19,
+     "upper": 691848.03
+    }
+   },
+   "roll_value": 450000.0,
+   "ratio_to_roll": 0.916,
+   "neighbourhood_leave_one_out": true,
+   "explanation": {
+    "base_log_value": 11.9354,
+    "base_value": 152569.52,
+    "contributions": [
+     {
+      "feature": "sale_year",
+      "log_contribution": 0.6778,
+      "multiplier": 1.97,
+      "value": 2025.0
+     },
+     {
+      "feature": "amenity_count_1km",
+      "log_contribution": 0.1041,
+      "multiplier": 1.11,
+      "value": 278.0
+     },
+     {
+      "feature": "amenity_count_2km",
+      "log_contribution": 0.069,
+      "multiplier": 1.071,
+      "value": 984.0
+     },
+     {
+      "feature": "tenure",
+      "log_contribution": 0.0523,
+      "multiplier": 1.054,
+      "value": "freehold"
+     },
+     {
+      "feature": "property_type",
+      "log_contribution": 0.0401,
+      "multiplier": 1.041,
+      "value": "house"
+     },
+     {
+      "feature": "neighbourhood_log_value",
+      "log_contribution": 0.0293,
+      "multiplier": 1.03,
+      "value": 11.9411
+     },
+     {
+      "feature": "log_dist_rail_m",
+      "log_contribution": 0.0195,
+      "multiplier": 1.02,
+      "value": 6.2463
+     },
+     {
+      "feature": "log_dist_retail_m",
+      "log_contribution": -0.0187,
+      "multiplier": 0.981,
+      "value": 5.1031
+     },
+     {
+      "feature": "category",
+      "log_contribution": 0.0182,
+      "multiplier": 1.018,
+      "value": "york"
+     },
+     {
+      "feature": "build_form",
+      "log_contribution": -0.0166,
+      "multiplier": 0.984,
+      "value": "semi_detached"
+     },
+     {
+      "feature": "log_dist_transport_m",
+      "log_contribution": 0.0132,
+      "multiplier": 1.013,
+      "value": 7.3403
+     },
+     {
+      "feature": "log_dist_food_m",
+      "log_contribution": 0.011,
+      "multiplier": 1.011,
+      "value": 4.323
+     },
+     {
+      "feature": "new_build",
+      "log_contribution": -0.0087,
+      "multiplier": 0.991,
+      "value": 0.0
+     },
+     {
+      "feature": "log_dist_finance_m",
+      "log_contribution": 0.0076,
+      "multiplier": 1.008,
+      "value": 5.1333
+     },
+     {
+      "feature": "log_dist_community_m",
+      "log_contribution": 0.0034,
+      "multiplier": 1.003,
+      "value": 5.3605
+     },
+     {
+      "feature": "log_dist_education_m",
+      "log_contribution": -0.0028,
+      "multiplier": 0.997,
+      "value": 5.3098
+     },
+     {
+      "feature": "neighbourhood_level",
+      "log_contribution": -0.0028,
+      "multiplier": 0.997,
+      "value": 8
+     },
+     {
+      "feature": "log_dist_health_m",
+      "log_contribution": 0.0025,
+      "multiplier": 1.003,
+      "value": 4.946
+     },
+     {
+      "feature": "log_dist_recreation_m",
+      "log_contribution": -0.0018,
+      "multiplier": 0.998,
+      "value": 5.2121
+     },
+     {
+      "feature": "log_dist_safety_m",
+      "log_contribution": -0.0016,
+      "multiplier": 0.998,
+      "value": 6.3733
+     },
+     {
+      "feature": "log_nearest_amenity_m",
+      "log_contribution": -0.0014,
+      "multiplier": 0.999,
+      "value": 4.323
+     },
+     {
+      "feature": "log_erf_size",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_dist_coast_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "elevation_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "terrain_roughness_m",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_building_footprint_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "log_largest_building_m2",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "building_count",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "footprint_ratio",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": null
+     },
+     {
+      "feature": "municipality",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "york"
+     },
+     {
+      "feature": "use_class",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unspecified"
+     },
+     {
+      "feature": "development",
+      "log_contribution": 0.0,
+      "multiplier": 1.0,
+      "value": "unknown"
+     }
+    ]
+   },
+   "model": {
+    "trained_at": "2026-11-24T05:34:21.375165+00:00",
+    "training_rows": 2000032,
+    "staleness": {
+     "trained_at": "2026-11-24T05:34:21.375165+00:00",
+     "age_days": 0,
+     "data_through": 2026,
+     "years_past_training_data": 0.0,
+     "expected_bias": -0.0,
+     "max_acceptable_bias": 0.05,
+     "stale": false,
+     "staleness_note": "Fitted on sales through 2026. The measured drift at this age is 0%, within the 5% this project carries before rebuilding."
+    },
+    "honest_metrics": {
+     "strategy": "spatial_block_cv",
+     "r2": 0.6788,
+     "median_abs_pct_error": 0.259,
+     "interval_nominal_coverage": 0.8,
+     "interval_empirical_coverage": 0.8021,
+     "interval_method": "conformalised_quantile_regression",
+     "interval_median_width_ratio": 3.018,
+     "interval_uncalibrated_coverage": 0.7214,
+     "interval_worst_group": "detached",
+     "interval_worst_group_coverage": 0.7942
+    }
+   },
+   "demo": {
+    "district": "york",
+    "sale_date": "2025-12-19",
+    "recorded_price": 450000.0,
+    "district_in_training_set": true
+   }
+  }
+ ],
+ "feature_sources": {
+  "dist_education_m": "measured",
+  "dist_health_m": "measured",
+  "dist_retail_m": "measured",
+  "dist_food_m": "measured",
+  "dist_recreation_m": "measured",
+  "dist_transport_m": "measured",
+  "dist_finance_m": "measured",
+  "dist_safety_m": "measured",
+  "dist_community_m": "measured",
+  "dist_rail_m": "measured",
+  "nearest_amenity_m": "measured",
+  "amenity_count_1km": "measured",
+  "amenity_count_2km": "measured",
+  "dist_coast_m": "training_median",
+  "elevation_m": "training_median",
+  "terrain_roughness_m": "training_median",
+  "building_count": "absent",
+  "building_footprint_m2": "absent",
+  "largest_building_m2": "absent",
+  "footprint_ratio": "absent",
+  "build_form": "measured",
+  "tenure": "measured",
+  "new_build": "measured"
+ },
+ "failures": []
+}

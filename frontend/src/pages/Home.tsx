@@ -5,6 +5,8 @@ import { apiFetch } from "@/lib/utils";
 import { COUNTRIES, formatMoney, useCountryStore } from "@/stores/useCountryStore";
 import { StatCardSkeleton } from "@/components/ui/Skeleton";
 import { evaluationNote, evaluationStatus, retryUnlessMissing } from "@/lib/evaluationStatus";
+import { DEMO } from "@/demo/flag";
+import WorkedValuations from "@/demo/WorkedValuations";
 
 interface Coverage {
   municipalities: {
@@ -73,7 +75,24 @@ export default function Home() {
         <h1 className="text-2xl font-bold gradient-text">Property Intelligence</h1>
         <p className="text-surface-400 text-sm mt-1">
           {countryMeta.name} · every figure comes from {countryMeta.valueLabel.toLowerCase()}{" "}
-          data. {countryMeta.valueNote} There is no demo data.
+          data.{" "}
+          {/* The country note says "1995 onwards", which is true of the register
+              and false of the extract: the demo's sample starts in 2000 and
+              stops in 2025. "There is no demo data" is false here for the
+              obvious reason. Both sentences are replaced rather than appended
+              to, because a caption that states a range and then corrects it is
+              worse than one that states the right range once. The rows
+              themselves are still real recorded transfers — that is what the
+              extract is. */}
+          {DEMO ? (
+            <>
+              Each row is an actual recorded transaction from HM Land Registry Price Paid. This
+              public demo holds a committed extract: three districts and sales from 2000 to 2025,
+              not the full register.
+            </>
+          ) : (
+            <>{countryMeta.valueNote} There is no demo data.</>
+          )}
         </p>
       </header>
 
@@ -159,6 +178,11 @@ export default function Home() {
         <ArrowRight className="h-4 w-4 shrink-0 text-brand-400" />
       </Link>
 
+      {/* The demo's worked valuations. Placed directly under the link to the
+          evaluation, because the table is that argument made concrete: the same
+          model, on named sales, with the interval it actually earns. */}
+      {DEMO && <WorkedValuations />}
+
       {/* Coverage */}
       <section className="glass-panel p-5">
         <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
@@ -194,9 +218,23 @@ export default function Home() {
           </tbody>
         </table>
         <p className="mt-3 text-xs text-surface-500">
-          All of England and Wales, from HM Land Registry Price Paid, with each address
-          counted in the district of its latest sale. The model is evaluated on a subset of
-          these districts, chosen for spread across price and geography.
+          {/* "All of England and Wales" is true of the application's database
+              and false of the demo's three districts, and the demo is the one
+              place a reader cannot check it for themselves. */}
+          {DEMO ? (
+            <>
+              The three districts in this demo&rsquo;s extract, from HM Land Registry Price
+              Paid, with each address counted in the district of its latest sale. The
+              evaluation on the next page is the published run over 2,000,006 sales in
+              sixteen districts, not over these.
+            </>
+          ) : (
+            <>
+              All of England and Wales, from HM Land Registry Price Paid, with each address
+              counted in the district of its latest sale. The model is evaluated on a subset
+              of these districts, chosen for spread across price and geography.
+            </>
+          )}
         </p>
       </section>
 

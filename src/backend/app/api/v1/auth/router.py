@@ -25,6 +25,7 @@ from app.core.auth_schemas import (
     TokenResponse,
     UserResponse,
 )
+from app.core.config import settings
 from app.infrastructure.db.base import get_db
 from app.infrastructure.db.models.auth import ApiKey, User
 from app.infrastructure.db.models.auth import Session as SessionModel
@@ -40,6 +41,17 @@ def register(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    # Checked before the duplicate lookup, deliberately. An uninvited caller is
+    # refused whether or not the address already exists, so this endpoint cannot
+    # be used to find out who has an account here.
+    if body.email.strip().lower() not in settings.invited_emails:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Registration is by invitation only. Accounts are created from "
+                "REGISTRATION_ALLOWLIST, which is empty unless an operator sets it."
+            ),
+        )
     existing = db.query(User).filter(User.email == body.email).first()
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")

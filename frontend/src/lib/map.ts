@@ -1,3 +1,4 @@
+import { DEMO } from "@/demo/flag";
 import type {
   GeoJSONFeatureCollection,
   ViewportBounds,
@@ -7,6 +8,13 @@ import type {
 const BASE_URL = window.location.origin;
 
 async function mapFetch<T>(path: string): Promise<T> {
+  // This module reaches the network directly rather than through apiFetch, so
+  // the demo has to be handled here too — intercepting only apiFetch would
+  // leave the map requesting /api/v1/map/properties from a static host.
+  if (DEMO) {
+    const { demoFetch } = await import("@/demo/adapter");
+    return demoFetch<T>(path);
+  }
   const res = await fetch(`${BASE_URL}${path}`);
   if (!res.ok) throw new Error(`Map API error: ${res.statusText}`);
   return res.json();

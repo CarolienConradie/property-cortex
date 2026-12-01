@@ -64,7 +64,12 @@ const FEATURE_LABELS: Record<string, string> = {
   latitude: "Latitude",
   longitude: "Longitude",
   property_type: "Property type",
-  category: "Rates category",
+  // Both of these are the district in an England-and-Wales build:
+  // COUNTRY_REGION_SQL["GB"] is `lower(v.category)`, so `municipality` is the
+  // normalised form of `category` and the model carries both. "Rates category"
+  // was South Africa's — a rates category is a municipal valuation concept and
+  // there has not been one in this database since the narrowing.
+  category: "District as recorded",
   municipality: "District",
   use_class: "Use class",
   development: "Built or vacant",
@@ -133,7 +138,11 @@ export default function ValuationExplanation({ propertyId }: { propertyId: strin
             <p className="text-xl font-semibold text-white">{formatCurrency(data.roll_value)}</p>
             {data.ratio_to_roll != null && (
               <p className="text-xs text-surface-500">
-                model is {data.ratio_to_roll.toFixed(2)}× the roll
+                {/* Not "× the roll": the figure above it is a recorded sale
+                    price, and a valuation roll is the South African quantity
+                    this build no longer holds. The field keeps its name
+                    because the API does. */}
+                model is {data.ratio_to_roll.toFixed(2)}× the recorded sale
               </p>
             )}
           </div>

@@ -59,8 +59,8 @@ synthetic or empty tables — one reported average prices of R6.6m–R8.0m again
 real median of R230,000.
 [↓](#overview)
 
-351 backend tests across 33 files (344 in CI, which leaves out `test_embeddings.py`)
-and 60 frontend tests across 10, CI green on lint, tests, frontend build and a
+398 backend tests across 35 files (391 in CI, which leaves out `test_embeddings.py`)
+and 96 frontend tests across 11, CI green on lint, tests, frontend build and a
 rendered Helm chart. One of those tests checks that these very numbers are
 still true, because they had already gone stale twice.
 
@@ -549,13 +549,28 @@ is committed.
 make demo
 ```
 
+### Build the public demo
+
+A static build of the whole application with its data exported ahead of time —
+no backend, no accounts, nothing to write to. See [docs/demo.md](docs/demo.md).
+
+```bash
+make demo-build   # exports the data, then builds frontend/dist-demo/
+```
+
+Roughly four minutes. It needs the local OpenStreetMap amenity extracts, which
+are 84 MB and not committed, so the bundle is built on a machine that has them
+rather than in CI. It deploys to Firebase Hosting on the Spark plan — no
+payment method, and a project that runs out of quota stops serving rather than
+billing.
+
 ### Run the tests
 
 Requires the Postgres container to be running (`make db-start`).
 
 ```bash
-make test   # pytest with coverage — 351 tests across 33 files (CI runs 344: it leaves out test_embeddings.py)
-            # plus 60 frontend tests across 10 files (cd frontend && npm test)
+make test   # pytest with coverage — 398 tests across 35 files (CI runs 391: it leaves out test_embeddings.py)
+            # plus 96 frontend tests across 11 files (cd frontend && npm test)
 ```
 
 ### Full stack with Docker

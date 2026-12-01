@@ -1,4 +1,4 @@
-.PHONY: help install lock dev demo retrain db-start db-migrate test lint format clean run run-dev build deploy \
+.PHONY: help install lock dev demo demo-export demo-build retrain db-start db-migrate test lint format clean run run-dev build deploy \
         helm-deps helm-lint helm-package helm-deploy-dev helm-deploy-staging helm-deploy-prod
 
 help:
@@ -52,6 +52,19 @@ dev: install
 
 demo:
 	@PYTHONPATH=src/backend .venv/bin/python scripts/run_demo.py
+
+# The public demo: a static build with its data exported ahead of time.
+# See docs/demo.md. Roughly four minutes, most of it the per-H3-cell amenity
+# build. Needs the Postgres container and the local OSM amenity extracts, which
+# are 84 MB and not committed — so this runs on a machine that has them, not in
+# CI.
+demo-export:
+	@PYTHONPATH=src/backend .venv/bin/python scripts/build_demo_export.py
+
+# The bundle itself, into frontend/dist-demo/. Deploy with:
+#   npx wrangler pages deploy frontend/dist-demo --project-name property-cortex-demo
+demo-build: demo-export
+	@cd frontend && npm run build:demo
 
 # The order matters: the served model reads the correction, the honest metrics
 # and the drift curve out of the evaluation artifact, so the artifact has to be

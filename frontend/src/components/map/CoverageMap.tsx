@@ -1,12 +1,13 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import DeckGL from "@deck.gl/react";
+import { WebMercatorViewport } from "@deck.gl/core";
 import { GeoJsonLayer, TextLayer } from "@deck.gl/layers";
 import MapGL from "react-map-gl/maplibre";
 import { MapPin } from "lucide-react";
 import { apiFetch, formatCurrency } from "@/lib/utils";
 import { COUNTRIES, useCountryStore } from "@/stores/useCountryStore";
-import { MAP_STYLE } from "@/lib/basemap";
+import { DEFAULT_VIEW, MAP_STYLE } from "@/lib/basemap";
 
 interface CoverageFeature {
   type: "Feature";
@@ -28,13 +29,6 @@ interface CoverageResponse {
   features: CoverageFeature[];
 }
 
-const LABELS: Record<string, string> = {
-  oudtshoorn: "Oudtshoorn",
-  theewaterskloof: "Theewaterskloof",
-  mosselbay: "Mossel Bay",
-  hessequa: "Hessequa",
-};
-
 /** UK districts arrive lower-cased from the roll category; title-case them. */
 const titleCase = (value: string) =>
   value.replace(/\w\S*/g, (w) => w[0].toUpperCase() + w.slice(1));
@@ -47,7 +41,70 @@ const FILLS: [number, number, number][] = [
   [244, 114, 182],
 ];
 
-const INITIAL_VIEW = { longitude: 20.9, latitude: -34.0, zoom: 6.3, pitch: 0, bearing: 0 };
+/**
+ * A view that contains the districts actually returned.
+ *
+ * This was `{ longitude: 20.9, latitude: -34.0, zoom: 6.3 }` — the Western
+ * Cape — left behind when South Africa was removed. The page therefore opened
+ * over South Africa and drew England and Wales somewhere off the top of the
+ * screen, on the one page whose whole argument is that geography is the
+ * model's strongest feature. Deriving it from the data cannot go stale the
+ * same way: the next country added is framed correctly without anyone
+ * remembering this line.
+ *
+ * `fitBounds` rather than a zoom computed from the latitude span, because the
+ * container is wide and short (h-72) and a Mercator viewport shows fewer
+ * degrees of latitude than of longitude at the same zoom. Solving for latitude
+ * alone put Cornwall off the bottom of a map that listed it in the legend
+ * directly underneath.
+ */
+function viewForFeatures(features: CoverageFeature[], width: number, height: number) {
+  const fallback = { ...DEFAULT_VIEW, pitch: 0, bearing: 0 };
+  const points: number[][] = features.flatMap((feature) =>
+    feature.geometry ? feature.geometry.coordinates.flat() : [],
+  );
+  if (!points.length || width <= 0 || height <= 0) return fallback;
+
+  const longitudes = points.map((point) => point[0]);
+  const latitudes = points.map((point) => point[1]);
+  const bounds: [[number, number], [number, number]] = [
+    [Math.min(...longitudes), Math.min(...latitudes)],
+    [Math.max(...longitudes), Math.max(...latitudes)],
+  ];
+
+  try {
+    const { longitude, latitude, zoom } = new WebMercatorViewport({
+      width,
+      height,
+    }).fitBounds(bounds, { padding: 12 });
+    return { longitude, latitude, zoom: Math.min(zoom, 12), pitch: 0, bearing: 0 };
+  } catch {
+    // fitBounds throws on degenerate bounds — a single district whose hull
+    // collapses to a point. The country view is a reasonable answer there.
+    return fallback;
+  }
+}
+
+/** The rendered size of the map container, so the view can be fitted to it. */
+function useElementSize() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setSize((current) =>
+        current.width === width && current.height === height ? current : { width, height },
+      );
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return [ref, size] as const;
+}
 
 export default function CoverageMap() {
   const regionLabel = useCountryStore((s) => COUNTRIES[s.country].regionLabel);
@@ -67,6 +124,12 @@ export default function CoverageMap() {
         (a, b) => b.properties.median_value - a.properties.median_value,
       ),
     [data],
+  );
+
+  const [mapRef, mapSize] = useElementSize();
+  const initialView = useMemo(
+    () => viewForFeatures(data?.features ?? [], mapSize.width, mapSize.height),
+    [data, mapSize.width, mapSize.height],
   );
 
   const colourFor = useMemo(() => {
@@ -101,7 +164,7 @@ export default function CoverageMap() {
         data: data.features,
         getPosition: ((f: CoverageFeature) => f.properties.centre) as never,
         getText: ((f: CoverageFeature) =>
-          LABELS[f.properties.municipality] ?? titleCase(f.properties.municipality)) as never,
+          titleCase(f.properties.municipality)) as never,
         getSize: 11,
         getColor: [226, 232, 240, 230],
         getPixelOffset: [0, -10],
@@ -124,12 +187,19 @@ export default function CoverageMap() {
         why {regionLabel.toLowerCase()} is one of the model&apos;s strongest features.
       </p>
 
-      <div className="relative h-72 rounded-lg overflow-hidden border border-surface-800">
+      <div
+        ref={mapRef}
+        className="relative h-72 rounded-lg overflow-hidden border border-surface-800"
+      >
         {isLoading ? (
           <div className="h-full w-full animate-pulse bg-surface-800/60" />
         ) : (
           <DeckGL
-            initialViewState={INITIAL_VIEW}
+            // initialViewState is read on mount only, and the fitted view is not
+            // known until the container has been measured and the data has
+            // arrived. Keying on it remounts the map once, when both are in.
+            key={`${initialView.longitude.toFixed(3)},${initialView.latitude.toFixed(3)},${initialView.zoom.toFixed(2)}`}
+            initialViewState={initialView}
             controller={true}
             layers={layers}
             getTooltip={({ object }) => {
@@ -138,7 +208,7 @@ export default function CoverageMap() {
               const p = f.properties;
               return {
                 text: [
-                  LABELS[p.municipality] ?? titleCase(p.municipality),
+                  titleCase(p.municipality),
                   `${p.properties_count.toLocaleString()} properties`,
                   `median ${formatCurrency(p.median_value)}`,
                   `${p.area_km2?.toLocaleString()} km² · roll ${p.roll_year}`,
@@ -162,7 +232,7 @@ export default function CoverageMap() {
                 style={{ backgroundColor: `rgb(${c[0]},${c[1]},${c[2]})` }}
               />
               <span className="w-32 shrink-0 text-surface-200">
-                {LABELS[p.municipality] ?? titleCase(p.municipality)}
+                {titleCase(p.municipality)}
               </span>
               <span className="w-24 text-right font-mono text-white">
                 {formatCurrency(p.median_value)}
