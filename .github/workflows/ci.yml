@@ -111,20 +111,10 @@ jobs:
           REDIS_URL: redis://localhost:6379/0
         run: |
           pytest tests/ -v -rs --cov=src/backend --cov-report=xml --ignore=tests/test_embeddings.py
-      # This repository is private, so a tokenless upload is rejected. It had
-      # been failing on every run since the badge went up, and because the
-      # action does not fail the job by default, CI stayed green while Codecov
-      # received nothing:
-      #   error -- Commit creating failed: {"message":"Token required - not
-      #   valid tokenless upload"}
-      # fail_ci_if_error makes the next breakage visible instead of silent.
-      # Conditional on the secret existing. The repository is private, so a
-      # tokenless upload is rejected — that had been happening on every run
-      # since the badge went up, silently, because the action does not fail the
-      # job by default. Failing loudly was the right fix for the silence, but it
-      # blocks every run until the secret is set, and a red X on an unrelated PR
-      # teaches people to ignore red Xs. So: skip when unset, and fail loudly
-      # when set and broken.
+      # Codecov rejected tokenless uploads while this repository was private, and
+      # because the action does not fail the job by default, CI stayed green
+      # while Codecov received nothing. So the upload runs only when the
+      # CODECOV_TOKEN secret is set, and fails loudly if it is set and broken.
       - name: Upload coverage
         if: ${{ env.CODECOV_TOKEN != '' }}
         env:

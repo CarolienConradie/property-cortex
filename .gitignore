@@ -113,3 +113,6 @@ frontend/public/demo/*.parquet
 
 # The demo bundle's build output, from `npm run build:demo`. Derived, like dist/.
 frontend/dist-demo/
+
+# Firebase CLI deploy cache
+.firebase/

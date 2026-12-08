@@ -795,8 +795,8 @@ Pipelines that exist but write to empty tables (SAPS crime, SARB, Census) are ma
 
 ## Contributing
 
-This is a private portfolio project rather than an open one, so there is no
-contribution process — and the `CONTRIBUTING.md` this section used to link to was
+This is a personal portfolio project rather than a collaborative one, so there
+is no contribution process — and the `CONTRIBUTING.md` this section used to link to was
 never written, which is the kind of thing an audit of this repository keeps
 finding. Ideas and corrections are welcome by email or issue.
 
