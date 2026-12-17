@@ -392,12 +392,12 @@ flowchart TB
         METEO["Open-Meteo<br/>elevation"]
     end
 
-    subgraph ETL["⚙️ ETL — Medallion Pipelines (orchestrated)"]
+    subgraph ETL["⚙️ Load — staging table, then SQL"]
         direction LR
-        RAW["Raw"] --> BRONZE["Bronze"] --> SILVER["Silver"] --> GOLD["Gold"] --> FS["Feature Store"]
+        STAGE["COPY into<br/>staging table"] --> SQL["SQL: address key<br/>coordinates · H3"] --> FEAT["Feature and<br/>summary tables"]
     end
 
-    GE{{"Great Expectations<br/>data validation"}}
+    GE{{"Great Expectations<br/>checks after district loads<br/>recorded, not blocking"}}
 
     subgraph STORE["🗄️ Storage"]
         direction LR
@@ -420,7 +420,8 @@ flowchart TB
 
     UI["💻 React + TS Frontend<br/>Dashboard · Map · Search · Recommender · Model evaluation"]
 
-    SRC --> ETL --> GE --> STORE --> AI --> API
+    SRC --> ETL --> STORE --> AI --> API
+    GE -.-> STORE
     STORE --> API
     API -->|HTTP / JSON| UI
 
@@ -430,19 +431,36 @@ flowchart TB
     class ML,RAG ai;
 ```
 
-### Data Pipeline (Medallion Architecture)
+### Data Pipeline
 
-Each source flows through validated, versioned layers before reaching the models and the API:
+There are no data layers on disk: the database does the work. An earlier version of
+this README described a medallion lake (raw → bronze → silver → gold) with Great
+Expectations gating each layer. That was the plan in ADR-001, and it was never built.
+This is what runs:
 
 ```mermaid
 flowchart LR
-    RAW["Raw<br/>as-ingested"] --> BRONZE["Bronze<br/>typed · deduped"]
-    BRONZE --> SILVER["Silver<br/>cleaned · conformed"]
-    SILVER --> GOLD["Gold<br/>business aggregates"]
-    GOLD --> FS["Feature Store<br/>ML-ready features"]
-    FS --> SERVE["Serving<br/>models · RAG · API"]
-    GE{{"Great Expectations<br/>gates each layer"}} -.-> BRONZE & SILVER & GOLD
+    FILES["Open data files<br/>Price Paid · ONSPD · OSM"] --> STAGE["Staging table<br/>COPY, unlogged"]
+    STAGE --> SQL["SQL<br/>address key · coordinates · H3"]
+    SQL --> PG[("PostgreSQL + PostGIS<br/>addresses · sales")]
+    PG --> FEAT["Feature and summary tables<br/>amenities · environment · growth"]
+    FEAT --> SERVE["Models and API"]
+    GE{{"Great Expectations<br/>after district loads<br/>results recorded"}} -.-> PG
 ```
+
+- **The national load** (`scripts/load_price_paid_bulk.py`) copies the raw Price Paid
+  CSV into an unlogged staging table, derives each address key, its coordinates (from
+  the ONS Postcode Directory) and its H3 cells in SQL, then inserts the addresses and
+  sales with `INSERT … SELECT`. No row is held in Python, so memory stays flat for all
+  29.6M sales.
+- **Features and summaries** are built by scripts into their own tables (amenity
+  distances, environment, building form, coverage, price growth) and rebuilt after
+  each load.
+- **Data checks**: the district pipelines in `infrastructure/pipelines/` run Great
+  Expectations suites after a successful load and store the results in
+  `data_quality_runs`. A failed check is recorded and logged; it doesn't stop or roll
+  back the load. The national bulk load doesn't run them.
+- **Next step**: make a failed check stop a load before anything is written.
 
 ---
 
@@ -606,7 +624,7 @@ property-cortex/
 ├── alembic/versions/            # 24 migrations
 ├── data/
 │   ├── demo/                    # Committed 24,180-sale real extract (`make demo`)
-│   ├── raw/ bronze/ silver/ gold/ feature_store/   # Medallion lake (gitignored)
+│   ├── raw/                     # Downloaded source files (gitignored)
 │   └── models/                  # Fitted model + evaluation reports
 ├── docs/
 │   ├── adr/                     # Decision records
@@ -741,7 +759,8 @@ follows is what is actually here, in the three categories that matter.
 Independently evaluated, with the numbers above and in the
 [model card](docs/ml/model-card.md).
 
-- [x] Medallion lake (raw → bronze → silver → gold → feature store), gated by Great Expectations
+- [x] National bulk load: `COPY` into a staging table, then set-based SQL, with flat memory
+- [x] Great Expectations checks after district pipeline loads, stored in `data_quality_runs` (they record failures; they don't block a load yet)
 - [x] HM Land Registry Price Paid ingest — 29,604,634 sales, all of England and Wales
 - [x] ONS Postcode Directory geocoding (2,723,596 postcodes) and OSM amenity pipeline (552,631)
 - [x] Feature engineering: amenity distances, environment, build form, tenure, new build, `sale_year`

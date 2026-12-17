@@ -4,6 +4,8 @@
 
 Accepted
 
+**Amended 17 Dec 2026:** the medallion layers (bronze, silver, gold) described below were never built. Data is loaded with `COPY` into a staging table and then into Postgres with SQL. Great Expectations checks run after the district pipeline loads and record their results without stopping the load. See the README's Data Pipeline section.
+
 ## Context
 
 We are building Property Cortex, an open-source property intelligence platform for South Africa. The platform must support the entire country from day one while initially focusing on Cape Town.
